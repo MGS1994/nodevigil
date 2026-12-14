@@ -19,11 +19,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.servermonitor"
+        applicationId = "io.github.mgs1994.nodevigil"
         minSdk = 26
         targetSdk = 35
-        versionCode = 30
-        versionName = "3.1.1"
+        versionCode = 31
+        versionName = "4.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -36,7 +36,6 @@ android {
         }
         create("play") {
             dimension = "distribution"
-            applicationId = "io.github.mgs1994.servermonitor"
             buildConfigField("boolean", "ENABLE_SELF_UPDATE", "false")
         }
     }
@@ -92,9 +91,9 @@ android {
         outputs.all {
             val outputImpl = this as com.android.build.gradle.internal.api.BaseVariantOutputImpl
             outputImpl.outputFileName = if (flavor == "play") {
-                "store-server-monitor-v${versionName}.apk"
+                "store-nodevigil-v${versionName}.apk"
             } else {
-                "server-monitor-v${versionName}.apk"
+                "nodevigil-v${versionName}.apk"
             }
         }
     }

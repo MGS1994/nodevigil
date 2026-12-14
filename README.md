@@ -1,19 +1,33 @@
-# Server Monitor (Android + Docker Agent)
+# NodeVigil (Android + Docker Agent)
 
-[![Release](https://img.shields.io/github/v/release/MGS1994/server-monitor-android)](https://github.com/MGS1994/server-monitor-android/releases/latest)
-[![License](https://img.shields.io/github/license/MGS1994/server-monitor-android)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/MGS1994/nodevigil)](https://github.com/MGS1994/nodevigil/releases/latest)
+[![License](https://img.shields.io/github/license/MGS1994/nodevigil)](LICENSE)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84)
 ![Python](https://img.shields.io/badge/Agent-Python%203.8%2B%20(Zero%20Deps)-3776AB)
 
-A Material 3 Jetpack Compose Android app and zero-dependency Python Docker agent to monitor your Linux/Docker homelab server in real time and control containers from your phone.
+**Stop juggling Portainer, Grafana, and SSH on a 6-inch screen.**
+
+| Before | After (NodeVigil) |
+| --- | --- |
+| Opening 3 browser tabs + Termius just to check CPU, container updates, and logs | **One native Obsidian Bento cockpit** with live gauges, `1h`/`24h`/`7d` history, S.M.A.R.T. health, and 1-tap container updates |
+| Guessing why a container crashed or if a host port is already taken | **Plain-English crash hints** (`137 = OOM`), live port-conflict auto-fix, and 25 one-tap homelab presets |
+| Worrying an update will break `/config` | **Automatic `/config` snapshots** verified with `tar`, scheduled backups, and 1-tap restore |
+
+## Screenshots
+
+| Overview (Bento Gauges & Network) | Storage & S.M.A.R.T. Health | Services (Branded Icons & Actions) |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/dashboard.jpg" width="210" alt="Overview Dashboard" /> | <img src="docs/screenshots/overview-smart.jpg" width="210" alt="Storage and SMART Health" /> | <img src="docs/screenshots/services.jpg" width="210" alt="Services" /> |
 
 ## Download
 
-Grab the latest pre-built Android APK (`server-monitor-v*.apk`) and `server_agent.py` from **[GitHub Releases](https://github.com/MGS1994/server-monitor-android/releases/latest)**.
+Grab the latest pre-built Android APK (`nodevigil-v*.apk`) and `server_agent.py` from **[GitHub Releases](https://github.com/MGS1994/nodevigil/releases/latest)**.
+
+> **Migrating from Server Monitor (`v3.x`)?** `v4.0.0` switches to the permanent package ID `io.github.mgs1994.nodevigil` (F-Droid ready), so **NodeVigil** installs cleanly side-by-side. Export your encrypted backup in Settings (or scan `server_agent.py --qr`) before uninstalling the old app.
 
 ## Privacy & Security
 
-Read the full **[Privacy Policy](PRIVACY_POLICY.md)**. Before installing, here is exactly what **Server Monitor** does with your data:
+Read the full **[Privacy Policy](PRIVACY_POLICY.md)**. Before installing, here is exactly what **NodeVigil** does with your data:
 
 - **Zero Telemetry or Tracking:** The app contains **no** analytics, ads, crash trackers, or developer-hosted servers.
 - **100% Local Encrypted Storage:** Server URLs, bearer tokens, SSH passwords/private keys, profiles, and metrics history stay strictly on your phone (encrypted via Android `EncryptedSharedPreferences` AES-256-GCM and a local Room SQLite database).
@@ -78,9 +92,9 @@ Read the full **[Privacy Policy](PRIVACY_POLICY.md)**. Before installing, here i
 ### Quick 1-Line Install (Recommended — `systemd` + token-safe updates)
 Run this on your Linux Docker host — it downloads `server_agent.py`, generates a secure `API_TOKEN` in `/etc/server-monitor/agent.env` (`chmod 600`), sets up a `systemd` service (`Restart=always`), and preserves your existing token on re-runs:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/MGS1994/server-monitor-android/main/server-agent/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/MGS1994/nodevigil/main/server-agent/install.sh | bash
 ```
-*(Or inspect first: `curl -fsSLO https://raw.githubusercontent.com/MGS1994/server-monitor-android/main/server-agent/install.sh && less install.sh && bash install.sh`)*
+*(Or inspect first: `curl -fsSLO https://raw.githubusercontent.com/MGS1994/nodevigil/main/server-agent/install.sh && less install.sh && bash install.sh`)*
 *(Optional `/etc/server-monitor/agent.env` flags: `HOST=127.0.0.1 PORT=8085 API_TOKEN=... READ_ONLY=true ALLOW_EXEC=true ALLOW_STACK_DEPLOY=true STACKS_DIR=/opt/stacks BACKUP_RETENTION_COUNT=5 ENABLE_TLS=true` — `install.sh` auto-detects your Tailscale/LAN IP and preserves your token & custom flags on re-runs)*
 
 ### Manual Setup
@@ -107,7 +121,7 @@ sudo systemctl daemon-reload 2>/dev/null || true
 ## 2. Android App Installation
 
 ### Option A: Install Pre-built APK (or use In-App Updater / Obtainium)
-1. Download `server-monitor-v3.1.1.apk` (and optionally `SHA256SUMS.txt` to verify the checksum) from **[Releases](https://github.com/MGS1994/server-monitor-android/releases/latest)** onto your Android phone (or use **Settings → App Updates → Check for Update** in-app, or **Obtainium**).
+1. Download `nodevigil-v4.0.0.apk` (and optionally `SHA256SUMS.txt` to verify the checksum) from **[Releases](https://github.com/MGS1994/nodevigil/releases/latest)** onto your Android phone (or use **Settings → App Updates → Check for Update** in-app, or **Obtainium**).
 2. Open it in your phone's **Files** app and allow **Install unknown apps** if prompted.
    - *Upgrading from `v2.1.0` or earlier:* Starting with `v2.2.0`, APKs are signed with a permanent release keystore instead of a debug key, so please **uninstall the older debug build once** before installing `v2.2.0` (all future updates from `v2.2.0+` will install in-place).
    - *Note on Google Play Protect:* Because GitHub APKs are sideloaded outside the Play Store, Android may still show *"Unrecognized developer"*. Tap **More details → Install anyway** (or build directly from source below).
@@ -120,7 +134,7 @@ Requirements: JDK 17 and Android SDK (API 35).
 ```
 
 The APK will be generated at:
-`app/build/outputs/apk/github/release/server-monitor-v<versionName>.apk`
+`app/build/outputs/apk/github/release/nodevigil-v<versionName>.apk`
 
 ---
 

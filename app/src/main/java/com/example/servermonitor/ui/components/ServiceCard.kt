@@ -193,6 +193,24 @@ fun ServiceCard(
                                 )
                             }
                         }
+                        if (service.status != ServiceStatus.RUNNING) {
+                            explainExitCode(service.exitCode, service.oomKilled)?.let { hint ->
+                                Surface(
+                                    color = StatusColors.stopped.copy(alpha = 0.14f),
+                                    shape = PillShape
+                                ) {
+                                    Text(
+                                        text = hint,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = StatusColors.stopped,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     LinearProgressIndicator(

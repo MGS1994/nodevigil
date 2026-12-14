@@ -102,4 +102,15 @@ class DeployStackYamlTest {
         val raw = "\u001B[36m2026-12-10T22:56:40Z\u001B[0m [\u001B[32mINFO\u001B[0m] Ready"
         assertEquals("2026-12-10T22:56:40Z [INFO] Ready", stripAnsiCodes(raw))
     }
+
+    @Test
+    fun explainExitCode_and_expandedPresetsAndBrands() {
+        assertTrue(explainExitCode(137, oomKilled = true)!!.contains("Out of Memory"))
+        assertTrue(explainExitCode(127)!!.contains("not found"))
+        assertEquals(null, explainExitCode(0))
+        assertTrue(HOMELAB_PRESETS.size >= 20)
+        assertEquals("Paperless-ngx", formatServiceDisplayName("paperless-ngx"))
+        assertEquals("Stirling-PDF", formatServiceDisplayName("stirling-pdf"))
+        assertEquals("AdGuard Home", formatServiceDisplayName("adguardhome"))
+    }
 }

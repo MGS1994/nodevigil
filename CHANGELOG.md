@@ -1,6 +1,15 @@
 # Changelog
 
-All notable changes to **Server Monitor** are documented here.
+All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
+
+## [4.0.0] - 2026-12-14
+### Added & Rebranded
+- **Rebranded to NodeVigil (`io.github.mgs1994.nodevigil`)**: Unified F-Droid-ready package ID across flavors, new Obsidian (`#07090F`) cyan-emerald status ring & pulse launcher icon, updated widget/Quick Settings tile/notification branding, and backward-compatible `/etc/nodevigil/agent.env` → `/etc/server-monitor/agent.env` fallback on the Linux agent.
+- **Encrypted Profile Export/Import (`NV1`)**: Passphrase-encrypted AES-256-GCM export/import for migrating server profiles, tokens, and SSH configs safely (backward-compatible with plain JSON).
+- **25 Homelab Presets & Beginner-Friendly Quick Form**: Expanded presets with search & category filters (*Monitoring*, *Network*, *Media*, *Productivity*), plain-English Port/Volume helpers, 1-tap `+ TZ=UTC` / `+ PUID/PGID=1000` chips, and live YAML preview.
+- **30+ Homelab App Icons & Plain-English Crash Hints**: Expanded `ServiceBrandBadge` to 30+ homelab apps and surfaced clear exit-code explanations (`137 = Out of Memory`, `127 = Binary not found`, etc.) on stopped containers.
+- **Scheduled Automated `/config` Backups**: Added `/api/backups/schedule` and a Settings toggle for automated 12h / Daily / 72h backups of pinned/starred services (respecting `BACKUP_RETENTION_COUNT=5`).
+- **Beginner Connection Diagnostics Tips**: Added actionable UFW (`8085/tcp`), Tailscale, and `--qr` token hints in Test Connection & Latency.
 
 ## [3.1.1] - 2026-12-10
 ### Fixed & Added

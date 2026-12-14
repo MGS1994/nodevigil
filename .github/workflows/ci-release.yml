@@ -92,8 +92,8 @@ jobs:
         if: github.event_name != 'pull_request'
         run: |
           mkdir -p release-dist
-          cp app/build/outputs/apk/github/release/server-monitor-v*.apk release-dist/
-          (cd release-dist && sha256sum server-monitor-v*.apk > SHA256SUMS.txt)
+          cp app/build/outputs/apk/github/release/nodevigil-v*.apk release-dist/
+          (cd release-dist && sha256sum nodevigil-v*.apk > SHA256SUMS.txt)
           cp server-agent/server_agent.py release-dist/
           if [ -f server-agent/server_agent.py.sig ]; then
             cp server-agent/server_agent.py.sig release-dist/
@@ -108,7 +108,7 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: server-monitor-release
+          name: nodevigil-release
           path: release-dist/
           retention-days: 14
 
@@ -126,7 +126,7 @@ jobs:
       - name: Download release artifacts
         uses: actions/download-artifact@v4
         with:
-          name: server-monitor-release
+          name: nodevigil-release
           path: release-dist/
 
       - name: Prepare release notes from Fastlane changelog
@@ -157,12 +157,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.notes.outputs.tag_name }}
-          name: Server Monitor ${{ steps.notes.outputs.tag_name }}
+          name: NodeVigil ${{ steps.notes.outputs.tag_name }}
           body_path: /tmp/release_body.md
           generate_release_notes: true
           draft: false
           files: |
-            release-dist/server-monitor-v*.apk
+            release-dist/nodevigil-v*.apk
             release-dist/SHA256SUMS.txt
             release-dist/server_agent.py
             release-dist/server_agent.py.sig

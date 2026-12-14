@@ -152,7 +152,7 @@ class ServerMonitorWidgetProvider : AppWidgetProvider() {
             optionsOverride: Bundle? = null
         ) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val serverName = prefs.getString(KEY_SERVER_NAME, "Server Monitor") ?: "Server Monitor"
+            val serverName = prefs.getString(KEY_SERVER_NAME, "NodeVigil") ?: "NodeVigil"
             val health = prefs.getString(KEY_HEALTH, ServerHealth.ONLINE.name) ?: ServerHealth.ONLINE.name
             val uptime = prefs.getString(KEY_UPTIME, "—") ?: "—"
             val cpuPct = prefs.getInt(KEY_CPU_PCT, 0)

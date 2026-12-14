@@ -62,7 +62,10 @@ fun ServerConfigSheet(
     isTestingConnection: Boolean = false,
     connectionTestResult: com.example.servermonitor.data.model.ConnectionTestResult? = null,
     onTestWebhook: ((String?, String?) -> Unit)? = null,
-    isTestingWebhook: Boolean = false
+    isTestingWebhook: Boolean = false,
+    backupSchedule: com.example.servermonitor.data.model.BackupScheduleInfo? = null,
+    onSaveBackupSchedule: ((Boolean, Int) -> Unit)? = null,
+    isSavingBackupSchedule: Boolean = false
 ) {
     var baseUrl by remember(currentConfig) { mutableStateOf(currentConfig.baseUrl) }
     var fallbackUrl by remember(currentConfig) { mutableStateOf(currentConfig.fallbackUrl) }
@@ -85,6 +88,8 @@ fun ServerConfigSheet(
     var biometricSafeMode by remember(currentConfig) { mutableStateOf(currentConfig.biometricSafeMode) }
     var dynamicColorsEnabled by remember(currentConfig) { mutableStateOf(currentConfig.dynamicColorsEnabled) }
     var showImportDialog by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    var backupPassphrase by remember { mutableStateOf("") }
     var importText by remember { mutableStateOf("") }
     var qrStatus by remember { mutableStateOf<String?>(null) }
 
@@ -611,6 +616,78 @@ fun ServerConfigSheet(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (!res.primaryReachable) {
+                                Text(
+                                    text = "Tip: Check UFW (sudo ufw allow 8085/tcp), verify agent is running (sudo systemctl status server-monitor-agent), or check Tailscale.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = com.example.servermonitor.ui.theme.StatusColors.paused
+                                )
+                            } else if (!res.authValid) {
+                                Text(
+                                    text = "Tip: Token mismatch — run 'python3 ~/server-monitor/server_agent.py --qr' on your server to copy the exact Bearer token.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = com.example.servermonitor.ui.theme.StatusColors.paused
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (connectionMode == com.example.servermonitor.data.repository.ConnectionMode.AGENT && onSaveBackupSchedule != null && !useDemoMode) {
+                var schedEnabled by remember(backupSchedule) { mutableStateOf(backupSchedule?.enabled ?: false) }
+                var schedInterval by remember(backupSchedule) { mutableStateOf(backupSchedule?.intervalHours ?: 24) }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Scheduled /config Backups", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    text = "Auto-backup ${currentConfig.pinnedServiceIds.size} pinned/starred service(s) (keeps 5 snapshots)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = schedEnabled,
+                                enabled = !isSavingBackupSchedule,
+                                onCheckedChange = { next ->
+                                    schedEnabled = next
+                                    onSaveBackupSchedule(next, schedInterval)
+                                }
+                            )
+                        }
+                        if (schedEnabled) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(12 to "Every 12h", 24 to "Daily", 72 to "Every 3d").forEach { (hrs, lbl) ->
+                                    FilterChip(
+                                        selected = schedInterval == hrs,
+                                        onClick = {
+                                            schedInterval = hrs
+                                            onSaveBackupSchedule(true, hrs)
+                                        },
+                                        label = { Text(lbl) }
+                                    )
+                                }
+                            }
+                        }
+                        if (!backupSchedule?.lastStatus.isNullOrBlank()) {
+                            Text(
+                                text = "Last run: ${backupSchedule?.lastStatus}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -727,54 +804,110 @@ fun ServerConfigSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = {
-                        val exported = com.example.servermonitor.data.repository.ServerConfigCodec.exportJson(
-                            currentConfig.copy(
-                                baseUrl = normalizedUrl,
-                                fallbackUrl = fallbackUrl.trim(),
-                                authToken = authToken.trim(),
-                                profiles = profiles,
-                                wolMac = wolMac.trim(),
-                                wolBroadcast = wolBroadcast.trim(),
-                                biometricSafeMode = biometricSafeMode
-                            )
-                        )
-                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(exported))
-                        qrStatus = "Profiles & settings copied as JSON"
+                        backupPassphrase = ""
+                        showExportDialog = true
                     },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Export JSON")
+                    Text("Export Backup")
                 }
                 OutlinedButton(
                     onClick = {
+                        backupPassphrase = ""
                         importText = clipboard.getText()?.text.orEmpty()
                         showImportDialog = true
                     },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Import JSON")
+                    Text("Import Backup")
                 }
             }
 
+            if (showExportDialog) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { showExportDialog = false },
+                    title = { Text("Export Encrypted Backup") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "Set a passphrase to AES-encrypt your server profiles, Bearer tokens, and SSH settings (leave blank for plain JSON).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            OutlinedTextField(
+                                value = backupPassphrase,
+                                onValueChange = { backupPassphrase = it },
+                                label = { Text("Passphrase (recommended)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        Button(onClick = {
+                            val exported = com.example.servermonitor.data.repository.ServerConfigCodec.exportEncrypted(
+                                currentConfig.copy(
+                                    baseUrl = normalizedUrl,
+                                    fallbackUrl = fallbackUrl.trim(),
+                                    authToken = authToken.trim(),
+                                    profiles = profiles,
+                                    wolMac = wolMac.trim(),
+                                    wolBroadcast = wolBroadcast.trim(),
+                                    biometricSafeMode = biometricSafeMode
+                                ),
+                                backupPassphrase
+                            )
+                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(exported))
+                            qrStatus = if (backupPassphrase.isNotBlank()) {
+                                "Encrypted backup copied (NV1)"
+                            } else {
+                                "Profiles & settings copied as JSON"
+                            }
+                            showExportDialog = false
+                        }) {
+                            Text("Copy Backup")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showExportDialog = false }) {
+                            Text("Cancel")
+                        }
+                    }
+                )
+            }
+
             if (showImportDialog) {
+                val needsPassphrase = com.example.servermonitor.data.repository.ServerConfigCodec.isEncryptedPayload(importText)
                 androidx.compose.material3.AlertDialog(
                     onDismissRequest = { showImportDialog = false },
-                    title = { Text("Import Profiles JSON") },
+                    title = { Text("Import Profiles Backup") },
                     text = {
-                        OutlinedTextField(
-                            value = importText,
-                            onValueChange = { importText = it },
-                            label = { Text("Paste exported JSON") },
-                            minLines = 4,
-                            maxLines = 8,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = importText,
+                                onValueChange = { importText = it },
+                                label = { Text("Paste NV1 encrypted backup or JSON") },
+                                minLines = 3,
+                                maxLines = 7,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (needsPassphrase) {
+                                OutlinedTextField(
+                                    value = backupPassphrase,
+                                    onValueChange = { backupPassphrase = it },
+                                    label = { Text("Decryption passphrase") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
                     },
                     confirmButton = {
                         Button(onClick = {
                             runCatching {
-                                val imported = com.example.servermonitor.data.repository.ServerConfigCodec.importJson(
+                                val imported = com.example.servermonitor.data.repository.ServerConfigCodec.importAny(
                                     importText,
+                                    backupPassphrase,
                                     currentConfig
                                 )
                                 baseUrl = imported.baseUrl

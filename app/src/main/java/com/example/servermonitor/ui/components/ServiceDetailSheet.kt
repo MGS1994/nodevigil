@@ -131,10 +131,12 @@ fun ServiceDetailSheet(
             DetailRow("PID", service.pid?.toString() ?: "—")
             DetailRow("Port", service.port?.toString() ?: "—")
             DetailRow("Uptime", service.uptime)
-            if (service.oomKilled) {
+            if (service.status != ServiceStatus.RUNNING) {
+                explainExitCode(service.exitCode, service.oomKilled)?.let { hint ->
+                    DetailRow("Crash Hint", hint)
+                }
+            } else if (service.oomKilled) {
                 DetailRow("Failure Reason", "OOM Killed (Exit ${service.exitCode})")
-            } else if (service.exitCode != 0 && service.status != ServiceStatus.RUNNING) {
-                DetailRow("Last Exit Code", service.exitCode.toString())
             }
             DetailRow("CPU Usage", String.format(Locale.US, "%.1f%%", service.cpuPercent))
             if (cpuHistory.size >= 2) {

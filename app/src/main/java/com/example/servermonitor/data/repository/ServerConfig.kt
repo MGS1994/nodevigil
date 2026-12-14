@@ -258,6 +258,57 @@ class SharedPrefsServerConfigStore(context: Context) : ServerConfigStore {
 }
 
 object ServerConfigCodec {
+    private const val ENCRYPTED_PREFIX = "NV1:"
+
+    fun exportEncrypted(config: ServerConfig, passphrase: String): String {
+        val rawJson = exportJson(config)
+        if (passphrase.isBlank()) return rawJson
+        val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+        val iv = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
+        val keySpec = javax.crypto.spec.PBEKeySpec(passphrase.toCharArray(), salt, 100_000, 256)
+        val factory = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        val keyBytes = factory.generateSecret(keySpec).encoded
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(
+            javax.crypto.Cipher.ENCRYPT_MODE,
+            javax.crypto.spec.SecretKeySpec(keyBytes, "AES"),
+            javax.crypto.spec.GCMParameterSpec(128, iv)
+        )
+        val ciphertext = cipher.doFinal(rawJson.toByteArray(Charsets.UTF_8))
+        val packed = ByteArray(salt.size + iv.size + ciphertext.size)
+        System.arraycopy(salt, 0, packed, 0, salt.size)
+        System.arraycopy(iv, 0, packed, salt.size, iv.size)
+        System.arraycopy(ciphertext, 0, packed, salt.size + iv.size, ciphertext.size)
+        val b64 = java.util.Base64.getEncoder().encodeToString(packed)
+        return "$ENCRYPTED_PREFIX$b64"
+    }
+
+    fun isEncryptedPayload(rawText: String): Boolean = rawText.trim().startsWith(ENCRYPTED_PREFIX)
+
+    fun importAny(rawText: String, passphrase: String, fallback: ServerConfig): ServerConfig {
+        val trimmed = rawText.trim()
+        if (!trimmed.startsWith(ENCRYPTED_PREFIX)) {
+            return importJson(trimmed, fallback)
+        }
+        require(passphrase.isNotBlank()) { "Passphrase required for encrypted NodeVigil backup" }
+        val packed = java.util.Base64.getDecoder().decode(trimmed.removePrefix(ENCRYPTED_PREFIX))
+        require(packed.size > 28) { "Invalid encrypted backup payload" }
+        val salt = packed.copyOfRange(0, 16)
+        val iv = packed.copyOfRange(16, 28)
+        val ciphertext = packed.copyOfRange(28, packed.size)
+        val keySpec = javax.crypto.spec.PBEKeySpec(passphrase.toCharArray(), salt, 100_000, 256)
+        val factory = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        val keyBytes = factory.generateSecret(keySpec).encoded
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(
+            javax.crypto.Cipher.DECRYPT_MODE,
+            javax.crypto.spec.SecretKeySpec(keyBytes, "AES"),
+            javax.crypto.spec.GCMParameterSpec(128, iv)
+        )
+        val plain = String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        return importJson(plain, fallback)
+    }
+
     fun exportJson(config: ServerConfig): String {
         val profilesArr = JSONArray().apply {
             config.profiles.forEach { p ->

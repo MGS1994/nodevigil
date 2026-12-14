@@ -34,7 +34,7 @@ import time
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "3.1.1"
+AGENT_VERSION = "4.0.0"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -48,6 +48,9 @@ ALLOW_STACK_DEPLOY = os.environ.get("ALLOW_STACK_DEPLOY", "false").strip().lower
 STACK_DEPLOY_ENABLED = ALLOW_STACK_DEPLOY and not READ_ONLY
 STACKS_DIR = os.environ.get("STACKS_DIR", "").strip()
 BACKUP_RETENTION_COUNT = max(1, int(os.environ.get("BACKUP_RETENTION_COUNT", "5")))
+AUTO_BACKUP_ENABLED = os.environ.get("AUTO_BACKUP_ENABLED", "false").strip().lower() in ("1", "true", "yes")
+AUTO_BACKUP_INTERVAL_HOURS = max(1, int(os.environ.get("AUTO_BACKUP_INTERVAL_HOURS", "24")))
+AUTO_BACKUP_SERVICES = [s.strip() for s in os.environ.get("AUTO_BACKUP_SERVICES", "").split(",") if s.strip()]
 WEBHOOK_URL = os.environ.get("WEBHOOK_URL", "").strip()
 WEBHOOK_TYPE = os.environ.get("WEBHOOK_TYPE", "auto").strip().lower() or "auto"
 WEBHOOK_COOLDOWN_SEC = max(60, int(os.environ.get("WEBHOOK_COOLDOWN_SEC", "900")))
@@ -1149,6 +1152,7 @@ def _background_collector():
     while True:
         try:
             refresh_snapshot_cache()
+            _maybe_run_scheduled_backups()
         except Exception:
             pass
         time.sleep(2.0)
@@ -1369,6 +1373,104 @@ def _create_service_backup(service_id):
         raise
 
 
+_BACKUP_SCHEDULE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backup_schedule.json")
+_BACKUP_SCHEDULE_LOCK = threading.Lock()
+_BACKUP_SCHED_RUNNING = False
+
+
+def _get_backup_schedule():
+    default_cfg = {
+        "enabled": AUTO_BACKUP_ENABLED,
+        "intervalHours": AUTO_BACKUP_INTERVAL_HOURS,
+        "services": list(AUTO_BACKUP_SERVICES),
+        "lastRunTs": 0.0,
+        "lastStatus": "",
+    }
+    with _BACKUP_SCHEDULE_LOCK:
+        if os.path.isfile(_BACKUP_SCHEDULE_PATH):
+            try:
+                with open(_BACKUP_SCHEDULE_PATH, "r", encoding="utf-8") as f:
+                    loaded = json.load(f) or {}
+                default_cfg.update({
+                    "enabled": bool(loaded.get("enabled", default_cfg["enabled"])),
+                    "intervalHours": max(1, int(loaded.get("intervalHours", default_cfg["intervalHours"]))),
+                    "services": [str(s).strip() for s in (loaded.get("services") or []) if str(s).strip()],
+                    "lastRunTs": float(loaded.get("lastRunTs", 0.0) or 0.0),
+                    "lastStatus": str(loaded.get("lastStatus", "")),
+                })
+            except Exception:
+                pass
+    return default_cfg
+
+
+def _save_backup_schedule(enabled, interval_hours, services):
+    cur = _get_backup_schedule()
+    clean_services = []
+    for svc in (services or []):
+        s = str(svc).strip()
+        if s and re.match(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$", s):
+            clean_services.append(s)
+    cur["enabled"] = bool(enabled)
+    cur["intervalHours"] = max(1, min(720, int(interval_hours or 24)))
+    cur["services"] = clean_services
+    with _BACKUP_SCHEDULE_LOCK:
+        with open(_BACKUP_SCHEDULE_PATH, "w", encoding="utf-8") as f:
+            json.dump(cur, f, indent=2)
+    return cur
+
+
+def _run_scheduled_backups_worker(services):
+    global _BACKUP_SCHED_RUNNING
+    ok_count = 0
+    err_msgs = []
+    try:
+        for svc in services:
+            try:
+                validate_service_id(svc)
+                _create_service_backup(svc)
+                ok_count += 1
+            except Exception as ex:
+                err_msgs.append(f"{svc}: {ex}")
+        status_msg = f"Backed up {ok_count}/{len(services)} service(s)"
+        if err_msgs:
+            status_msg += f" ({len(err_msgs)} skipped/failed)"
+        with _BACKUP_SCHEDULE_LOCK:
+            cur = {}
+            if os.path.isfile(_BACKUP_SCHEDULE_PATH):
+                try:
+                    with open(_BACKUP_SCHEDULE_PATH, "r", encoding="utf-8") as f:
+                        cur = json.load(f) or {}
+                except Exception:
+                    cur = {}
+            cur.setdefault("enabled", True)
+            cur.setdefault("intervalHours", AUTO_BACKUP_INTERVAL_HOURS)
+            cur.setdefault("services", list(services))
+            cur["lastRunTs"] = time.time()
+            cur["lastStatus"] = status_msg
+            with open(_BACKUP_SCHEDULE_PATH, "w", encoding="utf-8") as f:
+                json.dump(cur, f, indent=2)
+    finally:
+        _BACKUP_SCHED_RUNNING = False
+
+
+def _maybe_run_scheduled_backups():
+    global _BACKUP_SCHED_RUNNING
+    if _BACKUP_SCHED_RUNNING or READ_ONLY:
+        return
+    cfg = _get_backup_schedule()
+    if not cfg.get("enabled") or not cfg.get("services"):
+        return
+    interval_sec = max(1, int(cfg.get("intervalHours", 24))) * 3600.0
+    if time.time() - float(cfg.get("lastRunTs", 0.0)) < interval_sec:
+        return
+    _BACKUP_SCHED_RUNNING = True
+    threading.Thread(
+        target=_run_scheduled_backups_worker,
+        args=(list(cfg["services"]),),
+        daemon=True,
+    ).start()
+
+
 def _restore_service_backup(service_id, backup_name=None):
     config_path = _find_config_mount(service_id)
     if backup_name:
@@ -1419,9 +1521,22 @@ def _restore_service_backup(service_id, backup_name=None):
         raise
 
 
+def _resolve_agent_env_path(env_file_path=None):
+    if env_file_path:
+        return env_file_path
+    override = os.environ.get("AGENT_ENV_FILE", "").strip()
+    if override:
+        return override
+    if os.path.isfile("/etc/nodevigil/agent.env"):
+        return "/etc/nodevigil/agent.env"
+    if os.path.isfile("/etc/server-monitor/agent.env"):
+        return "/etc/server-monitor/agent.env"
+    return "/etc/nodevigil/agent.env"
+
+
 def _rotate_agent_token(env_file_path=None):
     global API_TOKEN
-    target_env = env_file_path or os.environ.get("AGENT_ENV_FILE", "/etc/server-monitor/agent.env")
+    target_env = _resolve_agent_env_path(env_file_path)
     if not os.path.isfile(target_env):
         raise FileNotFoundError(f"Agent env file not found: {target_env}")
     with open(target_env, "r", encoding="utf-8") as f:
@@ -2471,12 +2586,12 @@ def print_qr_onboarding():
     scheme = "https" if (TLS_CERT and TLS_KEY) else "http"
     url = f"{scheme}://{lan_ip}:{PORT}"
     uri = f"servermonitor://connect?url={url}&token={API_TOKEN}"
-    print(f"\nServer Monitor Onboarding URI:\n{uri}\n")
+    print(f"\nNodeVigil Onboarding URI:\n{uri}\n")
     rc, qr_out, _ = run_cmd(["qrencode", "-t", "ANSIUTF8", uri], timeout=5)
     if rc == 0 and qr_out:
         print(qr_out)
     else:
-        print("(Install `qrencode` to render an ASCII QR in terminal, or paste the URI above in Server Settings -> Import QR/URI)")
+        print("(Install `qrencode` to render an ASCII QR in terminal, or paste the URI above in NodeVigil Settings -> Import QR/URI)")
 
 
 def get_docker_resources():
@@ -2830,6 +2945,7 @@ class AgentHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._send_json(500, {"error": str(e)})
 
+
         m_stack_compose_get = re.match(r"^/api/stacks/([^/]+)/compose$", path)
         if m_stack_compose_get:
             project = m_stack_compose_get.group(1)
@@ -2857,6 +2973,9 @@ class AgentHandler(BaseHTTPRequestHandler):
         if path == "/api/jobs/latest":
             job = _get_latest_job()
             return self._send_json(200, {"job": job})
+
+        if path == "/api/backups/schedule":
+            return self._send_json(200, _get_backup_schedule())
 
         if path == "/api/ports/used":
             try:
@@ -2932,6 +3051,7 @@ class AgentHandler(BaseHTTPRequestHandler):
                 return self._send_json(400, {"error": str(e)})
             except Exception as e:
                 return self._send_json(500, {"error": str(e)})
+
 
         m_inspect = re.match(r"^/api/services/([^/]+)/inspect$", path)
         if m_inspect:
@@ -3031,7 +3151,7 @@ class AgentHandler(BaseHTTPRequestHandler):
                 new_token = _rotate_agent_token()
                 return self._send_json(200, {"token": new_token, "message": "Bearer token rotated"})
             except PermissionError:
-                return self._send_json(403, {"error": "Permission denied writing /etc/server-monitor/agent.env. Rotate manually or grant write permission."})
+                return self._send_json(403, {"error": "Permission denied writing agent.env. Rotate manually or grant write permission."})
             except FileNotFoundError as e:
                 return self._send_json(404, {"error": str(e)})
             except Exception as e:
@@ -3040,7 +3160,7 @@ class AgentHandler(BaseHTTPRequestHandler):
         if path == "/api/agent/self-update":
             try:
                 self._audit("agent_self_update", "server_agent.py")
-                base_raw = "https://raw.githubusercontent.com/MGS1994/server-monitor-android/main/server-agent"
+                base_raw = "https://raw.githubusercontent.com/MGS1994/nodevigil/main/server-agent"
                 raw_url = f"{base_raw}/server_agent.py"
                 req = urllib.request.Request(raw_url, headers={"User-Agent": "server-monitor-agent"})
                 with urllib.request.urlopen(req, timeout=20) as resp:
@@ -3131,6 +3251,7 @@ class AgentHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._send_json(500, {"error": str(e)})
 
+
         if path == "/api/host/quick-command":
             if DISABLE_EXEC:
                 return self._send_json(403, {"error": "Command execution disabled by DISABLE_EXEC=true"})
@@ -3179,6 +3300,7 @@ class AgentHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._send_json(500, {"error": str(e)})
 
+
         if path == "/api/stacks/deploy/start":
             try:
                 length = int(self.headers.get("Content-Length", "0") or "0")
@@ -3222,6 +3344,7 @@ class AgentHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._send_json(500, {"error": str(e)})
 
+
         if path == "/api/stacks/deploy":
             try:
                 length = int(self.headers.get("Content-Length", "0") or "0")
@@ -3245,6 +3368,7 @@ class AgentHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._send_json(500, {"error": str(e)})
 
+
         if path == "/api/webhooks/test":
             try:
                 length = int(self.headers.get("Content-Length", "0") or "0")
@@ -3258,7 +3382,7 @@ class AgentHandler(BaseHTTPRequestHandler):
                 custom_type = (payload.get("type") or "").strip() or None
                 self._audit("webhook_test", "manual")
                 code = send_push_webhook(
-                    f"Server Monitor ({socket.gethostname()})",
+                    f"NodeVigil ({socket.gethostname()})",
                     "Test webhook alert delivered successfully.",
                     priority="default",
                     webhook_url=custom_url,
@@ -3267,6 +3391,25 @@ class AgentHandler(BaseHTTPRequestHandler):
                 return self._send_json(200, {"message": f"Webhook delivered (HTTP {code})"})
             except ValueError as e:
                 return self._send_json(400, {"error": str(e)})
+            except Exception as e:
+                return self._send_json(500, {"error": str(e)})
+
+        if path == "/api/backups/schedule":
+            if READ_ONLY:
+                return self._send_json(403, {"error": "Agent is running in READ_ONLY mode"})
+            try:
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                raw_body = self.rfile.read(min(length, 32768)).decode("utf-8", errors="replace") if length > 0 else "{}"
+                parsed = json.loads(raw_body or "{}")
+                if not isinstance(parsed, dict):
+                    return self._send_json(400, {"error": "Invalid JSON payload"})
+                saved = _save_backup_schedule(
+                    enabled=bool(parsed.get("enabled", False)),
+                    interval_hours=int(parsed.get("intervalHours", 24)),
+                    services=parsed.get("services") or [],
+                )
+                self._audit("backup_schedule_update", f"enabled={saved['enabled']} count={len(saved['services'])}")
+                return self._send_json(200, saved)
             except Exception as e:
                 return self._send_json(500, {"error": str(e)})
 
@@ -3695,5 +3838,5 @@ if __name__ == "__main__":
         ctx.load_cert_chain(certfile=TLS_CERT, keyfile=TLS_KEY)
         server.socket = ctx.wrap_socket(server.socket, server_side=True)
         scheme = "https"
-    logger.info("Server Monitor Agent v%s listening on %s://%s:%d", AGENT_VERSION, scheme, HOST, PORT)
+    logger.info("NodeVigil Agent v%s listening on %s://%s:%d", AGENT_VERSION, scheme, HOST, PORT)
     server.serve_forever()

@@ -720,6 +720,51 @@ class HttpServerRepository(
         }
     }
 
+    override suspend fun fetchBackupSchedule(): Result<com.example.servermonitor.data.model.BackupScheduleInfo> = withContext(Dispatchers.IO) {
+        runCatching {
+            val json = requestJson("GET", "$baseUrl/api/backups/schedule", readTimeoutSec = 10)
+            val arr = json.optJSONArray("services") ?: JSONArray()
+            val svcs = buildList {
+                for (i in 0 until arr.length()) {
+                    arr.optString(i, "").trim().takeIf { it.isNotEmpty() }?.let { add(it) }
+                }
+            }
+            com.example.servermonitor.data.model.BackupScheduleInfo(
+                enabled = json.optBoolean("enabled", false),
+                intervalHours = json.optInt("intervalHours", 24),
+                services = svcs,
+                lastStatus = json.optString("lastStatus", "")
+            )
+        }
+    }
+
+    override suspend fun saveBackupSchedule(
+        enabled: Boolean,
+        intervalHours: Int,
+        services: List<String>
+    ): Result<com.example.servermonitor.data.model.BackupScheduleInfo> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("enabled", enabled)
+                put("intervalHours", intervalHours)
+                put("services", JSONArray(services))
+            }
+            val json = requestJson("POST", "$baseUrl/api/backups/schedule", readTimeoutSec = 10, jsonBody = body.toString())
+            val arr = json.optJSONArray("services") ?: JSONArray()
+            val svcs = buildList {
+                for (i in 0 until arr.length()) {
+                    arr.optString(i, "").trim().takeIf { it.isNotEmpty() }?.let { add(it) }
+                }
+            }
+            com.example.servermonitor.data.model.BackupScheduleInfo(
+                enabled = json.optBoolean("enabled", false),
+                intervalHours = json.optInt("intervalHours", 24),
+                services = svcs,
+                lastStatus = json.optString("lastStatus", "")
+            )
+        }
+    }
+
     override suspend fun testConnectionDiagnostics(): Result<com.example.servermonitor.data.model.ConnectionTestResult> = withContext(Dispatchers.IO) {
         runCatching {
             var pOk = false

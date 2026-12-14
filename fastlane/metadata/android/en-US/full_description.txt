@@ -1,13 +1,8 @@
-Server Monitor is a privacy-first, open-source Material 3 Android app to monitor and control your Linux & Docker homelab server in real time—with zero telemetry, ads, or cloud intermediaries.
+NodeVigil (formerly Server Monitor) turns your Android phone into a fast, privacy-first homelab cockpit. Stop juggling Portainer, Grafana, and SSH on a 6-inch screen—monitor CPU, memory, network history, S.M.A.R.T. drives, systemd units, and Docker containers from one native Material 3 Obsidian Bento UI.
 
 Key Features:
-• Dual Connection Modes: Connect via the lightweight zero-dependency Python agent (server_agent.py) or completely agentless over SSH (password or Ed25519/RSA key) with Trust-On-First-Use (TOFU) host key verification.
-• Silent LAN-to-Tailscale Failover: Configure a primary LAN URL and fallback Tailscale URL per profile for seamless switching without noisy timeout pop-ups.
-• Real-Time Telemetry, Storage & S.M.A.R.T. Health: Live CPU, Memory, Network RX/TX, multi-drive Storage, S.M.A.R.T. drive health & temps on Overview, and 1h / 24h / 7d SQLite/Room sparkline charts.
-• Branded Homelab App Icons & Live Progress: Crisp vector icons and formatted names (Sonarr, Jellyfin, qBittorrent, Pi-hole, Uptime Kuma, etc.) plus live step-by-step progress cards for Updates, Stack Deploys, Safe Removal, and Disk Cleanup.
-• Deploy New Stack Wizard & Compose Editor: Deploy new Compose stacks via Quick Form, Smart Presets, or raw YAML with automatic host port conflict detection, docker compose config -q validation, and dangerous-directive policy guardrails (opt-in ALLOW_STACK_DEPLOY=true).
-• Safe Mode & Verified Backups: Versioned /config backups verified with tar -tzf, snapshot restore, optional Biometric/PIN lock, and safe service removal with optional backup-before-delete & scoped data cleanup.
-• Host Observability & Alerts: Manage systemd units + journalctl logs, run read-only Host Quick Actions, wake servers via Wake-on-LAN (WoL), and get WorkManager health & OOM alerts with an Incident Timeline.
-
-Privacy:
-All server URLs, bearer tokens, SSH keys, and metrics stay strictly on your device in EncryptedSharedPreferences and local Room storage.
+• Multi-Server Overview & Quick Grid: Live, 1h, 24h, and 7d telemetry (Avg + Peak), host storage, S.M.A.R.T. drive health, and All-Servers summary grid.
+• Full Docker & Compose Control: Start, pause, stop, restart, remove (with optional backup + data cleanup), view live streaming logs, inspect mounts/storage/env, and run quick commands in-container.
+• Beginner-Friendly Stack Deployment: 25 homelab presets (Uptime Kuma, Immich, Vaultwarden, Pi-hole, AdGuard Home, Jellyfin, Sonarr, Radarr, and more), plain-English Quick Form, live port-conflict detection, and docker run-to-YAML conversion.
+• Safe Updates & Scheduled /config Backups: Pre-update /config snapshots verified with tar, major-version tag warnings, automated scheduled backups for pinned services, and WorkManager background job notifications.
+• Zero Telemetry & Encrypted Storage: All tokens, SSH keys, and server profiles stay locally on your device using Android EncryptedSharedPreferences and AES-GCM passphrase-encrypted backups.

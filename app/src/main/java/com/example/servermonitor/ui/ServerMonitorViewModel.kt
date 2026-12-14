@@ -132,6 +132,8 @@ data class ServerMonitorUiState(
     val isTestingConnection: Boolean = false,
     val connectionTestResult: com.example.servermonitor.data.model.ConnectionTestResult? = null,
     val isTestingWebhook: Boolean = false,
+    val backupSchedule: com.example.servermonitor.data.model.BackupScheduleInfo? = null,
+    val isSavingBackupSchedule: Boolean = false,
     val showMultiServerGrid: Boolean = false,
     val multiServerSummaries: Map<String, com.example.servermonitor.ui.components.MultiServerSummary> = emptyMap(),
     val isLoadingMultiServer: Boolean = false
@@ -638,6 +640,11 @@ class ServerMonitorViewModel(
 
     fun openConfigSheet() {
         _uiState.update { it.copy(showConfigSheet = true) }
+        viewModelScope.launch {
+            repository.fetchBackupSchedule().onSuccess { sched ->
+                _uiState.update { it.copy(backupSchedule = sched) }
+            }
+        }
     }
 
     fun dismissConfigSheet() {
@@ -1571,6 +1578,36 @@ class ServerMonitorViewModel(
                         it.copy(
                             isTestingWebhook = false,
                             snackbarMessage = err.message ?: "Webhook test failed"
+                        )
+                    }
+                }
+        }
+    }
+
+    fun saveBackupSchedule(enabled: Boolean, intervalHours: Int) {
+        if (_uiState.value.isSavingBackupSchedule) return
+        val pinned = currentConfig.pinnedServiceIds.toList()
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSavingBackupSchedule = true) }
+            repository.saveBackupSchedule(enabled, intervalHours, pinned)
+                .onSuccess { sched ->
+                    _uiState.update {
+                        it.copy(
+                            isSavingBackupSchedule = false,
+                            backupSchedule = sched,
+                            snackbarMessage = if (sched.enabled) {
+                                "Scheduled backups enabled (${sched.services.size} pinned, every ${sched.intervalHours}h)"
+                            } else {
+                                "Scheduled backups disabled"
+                            }
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isSavingBackupSchedule = false,
+                            snackbarMessage = err.message ?: "Failed to save backup schedule"
                         )
                     }
                 }

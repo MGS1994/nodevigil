@@ -68,7 +68,26 @@ private val KNOWN_BRAND_NAMES = mapOf(
     "jellyseerr" to "Jellyseerr",
     "tautulli" to "Tautulli",
     "sabnzbd" to "SABnzbd",
-    "nzbget" to "NZBGet"
+    "nzbget" to "NZBGet",
+    "homepage" to "Homepage",
+    "homarr" to "Homarr",
+    "heimdall" to "Heimdall",
+    "dozzle" to "Dozzle",
+    "filebrowser" to "FileBrowser",
+    "paperless" to "Paperless-ngx",
+    "paperless-ngx" to "Paperless-ngx",
+    "stirling-pdf" to "Stirling-PDF",
+    "it-tools" to "IT-Tools",
+    "audiobookshelf" to "Audiobookshelf",
+    "navidrome" to "Navidrome",
+    "freshrss" to "FreshRSS",
+    "actual" to "Actual Budget",
+    "actual-budget" to "Actual Budget",
+    "authentik" to "Authentik",
+    "authelia" to "Authelia",
+    "watchtower" to "Watchtower",
+    "wg-easy" to "WireGuard Easy",
+    "nginx-proxy-manager" to "Nginx Proxy Manager"
 )
 
 fun formatServiceDisplayName(rawName: String): String {
@@ -104,6 +123,22 @@ private val ANSI_ESCAPE_REGEX = Regex("""\u001B\[[0-9;]*[A-Za-z]""")
 
 fun stripAnsiCodes(text: String): String = ANSI_ESCAPE_REGEX.replace(text, "")
 
+fun explainExitCode(exitCode: Int?, oomKilled: Boolean = false): String? {
+    if (oomKilled) return "Out of Memory (137) — increase RAM limit"
+    return when (exitCode) {
+        null, 0 -> null
+        1 -> "App startup/runtime error (1) — check Logs"
+        2 -> "Misuse of shell/command (2)"
+        126 -> "Permission denied / not executable (126)"
+        127 -> "Command or binary not found (127)"
+        130 -> "Interrupted (SIGINT / 130)"
+        137 -> "Force killed / possible OOM (137)"
+        139 -> "Segmentation fault (SIGSEGV / 139)"
+        143 -> "Stopped gracefully (SIGTERM / 143)"
+        else -> "Exited with code $exitCode"
+    }
+}
+
 private enum class ServiceBrand {
     JELLYFIN, SONARR, RADARR, PROWLARR, PIHOLE, QBITTORRENT,
     NGINX, MARIADB, REDIS, UPTIME_KUMA, VAULTWARDEN, PORTAINER, GENERIC
@@ -120,17 +155,47 @@ fun ServiceBrandBadge(
         val key = "${serviceName.lowercase()} ${image.lowercase()}"
         when {
             "jellyfin" in key -> Triple(ServiceBrand.JELLYFIN, Color(0xFF8B5CF6), "JF")
+            "plex" in key -> Triple(ServiceBrand.GENERIC, Color(0xFFE5A00D), "PX")
+            "emby" in key -> Triple(ServiceBrand.GENERIC, Color(0xFF52B54B), "EM")
             "sonarr" in key -> Triple(ServiceBrand.SONARR, Color(0xFF0EA5E9), "SN")
             "radarr" in key -> Triple(ServiceBrand.RADARR, Color(0xFFF59E0B), "RD")
+            "lidarr" in key -> Triple(ServiceBrand.SONARR, Color(0xFF22C55E), "LD")
+            "bazarr" in key -> Triple(ServiceBrand.GENERIC, Color(0xFFA855F7), "BZ")
             "prowlarr" in key -> Triple(ServiceBrand.PROWLARR, Color(0xFFF97316), "PR")
+            "overseerr" in key || "jellyseerr" in key -> Triple(ServiceBrand.GENERIC, Color(0xFF6366F1), "OS")
             "pihole" in key || "pi-hole" in key -> Triple(ServiceBrand.PIHOLE, Color(0xFFEF4444), "PH")
+            "adguard" in key -> Triple(ServiceBrand.PIHOLE, Color(0xFF10B981), "AG")
             "qbittorrent" in key -> Triple(ServiceBrand.QBITTORRENT, Color(0xFF3B82F6), "QB")
+            "transmission" in key -> Triple(ServiceBrand.GENERIC, Color(0xFFDC2626), "TR")
+            "sabnzbd" in key -> Triple(ServiceBrand.GENERIC, Color(0xFFFBBF24), "SB")
+            "nginx-proxy" in key || "npm" in key -> Triple(ServiceBrand.NGINX, Color(0xFF06B6D4), "NP")
             "nginx" in key -> Triple(ServiceBrand.NGINX, Color(0xFF10B981), "NX")
+            "traefik" in key -> Triple(ServiceBrand.GENERIC, Color(0xFF0284C7), "TF")
+            "caddy" in key -> Triple(ServiceBrand.GENERIC, Color(0xFF16A34A), "CD")
             "mariadb" in key || "mysql" in key || "postgres" in key -> Triple(ServiceBrand.MARIADB, Color(0xFFF59E0B), "DB")
             "redis" in key -> Triple(ServiceBrand.REDIS, Color(0xFFDC2626), "RD")
             "uptime" in key -> Triple(ServiceBrand.UPTIME_KUMA, Color(0xFF22C55E), "UK")
             "vaultwarden" in key -> Triple(ServiceBrand.VAULTWARDEN, Color(0xFF6366F1), "VW")
             "portainer" in key -> Triple(ServiceBrand.PORTAINER, Color(0xFF06B6D4), "PT")
+            "dozzle" in key -> Triple(ServiceBrand.GENERIC, Color(0xFF38BDF8), "DZ")
+            "homepage" in key -> Triple(ServiceBrand.GENERIC, Color(0xFF0EA5E9), "HP")
+            "homarr" in key -> Triple(ServiceBrand.GENERIC, Color(0xFFEC4899), "HM")
+            "immich" in key -> Triple(ServiceBrand.GENERIC, Color(0xFF4F46E5), "IM")
+            "nextcloud" in key -> Triple(ServiceBrand.GENERIC, Color(0xFF0082C9), "NC")
+            "filebrowser" in key -> Triple(ServiceBrand.GENERIC, Color(0xFF3B82F6), "FB")
+            "paperless" in key -> Triple(ServiceBrand.GENERIC, Color(0xFF17A34A), "PL")
+            "homeassistant" in key || "home-assistant" in key -> Triple(ServiceBrand.GENERIC, Color(0xFF03A9F4), "HA")
+            "audiobookshelf" in key -> Triple(ServiceBrand.GENERIC, Color(0xFFD97706), "AB")
+            "navidrome" in key -> Triple(ServiceBrand.GENERIC, Color(0xFF2563EB), "ND")
+            "stirling" in key -> Triple(ServiceBrand.GENERIC, Color(0xFFE11D48), "SP")
+            "it-tools" in key -> Triple(ServiceBrand.GENERIC, Color(0xFF10B981), "IT")
+            "freshrss" in key -> Triple(ServiceBrand.GENERIC, Color(0xFF0284C7), "FR")
+            "actual" in key -> Triple(ServiceBrand.GENERIC, Color(0xFF8B5CF6), "AC")
+            "grafana" in key -> Triple(ServiceBrand.GENERIC, Color(0xFFF97316), "GF")
+            "prometheus" in key -> Triple(ServiceBrand.GENERIC, Color(0xFFEF4444), "PM")
+            "authentik" in key || "authelia" in key -> Triple(ServiceBrand.VAULTWARDEN, Color(0xFFFB923C), "AU")
+            "wireguard" in key || "wg-easy" in key -> Triple(ServiceBrand.GENERIC, Color(0xFF881337), "WG")
+            "watchtower" in key -> Triple(ServiceBrand.PORTAINER, Color(0xFF38BDF8), "WT")
             else -> Triple(ServiceBrand.GENERIC, Color(0xFF64748B), serviceName.take(2).uppercase())
         }
     }

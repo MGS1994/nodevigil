@@ -284,6 +284,14 @@ data class ConnectionTestResult(
 )
 
 @Immutable
+data class BackupScheduleInfo(
+    val enabled: Boolean = false,
+    val intervalHours: Int = 24,
+    val services: List<String> = emptyList(),
+    val lastStatus: String = ""
+)
+
+@Immutable
 data class AgentJobProgress(
     val id: String,
     val kind: String,

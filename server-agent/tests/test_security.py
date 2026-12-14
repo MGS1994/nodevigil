@@ -502,6 +502,23 @@ class SecurityRegressionTests(unittest.TestCase):
                 self.assertIn("5.0 MB layer", storage["storageSummary"])
                 self.assertIn("2.0 MB data", storage["storageSummary"])
 
+    def test_env_path_fallback_and_backup_schedule(self):
+        with mock.patch("os.path.isfile", side_effect=lambda p: p == "/etc/server-monitor/agent.env"):
+            self.assertEqual(server_agent._resolve_agent_env_path(), "/etc/server-monitor/agent.env")
+        with mock.patch("os.path.isfile", side_effect=lambda p: p == "/etc/nodevigil/agent.env"):
+            self.assertEqual(server_agent._resolve_agent_env_path(), "/etc/nodevigil/agent.env")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            sched_path = os.path.join(tmpdir, "backup_schedule.json")
+            with mock.patch.object(server_agent, "_BACKUP_SCHEDULE_PATH", sched_path):
+                saved = server_agent._save_backup_schedule(True, 24, ["jellyfin", "../bad", "sonarr"])
+                self.assertTrue(saved["enabled"])
+                self.assertEqual(saved["intervalHours"], 24)
+                self.assertEqual(saved["services"], ["jellyfin", "sonarr"])
+                loaded = server_agent._get_backup_schedule()
+                self.assertTrue(loaded["enabled"])
+                self.assertEqual(loaded["services"], ["jellyfin", "sonarr"])
+
 
 if __name__ == "__main__":
     unittest.main()

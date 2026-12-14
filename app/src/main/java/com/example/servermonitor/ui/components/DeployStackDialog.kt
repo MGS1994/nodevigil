@@ -18,6 +18,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,52 +45,36 @@ data class StackPreset(
     val image: String,
     val port: String,
     val volume: String,
-    val env: String = ""
+    val env: String = "",
+    val category: String = "Utilities"
 )
 
-private val HOMELAB_PRESETS = listOf(
-    StackPreset(
-        id = "uptime-kuma",
-        title = "Uptime Kuma",
-        subtitle = "Self-hosted status & uptime monitor",
-        image = "louislam/uptime-kuma:2",
-        port = "3001:3001",
-        volume = "./data:/app/data"
-    ),
-    StackPreset(
-        id = "vaultwarden",
-        title = "Vaultwarden",
-        subtitle = "Lightweight Bitwarden-compatible server",
-        image = "vaultwarden/server:latest",
-        port = "8080:80",
-        volume = "./vw-data:/data"
-    ),
-    StackPreset(
-        id = "pihole",
-        title = "Pi-hole",
-        subtitle = "Network-wide DNS ad-blocker",
-        image = "pihole/pihole:latest",
-        port = "8081:80",
-        volume = "./etc-pihole:/etc/pihole",
-        env = "TZ=UTC"
-    ),
-    StackPreset(
-        id = "jellyfin",
-        title = "Jellyfin",
-        subtitle = "Open-source media server",
-        image = "lscr.io/linuxserver/jellyfin:latest",
-        port = "8096:8096",
-        volume = "./config:/config",
-        env = "PUID=1000\nPGID=1000\nTZ=UTC"
-    ),
-    StackPreset(
-        id = "nginx",
-        title = "Nginx",
-        subtitle = "Lightweight web server / static site",
-        image = "nginx:alpine",
-        port = "8088:80",
-        volume = "./html:/usr/share/nginx/html:ro"
-    )
+internal val HOMELAB_PRESETS = listOf(
+    StackPreset("uptime-kuma", "Uptime Kuma", "Self-hosted status & uptime monitor", "louislam/uptime-kuma:2", "3001:3001", "./data:/app/data", category = "Monitoring"),
+    StackPreset("homepage", "Homepage", "Modern self-hosted service dashboard", "ghcr.io/gethomepage/homepage:latest", "3000:3000", "./config:/app/config", "TZ=UTC", category = "Monitoring"),
+    StackPreset("homarr", "Homarr", "Sleek customizable homelab dashboard", "ghcr.io/ajnart/homarr:latest", "7575:7575", "./configs:/app/data/configs\n./data:/data", "TZ=UTC", category = "Monitoring"),
+    StackPreset("dozzle", "Dozzle", "Real-time Docker container log viewer", "amir20/dozzle:latest", "8082:8080", "", category = "Monitoring"),
+    StackPreset("portainer", "Portainer CE", "Web UI for Docker containers & stacks", "portainer/portainer-ce:latest", "9443:9443", "./data:/data", category = "Monitoring"),
+    StackPreset("grafana", "Grafana", "Metrics visualization & alerting", "grafana/grafana-oss:latest", "3005:3000", "./data:/var/lib/grafana", category = "Monitoring"),
+    StackPreset("pihole", "Pi-hole", "Network-wide DNS ad-blocker", "pihole/pihole:latest", "8081:80", "./etc-pihole:/etc/pihole", "TZ=UTC", category = "Network"),
+    StackPreset("adguardhome", "AdGuard Home", "Network-wide ad & tracker blocking DNS", "adguard/adguardhome:latest", "3002:3000\n8083:80", "./work:/opt/adguardhome/work\n./conf:/opt/adguardhome/conf", category = "Network"),
+    StackPreset("nginx", "Nginx", "Lightweight web server / static site", "nginx:alpine", "8088:80", "./html:/usr/share/nginx/html:ro", category = "Network"),
+    StackPreset("nginx-proxy-manager", "Nginx Proxy Manager", "Reverse proxy with Let's Encrypt SSL", "jc21/nginx-proxy-manager:latest", "81:81\n80:80\n443:443", "./data:/data\n./letsencrypt:/etc/letsencrypt", category = "Network"),
+    StackPreset("wg-easy", "WireGuard Easy", "VPN server with clean web admin UI", "ghcr.io/wg-easy/wg-easy:latest", "51821:51821", "./etc_wireguard:/etc/wireguard", "LANG=en", category = "Network"),
+    StackPreset("jellyfin", "Jellyfin", "Open-source media server", "lscr.io/linuxserver/jellyfin:latest", "8096:8096", "./config:/config", "PUID=1000\nPGID=1000\nTZ=UTC", category = "Media"),
+    StackPreset("sonarr", "Sonarr", "Automated TV series organizer", "lscr.io/linuxserver/sonarr:latest", "8989:8989", "./config:/config", "PUID=1000\nPGID=1000\nTZ=UTC", category = "Media"),
+    StackPreset("radarr", "Radarr", "Automated movie collection manager", "lscr.io/linuxserver/radarr:latest", "7878:7878", "./config:/config", "PUID=1000\nPGID=1000\nTZ=UTC", category = "Media"),
+    StackPreset("prowlarr", "Prowlarr", "Indexer manager for Sonarr & Radarr", "lscr.io/linuxserver/prowlarr:latest", "9696:9696", "./config:/config", "PUID=1000\nPGID=1000\nTZ=UTC", category = "Media"),
+    StackPreset("bazarr", "Bazarr", "Automated subtitle downloader", "lscr.io/linuxserver/bazarr:latest", "6767:6767", "./config:/config", "PUID=1000\nPGID=1000\nTZ=UTC", category = "Media"),
+    StackPreset("overseerr", "Overseerr", "Media request & discovery portal", "sctx/overseerr:latest", "5055:5055", "./config:/app/config", "TZ=UTC", category = "Media"),
+    StackPreset("qbittorrent", "qBittorrent", "Torrent client with Web UI", "lscr.io/linuxserver/qbittorrent:latest", "8085:8080", "./config:/config", "PUID=1000\nPGID=1000\nTZ=UTC", category = "Media"),
+    StackPreset("audiobookshelf", "Audiobookshelf", "Self-hosted audiobooks & podcasts", "ghcr.io/advplyr/audiobookshelf:latest", "13378:80", "./config:/config\n./metadata:/metadata", "TZ=UTC", category = "Media"),
+    StackPreset("navidrome", "Navidrome", "Modern music streaming server", "deluan/navidrome:latest", "4533:4533", "./data:/data", category = "Media"),
+    StackPreset("vaultwarden", "Vaultwarden", "Lightweight Bitwarden-compatible server", "vaultwarden/server:latest", "8080:80", "./vw-data:/data", category = "Productivity"),
+    StackPreset("filebrowser", "FileBrowser", "Web file manager for server folders", "filebrowser/filebrowser:latest", "8084:80", "./srv:/srv\n./database:/database", category = "Productivity"),
+    StackPreset("stirling-pdf", "Stirling-PDF", "All-in-one local PDF toolkit", "frooodle/s-pdf:latest", "8086:8080", "./trainingData:/usr/share/tessdata", category = "Productivity"),
+    StackPreset("it-tools", "IT-Tools", "Handy developer & sysadmin utilities", "corentinth/it-tools:latest", "8087:80", "", category = "Productivity"),
+    StackPreset("freshrss", "FreshRSS", "Fast self-hosted RSS feed aggregator", "lscr.io/linuxserver/freshrss:latest", "8089:80", "./config:/config", "PUID=1000\nPGID=1000\nTZ=UTC", category = "Productivity")
 )
 
 internal fun buildComposeYamlFromForm(
@@ -276,6 +261,9 @@ fun DeployStackDialog(
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var copiedEnableCmd by remember { mutableStateOf(false) }
     var hideInstalledPresets by remember { mutableStateOf(true) }
+    var presetSearch by remember { mutableStateOf("") }
+    var presetCategory by remember { mutableStateOf("All") }
+    var showYamlPreview by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableIntStateOf(if (initialYaml != null) 2 else 0) } // 0 = Quick Form, 1 = Presets, 2 = YAML
     var stackName by remember { mutableStateOf(initialProject) }
     var imageName by remember { mutableStateOf("") }
@@ -436,7 +424,10 @@ fun DeployStackDialog(
                             OutlinedTextField(
                                 value = portMapping,
                                 onValueChange = { portMapping = it },
-                                label = { Text("Ports (one per line, e.g. 3001:3001)") },
+                                label = { Text("Ports (ServerPort:AppPort, e.g. 3001:3001)") },
+                                supportingText = {
+                                    Text("Left number is the port on your server; right number is the app's internal port.")
+                                },
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -489,7 +480,10 @@ fun DeployStackDialog(
                             OutlinedTextField(
                                 value = volumeMapping,
                                 onValueChange = { volumeMapping = it },
-                                label = { Text("Volumes (one per line, e.g. ./data:/app/data)") },
+                                label = { Text("Volumes (./server_folder:/app_folder)") },
+                                supportingText = {
+                                    Text("Keeps app settings & database safe across updates (e.g. ./data:/app/data).")
+                                },
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -500,6 +494,47 @@ fun DeployStackDialog(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                SuggestionChip(
+                                    onClick = {
+                                        if (!envVars.contains("TZ=")) {
+                                            envVars = if (envVars.isBlank()) "TZ=UTC" else "$envVars\nTZ=UTC"
+                                        }
+                                    },
+                                    label = { Text("+ TZ=UTC") }
+                                )
+                                SuggestionChip(
+                                    onClick = {
+                                        if (!envVars.contains("PUID=")) {
+                                            envVars = if (envVars.isBlank()) "PUID=1000\nPGID=1000" else "$envVars\nPUID=1000\nPGID=1000"
+                                        }
+                                    },
+                                    label = { Text("+ PUID/PGID=1000") }
+                                )
+                                SuggestionChip(
+                                    onClick = { showYamlPreview = !showYamlPreview },
+                                    label = { Text(if (showYamlPreview) "Hide YAML" else "Preview YAML") }
+                                )
+                            }
+                            if (showYamlPreview) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = effectiveYaml,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        modifier = Modifier.padding(10.dp)
+                                    )
+                                }
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -530,6 +565,28 @@ fun DeployStackDialog(
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            OutlinedTextField(
+                                value = presetSearch,
+                                onValueChange = { presetSearch = it },
+                                label = { Text("Search ${HOMELAB_PRESETS.size} presets...") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf("All", "Monitoring", "Network", "Media", "Productivity").forEach { cat ->
+                                    FilterChip(
+                                        selected = presetCategory == cat,
+                                        onClick = { presetCategory = cat },
+                                        label = { Text(cat) }
+                                    )
+                                }
+                            }
                             val installedCount = remember(installedServices) {
                                 HOMELAB_PRESETS.count { isPresetInstalled(it, installedServices) }
                             }
@@ -551,8 +608,11 @@ fun DeployStackDialog(
                                     )
                                 }
                             }
-                            val visiblePresets = HOMELAB_PRESETS.filter {
-                                !hideInstalledPresets || !isPresetInstalled(it, installedServices)
+                            val query = presetSearch.trim().lowercase()
+                            val visiblePresets = HOMELAB_PRESETS.filter { preset ->
+                                (!hideInstalledPresets || !isPresetInstalled(preset, installedServices)) &&
+                                    (presetCategory == "All" || preset.category == presetCategory) &&
+                                    (query.isEmpty() || preset.title.lowercase().contains(query) || preset.subtitle.lowercase().contains(query))
                             }
                             if (visiblePresets.isEmpty()) {
                                 Text(

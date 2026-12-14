@@ -208,7 +208,7 @@ class BackgroundHealthWorker(
         fun runImmediateCheckAndNotifyTest(context: Context) {
             AndroidServerAlertNotifier(context).notify(
                 key = "test_bg_alert",
-                title = "Server Monitor: Background Alerts Active",
+                title = "NodeVigil: Background Alerts Active",
                 message = "Notifications are working. High CPU (>=90%), RAM (>=90%), Disk (>=85%), OOM, and container alerts will appear here."
             )
             val request = OneTimeWorkRequestBuilder<BackgroundHealthWorker>().build()

@@ -24,7 +24,7 @@ class ServerTileService : TileService() {
         val cfg = SharedPrefsServerConfigStore(applicationContext).load()
         if (cfg.useDemoMode) {
             tile.state = Tile.STATE_ACTIVE
-            tile.label = "Server Monitor"
+            tile.label = "NodeVigil"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 tile.subtitle = "Demo Mode"
             }
@@ -33,7 +33,7 @@ class ServerTileService : TileService() {
         }
         if (cfg.connectionMode != ConnectionMode.AGENT || cfg.normalizedBaseUrl.isBlank()) {
             tile.state = Tile.STATE_INACTIVE
-            tile.label = "Server Monitor"
+            tile.label = "NodeVigil"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 tile.subtitle = if (cfg.connectionMode == ConnectionMode.SSH) "SSH Mode" else "Not configured"
             }
@@ -49,7 +49,7 @@ class ServerTileService : TileService() {
                 tlsKeyStore = HttpTlsKeyStore(applicationContext)
             )
             val snap = repo.fetchSnapshot().getOrNull()
-            tile.label = snap?.server?.name ?: "Server Monitor"
+            tile.label = snap?.server?.name ?: "NodeVigil"
             if (snap != null) {
                 val running = snap.services.count { it.status == com.example.servermonitor.data.model.ServiceStatus.RUNNING }
                 tile.state = Tile.STATE_ACTIVE

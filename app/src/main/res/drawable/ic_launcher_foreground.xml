@@ -1,44 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Top server blade -->
+    <!-- Subtle obsidian inner halo -->
     <path
-        android:fillColor="#FF1E293B"
-        android:pathData="M30,30h48c2.2,0 4,1.8 4,4v11c0,2.2 -1.8,4 -4,4h-48c-2.2,0 -4,-1.8 -4,-4v-11c0,-2.2 1.8,-4 4,-4z"
-        android:strokeColor="#FF38BDF8"
-        android:strokeWidth="2.2" />
-    <!-- Top blade status LED & vent -->
-    <path
-        android:fillColor="#FF22C55E"
-        android:pathData="M35.5,39.5m-2.5,0a2.5,2.5 0,1 1,5 0a2.5,2.5 0,1 1,-5 0" />
-    <path
-        android:fillColor="#FF94A3B8"
-        android:pathData="M62,38h13c0.8,0 1.5,0.7 1.5,1.5s-0.7,1.5 -1.5,1.5h-13c-0.8,0 -1.5,-0.7 -1.5,-1.5s0.7,-1.5 1.5,-1.5z" />
+        android:fillColor="#1438BDF8"
+        android:pathData="M54,54m-29,0a29,29 0,1 1,58 0a29,29 0,1 1,-58 0" />
 
-    <!-- Middle server blade -->
-    <path
-        android:fillColor="#FF1E293B"
-        android:pathData="M30,54h48c2.2,0 4,1.8 4,4v11c0,2.2 -1.8,4 -4,4h-48c-2.2,0 -4,-1.8 -4,-4v-11c0,-2.2 1.8,-4 4,-4z"
-        android:strokeColor="#FF38BDF8"
-        android:strokeWidth="2.2" />
-    <!-- Middle blade status LED & vent -->
-    <path
-        android:fillColor="#FF22C55E"
-        android:pathData="M35.5,63.5m-2.5,0a2.5,2.5 0,1 1,5 0a2.5,2.5 0,1 1,-5 0" />
-    <path
-        android:fillColor="#FF94A3B8"
-        android:pathData="M62,62h13c0.8,0 1.5,0.7 1.5,1.5s-0.7,1.5 -1.5,1.5h-13c-0.8,0 -1.5,-0.7 -1.5,-1.5s0.7,-1.5 1.5,-1.5z" />
-
-    <!-- Live telemetry pulse wave -->
+    <!-- Outer Cyan-to-Emerald Status Ring -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M24,79 L39,79 L44,69 L50,86 L56,64 L62,79 L84,79"
-        android:strokeColor="#FF38BDF8"
+        android:pathData="M54,26 A28,28 0 1,1 53.99,26 Z"
+        android:strokeWidth="3.6">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="80"
+                android:endY="74"
+                android:startX="28"
+                android:startY="34"
+                android:type="linear">
+                <item android:color="#FF38BDF8" android:offset="0" />
+                <item android:color="#FF10B981" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Live Status Dot at top-right of ring -->
+    <path
+        android:fillColor="#3310B981"
+        android:pathData="M73.8,34.2m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
+    <path
+        android:fillColor="#FF22C55E"
+        android:pathData="M73.8,34.2m-3.6,0a3.6,3.6 0,1 1,7.2 0a3.6,3.6 0,1 1,-7.2 0" />
+
+    <!-- Crisp Telemetry Pulse Waveform -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M31,55 L39,55 L42.5,49 L46,59 L51,40 L56.5,67 L61,48 L65,59 L68.5,55 L77,55"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:strokeWidth="3.2" />
+        android:strokeWidth="3.2">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="77"
+                android:endY="55"
+                android:startX="31"
+                android:startY="55"
+                android:type="linear">
+                <item android:color="#FF38BDF8" android:offset="0" />
+                <item android:color="#FF10B981" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

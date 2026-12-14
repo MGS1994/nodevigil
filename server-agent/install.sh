@@ -2,9 +2,13 @@
 set -euo pipefail
 
 INSTALL_DIR="${INSTALL_DIR:-$HOME/server-monitor}"
-RAW_URL="https://raw.githubusercontent.com/MGS1994/server-monitor-android/main/server-agent/server_agent.py"
+RAW_URL="https://raw.githubusercontent.com/MGS1994/nodevigil/main/server-agent/server_agent.py"
 SERVICE_NAME="server-monitor-agent"
-ENV_DIR="/etc/server-monitor"
+if [ -f /etc/server-monitor/agent.env ] && [ ! -f /etc/nodevigil/agent.env ]; then
+  ENV_DIR="/etc/server-monitor"
+else
+  ENV_DIR="/etc/nodevigil"
+fi
 ENV_FILE="$ENV_DIR/agent.env"
 UNIT_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 
@@ -158,7 +162,7 @@ if [ -n "$TLS_CERT" ] && [ -n "$TLS_KEY" ]; then
 fi
 LAN_IP="${DETECTED_IP:-$(hostname -I 2>/dev/null | awk '{print $1}')}"
 echo ""
-echo "✅ Server Monitor Agent is running!"
+echo "✅ NodeVigil Agent is running!"
 if [ "$USED_SYSTEMD" = true ]; then
   echo "   Mode        : systemd ($SERVICE_NAME, env: $ENV_FILE)"
 else

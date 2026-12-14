@@ -23,7 +23,7 @@ data class AppReleaseInfo(
 
 object AppUpdater {
     private const val LATEST_RELEASE_API =
-        "https://api.github.com/repos/MGS1994/server-monitor-android/releases/latest"
+        "https://api.github.com/repos/MGS1994/nodevigil/releases/latest"
     private const val PREFS_NAME = "server_monitor_updater"
     private const val KEY_LAST_CHECK_MS = "last_check_ms"
     private const val KEY_DISMISSED_VER = "dismissed_ver"
@@ -109,7 +109,7 @@ object AppUpdater {
     suspend fun downloadAndInstall(context: Context, downloadUrl: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-            val apkFile = File(updatesDir, "server-monitor-update.apk")
+            val apkFile = File(updatesDir, "nodevigil-update.apk")
             val req = Request.Builder().url(downloadUrl).build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) throw IOException("Download failed: HTTP ${resp.code}")

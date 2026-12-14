@@ -86,6 +86,10 @@ interface ServerRepository {
         Result.failure(UnsupportedOperationException("Webhooks require Server Agent mode"))
     suspend fun testConnectionDiagnostics(): Result<com.example.servermonitor.data.model.ConnectionTestResult> =
         Result.failure(UnsupportedOperationException("Connection diagnostics require Server Agent mode"))
+    suspend fun fetchBackupSchedule(): Result<com.example.servermonitor.data.model.BackupScheduleInfo> =
+        Result.failure(UnsupportedOperationException("Scheduled backups require Server Agent mode"))
+    suspend fun saveBackupSchedule(enabled: Boolean, intervalHours: Int, services: List<String>): Result<com.example.servermonitor.data.model.BackupScheduleInfo> =
+        Result.failure(UnsupportedOperationException("Scheduled backups require Server Agent mode"))
     suspend fun fetchUsedHostPorts(): Result<List<Int>> =
         Result.success(emptyList())
     suspend fun fetchSmartDrives(): Result<List<com.example.servermonitor.data.model.SmartDriveInfo>> =

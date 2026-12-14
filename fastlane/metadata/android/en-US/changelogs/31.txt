@@ -1,0 +1,8 @@
+> **Upgrading from Server Monitor (`v3.x`)?** **NodeVigil** uses the new permanent package ID (`io.github.mgs1994.nodevigil`) for F-Droid readiness, so it installs cleanly alongside the old APK. Reconnect in 5 seconds via `python3 ~/server-monitor/server_agent.py --qr` or **Settings → Export/Import Encrypted Backup** before uninstalling the old app!
+
+- **Rebranded to NodeVigil**: New Obsidian (`#07090F`) status-ring & pulse launcher icon, unified `io.github.mgs1994.nodevigil` package ID, and `NodeVigil` UI/widget/tile branding.
+- **Encrypted Profile Export/Import (`NV1`)**: AES-256-GCM passphrase-encrypted backup & restore for server profiles, Bearer tokens, and SSH configs (with backward-compatible plain JSON import).
+- **25 Homelab Presets & Beginner Quick Form**: Expanded presets across Monitoring, Network, Media, and Productivity with search/category chips, plain-English Port/Volume helpers, 1-tap `TZ`/`PUID` chips, and live YAML preview.
+- **30+ Homelab App Icons & Crash Exit-Code Hints**: Branded badges for Immich, AdGuard Home, Homepage, Homarr, Dozzle, Paperless-ngx, Stirling-PDF, Audiobookshelf, Navidrome, and more, plus plain-English exit-code hints (e.g. `137 = Out of Memory`).
+- **Scheduled Automated `/config` Backups**: Toggle daily/12h/72h automated `/config` backups for pinned/starred services in Settings (respecting `BACKUP_RETENTION_COUNT=5`).
+- **Beginner Connection Troubleshooting Tips**: Actionable UFW, Tailscale, and `--qr` token hints in Test Connection & Latency.

@@ -1,1 +1,1 @@
-Monitor Docker, systemd, drives & hosts over LAN, Tailscale, or SSH.
+Obsidian homelab cockpit for Docker, systemd, drives & hosts over LAN/Tailscale/SSH.

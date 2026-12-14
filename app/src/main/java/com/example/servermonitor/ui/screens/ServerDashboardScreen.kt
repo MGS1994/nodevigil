@@ -206,7 +206,7 @@ fun ServerDashboardScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Server Monitor",
+                                text = "NodeVigil",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1
@@ -1668,7 +1668,10 @@ fun ServerDashboardScreen(
             isTestingConnection = uiState.isTestingConnection,
             connectionTestResult = uiState.connectionTestResult,
             onTestWebhook = viewModel::testWebhook,
-            isTestingWebhook = uiState.isTestingWebhook
+            isTestingWebhook = uiState.isTestingWebhook,
+            backupSchedule = uiState.backupSchedule,
+            onSaveBackupSchedule = viewModel::saveBackupSchedule,
+            isSavingBackupSchedule = uiState.isSavingBackupSchedule
         )
     }
 
@@ -1677,7 +1680,7 @@ fun ServerDashboardScreen(
             onDismissRequest = {
                 viewModel.completeOnboarding(openConfig = false, mode = ConnectionMode.AGENT)
             },
-            title = { Text("Welcome to Server Monitor") },
+            title = { Text("Welcome to NodeVigil") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -1783,7 +1786,7 @@ fun ServerDashboardScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = rel.releaseNotes.ifBlank { "A new version of Server Monitor is ready to install." },
+                        text = rel.releaseNotes.ifBlank { "A new version of NodeVigil is ready to install." },
                         style = MaterialTheme.typography.bodySmall
                     )
                     TextButton(
