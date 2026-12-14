@@ -13,7 +13,7 @@
 
 **Stop juggling Portainer, Grafana, and SSH on a 6-inch screen.**
 
-**NodeVigil** *(formerly Server Monitor)* turns your Android phone into a fast, privacy-first homelab cockpit for Linux, Docker, `systemd`, and S.M.A.R.T. drives—over LAN HTTP/HTTPS, Tailscale, or Agentless SSH.
+**NodeVigil** *(formerly Server Monitor)* turns your Android phone—and any desktop browser (Windows, Linux, macOS)—into a fast, privacy-first homelab cockpit for Linux, Docker, `systemd`, and S.M.A.R.T. drives over LAN HTTP/HTTPS, Tailscale, or Agentless SSH.
 
 | Before | With NodeVigil |
 | --- | --- |
@@ -113,6 +113,20 @@ sudo systemctl daemon-reload 2>/dev/null || true
    - **Scan QR / URI (`server_agent.py --qr`)** or enter your LAN/Tailscale URL (`http://192.168.1.x:8085`) + Bearer Token.
    - **Agentless SSH** (host, user, port, password or Ed25519/RSA key).
    - **Demo Mode** to explore the UI offline.
+
+---
+
+## 3. Desktop Web UI (Windows / Linux / macOS)
+
+No extra containers (no Homepage or Dozzle required)—[`server_agent.py`](server-agent/server_agent.py) serves the built-in **NodeVigil Obsidian Bento Web Dashboard** directly from your server:
+
+1. Open **`http://<your-server-ip>:8085`** (or `https://` if `ENABLE_TLS=true`) in any desktop browser on Windows, Linux, or macOS.
+2. Paste your agent **`API_TOKEN`** once (saved locally in browser `localStorage`; view it anytime with `sudo cat /etc/nodevigil/agent.env` or `python3 ~/nodevigil/server_agent.py --qr`).
+3. Manage your homelab from your desktop:
+   - **Overview & Telemetry**: Live CPU, Memory, Network, Storage, and S.M.A.R.T. drive health.
+   - **Services & `UI ↗` Links**: Start, stop, restart, or update containers and launch their web UIs in one click.
+   - **Custom Bookmarks**: Pin non-Docker links (Router, Proxmox, NAS, CasaOS) synced directly with your Android **Overview** tab.
+   - **Combined Multi-Logs**: Select multiple containers side-by-side with `ALL` / `WARN+` / `ERR` severity filters and live search.
 
 <details>
 <summary>Build from Source (JDK 17 + Android SDK 35)</summary>

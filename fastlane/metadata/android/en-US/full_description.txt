@@ -5,4 +5,5 @@ Key Features:
 • Full Docker & Compose Control: Start, pause, stop, restart, remove (with optional backup + data cleanup), view live streaming logs, inspect mounts/storage/env, and run quick commands in-container.
 • Beginner-Friendly Stack Deployment: 25 homelab presets (Uptime Kuma, Immich, Vaultwarden, Pi-hole, AdGuard Home, Jellyfin, Sonarr, Radarr, and more), plain-English Quick Form, live port-conflict detection, and docker run-to-YAML conversion.
 • Safe Updates & Scheduled /config Backups: Pre-update /config snapshots verified with tar, major-version tag warnings, automated scheduled backups for pinned services, and WorkManager background job notifications.
+• Desktop Web UI, Custom Bookmarks & Multi-Logs: Open http://<server>:8085 in any desktop browser (Windows/Linux/macOS) for an Obsidian Bento dashboard protected by your API_TOKEN, pin non-Docker bookmarks (Router, Proxmox, NAS) synced with Android, and inspect combined multi-container logs with WARN/ERR filtering.
 • Zero Telemetry & Encrypted Storage: All tokens, SSH keys, and server profiles stay locally on your device using Android EncryptedSharedPreferences and AES-GCM passphrase-encrypted backups.
