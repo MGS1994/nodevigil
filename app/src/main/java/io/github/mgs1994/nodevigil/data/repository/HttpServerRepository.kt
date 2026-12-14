@@ -252,28 +252,28 @@ class HttpServerRepository(
     override suspend fun startService(serviceId: String): Result<ServiceInfo> = withContext(Dispatchers.IO) {
         runCatching {
             val json = requestJson("POST", "$baseUrl/api/services/$serviceId/start")
-            parseService(json)
+            SnapshotJsonParser.parseService(json)
         }
     }
 
     override suspend fun pauseService(serviceId: String): Result<ServiceInfo> = withContext(Dispatchers.IO) {
         runCatching {
             val json = requestJson("POST", "$baseUrl/api/services/$serviceId/pause")
-            parseService(json)
+            SnapshotJsonParser.parseService(json)
         }
     }
 
     override suspend fun stopService(serviceId: String): Result<ServiceInfo> = withContext(Dispatchers.IO) {
         runCatching {
             val json = requestJson("POST", "$baseUrl/api/services/$serviceId/stop")
-            parseService(json)
+            SnapshotJsonParser.parseService(json)
         }
     }
 
     override suspend fun restartService(serviceId: String): Result<ServiceInfo> = withContext(Dispatchers.IO) {
         runCatching {
             val json = requestJson("POST", "$baseUrl/api/services/$serviceId/restart", readTimeoutSec = 45)
-            parseService(json)
+            SnapshotJsonParser.parseService(json)
         }
     }
 
@@ -281,7 +281,7 @@ class HttpServerRepository(
         runCatching {
             val query = if (createBackup) "?backup=true" else ""
             val json = requestJson("POST", "$baseUrl/api/services/$serviceId/update$query", readTimeoutSec = 240)
-            parseService(json)
+            SnapshotJsonParser.parseService(json)
         }
     }
 
@@ -327,7 +327,7 @@ class HttpServerRepository(
                 "?backup=${java.net.URLEncoder.encode(backupFilename, "UTF-8")}"
             } else ""
             val json = requestJson("POST", "$baseUrl/api/services/$serviceId/restore$q", readTimeoutSec = 240)
-            parseService(json)
+            SnapshotJsonParser.parseService(json)
         }
     }
 
@@ -1023,7 +1023,7 @@ class HttpServerRepository(
         runCatching {
             val body = JSONObject().put("targetTag", targetTag)
             val json = requestJson("POST", "$baseUrl/api/services/$serviceId/major-upgrade", readTimeoutSec = 240, jsonBody = body.toString())
-            parseService(json)
+            SnapshotJsonParser.parseService(json)
         }
     }
 

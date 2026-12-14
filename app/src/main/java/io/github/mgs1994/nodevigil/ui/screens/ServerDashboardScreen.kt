@@ -558,7 +558,8 @@ fun ServerDashboardScreen(
                             normalizedUrl = normalizedUrl,
                             readOnly = readOnly,
                             collapsedStacks = collapsedStacks,
-                            openUrl = openUrl
+                            openUrl = openUrl,
+                            onRequestUpdateAll = { showUpdateAllConfirm = true }
                         )
                     }
 
