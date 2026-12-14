@@ -537,6 +537,29 @@ class SecurityRegressionTests(unittest.TestCase):
                 loaded = server_agent._get_bookmarks()
                 self.assertEqual(loaded, saved)
 
+    def test_check_image_update_matches_local_config_digest_for_oci_index(self):
+        import json
+        img = "ghcr.io/advplyr/audiobookshelf:latest"
+        cfg_digest = "sha256:" + ("a" * 64)
+        idx_digest = "sha256:" + ("b" * 64)
+        platform_digest = "sha256:" + ("c" * 64)
+        manifest_json = json.dumps([
+            {
+                "Descriptor": {"digest": platform_digest},
+                "OCIManifest": {"config": {"digest": cfg_digest}},
+            }
+        ])
+        with mock.patch.dict(server_agent._update_cache, {}, clear=True):
+            with mock.patch.object(
+                server_agent,
+                "run_cmd",
+                side_effect=[
+                    (0, json.dumps([f"ghcr.io/advplyr/audiobookshelf@{idx_digest}"]), ""),
+                    (0, manifest_json, ""),
+                ],
+            ):
+                self.assertIsNone(server_agent.check_image_update(img, "latest", cfg_digest))
+
 
 if __name__ == "__main__":
     unittest.main()

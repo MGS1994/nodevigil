@@ -684,6 +684,8 @@ def check_image_update(image, tag, local_image_id):
                 remote_digests = set(re.findall(r"sha256:[a-f0-9]{64}", manifest_out))
                 local_list = json.loads(local_digests or "[]") or []
                 local_hashes = {d.split("@")[-1] for d in local_list if "@" in d}
+                if local_image_id and str(local_image_id).strip().startswith("sha256:"):
+                    local_hashes.add(str(local_image_id).strip())
                 if remote_digests and local_hashes and local_hashes.isdisjoint(remote_digests):
                     available = "new-image"
         else:
