@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/MGS1994/nodevigil/releases/latest"><img src="https://img.shields.io/github/v/release/MGS1994/nodevigil" alt="Release" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/MGS1994/nodevigil" alt="License" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/Agent-Python%203.8%2B%20(Zero%20Deps)-3776AB" alt="Python 3.8+" />
 </p>
