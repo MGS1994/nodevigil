@@ -1,8 +1,9 @@
 # Keep Kotlin/Compose and widget classes intact for release minification
--keep class com.example.servermonitor.widget.** { *; }
--keep class com.example.servermonitor.data.local.** { *; }
--keep class com.example.servermonitor.data.model.** { *; }
--keep class com.example.servermonitor.notifications.BackgroundHealthWorker { *; }
+-keep class io.github.mgs1994.nodevigil.widget.** { *; }
+-keep class io.github.mgs1994.nodevigil.data.local.** { *; }
+-keep class io.github.mgs1994.nodevigil.data.model.** { *; }
+-keep class io.github.mgs1994.nodevigil.notifications.BackgroundHealthWorker { *; }
+-keep class io.github.mgs1994.nodevigil.notifications.JobWatcherWorker { *; }
 -keepattributes *Annotation*
 
 # JSch loads cipher, KEX, MAC, and signature implementations via Class.forName

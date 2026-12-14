@@ -15,15 +15,15 @@ val keystoreProps = Properties().apply {
 }
 
 android {
-    namespace = "com.example.servermonitor"
+    namespace = "io.github.mgs1994.nodevigil"
     compileSdk = 35
 
     defaultConfig {
         applicationId = "io.github.mgs1994.nodevigil"
         minSdk = 26
         targetSdk = 35
-        versionCode = 31
-        versionName = "4.0.0"
+        versionCode = 32
+        versionName = "4.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

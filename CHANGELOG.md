@@ -2,6 +2,12 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [4.0.1] - 2026-12-14
+### Fixed & Cleaned Up
+- **Clean `install.sh` Paths for Fresh vs. Existing Installs**: Fresh installs now cleanly use `~/nodevigil`, `/etc/nodevigil/agent.env`, `nodevigil-agent.service` (`Description=NodeVigil Docker Agent`), and `-subj "/CN=nodevigil-agent"`, while existing `Server Monitor` setups (`~/server-monitor`, `/etc/server-monitor/agent.env`, `server-monitor-agent.service`) are automatically detected and upgraded in place.
+- **Full `io.github.mgs1994.nodevigil` Namespace & Package Refactor**: Refactored `namespace`, Kotlin source folders, `Theme.NodeVigil`, `NodeVigilWidgetProvider`, `@xml/nodevigil_widget_info`, `proguard-rules.pro`, and `AppUpdater` prefs (`nodevigil_updater`) while keeping user profile/history storage intact. *(If you already placed the home-screen widget on `v4.0.0`, re-add it once after updating.)*
+- **Updated Docs & Hints**: Synced `README.md` upgrade/uninstall commands and in-app UFW/Stack hints to `nodevigil-agent`.
+
 ## [4.0.0] - 2026-12-14
 ### Added & Rebranded
 - **Rebranded to NodeVigil (`io.github.mgs1994.nodevigil`)**: Unified F-Droid-ready package ID across flavors, new Obsidian (`#07090F`) cyan-emerald status ring & pulse launcher icon, updated widget/Quick Settings tile/notification branding, and backward-compatible `/etc/nodevigil/agent.env` → `/etc/server-monitor/agent.env` fallback on the Linux agent.

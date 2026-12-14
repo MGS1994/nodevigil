@@ -1,21 +1,31 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-INSTALL_DIR="${INSTALL_DIR:-$HOME/server-monitor}"
-RAW_URL="https://raw.githubusercontent.com/MGS1994/nodevigil/main/server-agent/server_agent.py"
-SERVICE_NAME="server-monitor-agent"
-if [ -f /etc/server-monitor/agent.env ] && [ ! -f /etc/nodevigil/agent.env ]; then
-  ENV_DIR="/etc/server-monitor"
-else
-  ENV_DIR="/etc/nodevigil"
-fi
-ENV_FILE="$ENV_DIR/agent.env"
-UNIT_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
-
 SUDO=""
 if [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1; then
   SUDO="sudo"
 fi
+
+RAW_URL="https://raw.githubusercontent.com/MGS1994/nodevigil/main/server-agent/server_agent.py"
+
+# Keep legacy Server Monitor paths if already installed; use clean NodeVigil paths for fresh installs
+if $SUDO test -f /etc/systemd/system/server-monitor-agent.service 2>/dev/null \
+  || $SUDO test -f /etc/server-monitor/agent.env 2>/dev/null \
+  || [ -f "$HOME/server-monitor/server_agent.py" ]; then
+  INSTALL_DIR="${INSTALL_DIR:-$HOME/server-monitor}"
+  SERVICE_NAME="server-monitor-agent"
+  ENV_DIR="/etc/server-monitor"
+  SERVICE_DESC="Server Monitor Docker Agent"
+  TLS_CN="server-monitor-agent"
+else
+  INSTALL_DIR="${INSTALL_DIR:-$HOME/nodevigil}"
+  SERVICE_NAME="nodevigil-agent"
+  ENV_DIR="/etc/nodevigil"
+  SERVICE_DESC="NodeVigil Docker Agent"
+  TLS_CN="nodevigil-agent"
+fi
+ENV_FILE="$ENV_DIR/agent.env"
+UNIT_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 
 # Preserve existing env settings when updating an existing installation
 EXTRA_ENV_LINES=""
@@ -84,7 +94,7 @@ if [ "$ENABLE_TLS" = "true" ] && [ -z "$TLS_CERT" ] && [ -z "$TLS_KEY" ] && comm
   SAN_IP="${DETECTED_IP:-127.0.0.1}"
   $SUDO openssl req -x509 -newkey rsa:2048 -nodes -days 825 \
     -keyout "$TLS_KEY" -out "$TLS_CERT" \
-    -subj "/CN=server-monitor-agent" \
+    -subj "/CN=${TLS_CN}" \
     -addext "subjectAltName=IP:${SAN_IP},IP:127.0.0.1,DNS:localhost" >/dev/null 2>&1
   $SUDO chmod 600 "$TLS_KEY"
   $SUDO chmod 644 "$TLS_CERT"
@@ -115,7 +125,7 @@ EOF
     RUN_USER="$(id -un)"
     $SUDO tee "$UNIT_FILE" >/dev/null <<EOF
 [Unit]
-Description=Server Monitor Docker Agent
+Description=$SERVICE_DESC
 After=network-online.target docker.service
 Wants=network-online.target
 

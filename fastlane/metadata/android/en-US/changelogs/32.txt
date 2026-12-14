@@ -1,0 +1,3 @@
+- Clean `install.sh` paths: fresh installs now use `~/nodevigil`, `/etc/nodevigil/agent.env`, `nodevigil-agent.service`, and `/CN=nodevigil-agent`, while existing `Server Monitor` setups upgrade in place.
+- Full `io.github.mgs1994.nodevigil` namespace & Kotlin package refactor, `Theme.NodeVigil`, `NodeVigilWidgetProvider`, and `nodevigil_updater` prefs (saved profiles & history are preserved).
+- Note: If you already placed the home-screen widget on `v4.0.0`, re-add it once after updating.
