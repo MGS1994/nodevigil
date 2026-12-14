@@ -2,6 +2,14 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [4.1.1] - 2026-12-14
+### Fixed & Added
+- **Fix False `New image` on `ghcr.io` / OCI Index Images**: `check_image_update` now checks `local_image_id` (`config.digest`) alongside `RepoDigests`, eliminating repeated false update alerts on GHCR images such as Audiobookshelf.
+- **Telegram Push Webhooks & In-App Webhook Config**: Auto-detects `api.telegram.org/bot.../sendMessage?chat_id=...` alongside ntfy, Discord, and Gotify, with **Save Webhook** + custom CPU/RAM/Disk thresholds, update alerts, and backup-failure alerts right inside **Server Settings**.
+- **Manual "Update Server Agent Now" in Server Settings**: Pull signed `server_agent.py` updates anytime in 1 tap—even when the app and agent share the same version.
+- **Live Streaming Multi-Container Logs & Desktop Web UI Polish**: Added Live/Pause streaming in `MultiLogsDialog`, fixed Web UI Multi-Logs (`r.logs`), and added auto-refresh selector, Compose YAML viewer, `systemd` units, and **Tailscale Mesh Peers** to both the Desktop Web UI and Android **Host → Tools**.
+- **Code Modularization**: Extracted `SnapshotJsonParser.kt`, `OverviewTab.kt`, and `ServicesTab.kt` for cleaner maintainability.
+
 ## [4.1.0] - 2026-12-14
 ### Added
 - **NodeVigil Web UI (Desktop Browser for Windows / Linux / macOS)**: `server_agent.py` now serves an Obsidian Bento Web Dashboard directly at `GET /` (e.g. `http://<server>:8085`), protected by your existing `API_TOKEN` in `localStorage`—with live Host Telemetry, Container controls (Start / Stop / Restart / Update), Custom Bookmarks, and Combined Multi-Container Logs.

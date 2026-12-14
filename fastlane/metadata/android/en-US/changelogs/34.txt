@@ -1,0 +1,6 @@
+- Fix false "New image" update alerts on ghcr.io / OCI Index images (like Audiobookshelf)
+- Add Telegram Bot push webhook support alongside ntfy, Discord, and Gotify
+- Save Webhook URL, CPU/RAM/Disk thresholds, update alerts, and backup-failure alerts directly in Server Settings
+- Add manual "Update Server Agent Now" button in Server Settings
+- Add Live/Pause streaming to Multi-Container Logs and Tailscale Mesh Peers in Host Tools & Desktop Web UI
+- Desktop Web UI: auto-refresh selector, Compose YAML viewer, and systemd unit controls

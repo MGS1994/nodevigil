@@ -95,7 +95,8 @@ fun HostToolsContent(
     onViewSystemdLogs: (String) -> Unit = {},
     onRunQuickCommand: (String) -> Unit = {},
     selectedTabOverride: Int? = null,
-    onSelectTabOverride: ((Int) -> Unit)? = null
+    onSelectTabOverride: ((Int) -> Unit)? = null,
+    tailscaleStatus: io.github.mgs1994.nodevigil.data.model.TailscaleStatusInfo? = null
 ) {
     var localSelectedTab by remember { mutableIntStateOf(0) }
     val selectedTab = selectedTabOverride ?: localSelectedTab
@@ -358,6 +359,46 @@ fun HostToolsContent(
                                 ),
                                 modifier = Modifier.padding(12.dp)
                             )
+                        }
+                    }
+                    if (tailscaleStatus?.installed == true) {
+                        ElevatedCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Tailscale Mesh",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "This node: ${tailscaleStatus.selfIp ?: "—"} ${tailscaleStatus.selfDns?.let { "($it)" } ?: ""}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                tailscaleStatus.peers.take(10).forEach { peer ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${if (peer.online) "●" else "○"} ${peer.name} (${peer.ip})",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (peer.online) StatusColors.running else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = if (peer.relay.isNotBlank()) "DERP ${peer.relay}" else "Direct",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

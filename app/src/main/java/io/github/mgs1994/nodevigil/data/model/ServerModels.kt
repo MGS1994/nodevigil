@@ -300,6 +300,34 @@ data class CustomBookmark(
 )
 
 @Immutable
+data class WebhookConfigInfo(
+    val webhookUrl: String = "",
+    val cpuThreshold: Int = 92,
+    val memThreshold: Int = 92,
+    val diskThreshold: Int = 90,
+    val notifyUpdates: Boolean = false,
+    val notifyBackupFailure: Boolean = true
+)
+
+@Immutable
+data class TailscalePeerInfo(
+    val name: String,
+    val ip: String,
+    val os: String = "",
+    val online: Boolean = false,
+    val relay: String = "",
+    val curAddr: String = ""
+)
+
+@Immutable
+data class TailscaleStatusInfo(
+    val installed: Boolean = false,
+    val selfIp: String? = null,
+    val selfDns: String? = null,
+    val peers: List<TailscalePeerInfo> = emptyList()
+)
+
+@Immutable
 data class AgentJobProgress(
     val id: String,
     val kind: String,

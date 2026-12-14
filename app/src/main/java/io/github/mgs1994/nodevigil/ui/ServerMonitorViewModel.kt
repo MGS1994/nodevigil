@@ -141,7 +141,11 @@ data class ServerMonitorUiState(
     val showMultiLogsDialog: Boolean = false,
     val multiLogsSelectedIds: Set<String> = emptySet(),
     val multiLogsLines: List<String> = emptyList(),
-    val isLoadingMultiLogs: Boolean = false
+    val isLoadingMultiLogs: Boolean = false,
+    val isStreamingMultiLogs: Boolean = false,
+    val webhookConfig: io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo? = null,
+    val isSavingWebhookConfig: Boolean = false,
+    val tailscaleStatus: io.github.mgs1994.nodevigil.data.model.TailscaleStatusInfo? = null
 ) {
     val selectedService: ServiceInfo?
         get() = selectedServiceId?.let { id -> services.find { it.id == id } }
@@ -260,6 +264,7 @@ class ServerMonitorViewModel(
     private var lastLocalHistorySaveMs = 0L
     private var reconnectBackoffMs = autoRefreshIntervalMs.coerceAtLeast(2_000L)
     private var logStreamJob: Job? = null
+    private var multiLogsStreamJob: Job? = null
     private var streamJob: Job? = null
     private var isScrolling = false
     private var pendingSnapshot: ServerSnapshot? = null
@@ -650,6 +655,33 @@ class ServerMonitorViewModel(
             repository.fetchBackupSchedule().onSuccess { sched ->
                 _uiState.update { it.copy(backupSchedule = sched) }
             }
+            repository.fetchWebhookConfig().onSuccess { wh ->
+                _uiState.update { it.copy(webhookConfig = wh) }
+            }
+        }
+    }
+
+    fun saveWebhookConfig(config: io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSavingWebhookConfig = true) }
+            repository.saveWebhookConfig(config)
+                .onSuccess { saved ->
+                    _uiState.update {
+                        it.copy(
+                            isSavingWebhookConfig = false,
+                            webhookConfig = saved,
+                            snackbarMessage = "Webhook config saved"
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isSavingWebhookConfig = false,
+                            snackbarMessage = "Webhook save failed: ${err.message}"
+                        )
+                    }
+                }
         }
     }
 
@@ -891,16 +923,19 @@ class ServerMonitorViewModel(
             val toolsDeferred = async { repository.fetchHostTools() }
             val smartDeferred = async { repository.fetchSmartDrives() }
             val systemdDeferred = async { repository.fetchSystemdUnits() }
+            val tailscaleDeferred = async { repository.fetchTailscaleStatus() }
             val procs = procsDeferred.await().getOrDefault(_uiState.value.hostProcesses)
             val tools = toolsDeferred.await().getOrNull() ?: _uiState.value.hostToolsInfo
             val smart = smartDeferred.await().getOrDefault(_uiState.value.smartDrives)
             val systemd = systemdDeferred.await().getOrDefault(_uiState.value.systemdUnits)
+            val tailscale = tailscaleDeferred.await().getOrNull() ?: _uiState.value.tailscaleStatus
             _uiState.update {
                 it.copy(
                     hostProcesses = procs,
                     hostToolsInfo = tools,
                     smartDrives = smart,
                     systemdUnits = systemd,
+                    tailscaleStatus = tailscale,
                     isLoadingHostTools = false
                 )
             }
@@ -1203,7 +1238,34 @@ class ServerMonitorViewModel(
     }
 
     fun dismissMultiLogs() {
-        _uiState.update { it.copy(showMultiLogsDialog = false) }
+        multiLogsStreamJob?.cancel()
+        multiLogsStreamJob = null
+        _uiState.update { it.copy(showMultiLogsDialog = false, isStreamingMultiLogs = false) }
+    }
+
+    fun toggleMultiLogsStream() {
+        val next = !_uiState.value.isStreamingMultiLogs
+        multiLogsStreamJob?.cancel()
+        multiLogsStreamJob = null
+        _uiState.update { it.copy(isStreamingMultiLogs = next) }
+        if (!next) return
+        multiLogsStreamJob = viewModelScope.launch {
+            while (_uiState.value.showMultiLogsDialog && _uiState.value.isStreamingMultiLogs) {
+                val selected = _uiState.value.multiLogsSelectedIds
+                if (selected.isNotEmpty()) {
+                    val svcMap = _uiState.value.services.associateBy { it.id }
+                    val combined = mutableListOf<String>()
+                    selected.forEach { id ->
+                        val name = svcMap[id]?.name ?: id
+                        repository.fetchServiceLogs(id, tail = 60).onSuccess { lines ->
+                            lines.forEach { line -> combined.add("[$name] $line") }
+                        }
+                    }
+                    _uiState.update { it.copy(multiLogsLines = combined) }
+                }
+                delay(2500L)
+            }
+        }
     }
 
     fun toggleMultiLogService(serviceId: String) {

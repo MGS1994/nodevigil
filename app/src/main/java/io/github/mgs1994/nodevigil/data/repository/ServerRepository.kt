@@ -94,6 +94,12 @@ interface ServerRepository {
         Result.success(emptyList())
     suspend fun saveBookmarks(bookmarks: List<io.github.mgs1994.nodevigil.data.model.CustomBookmark>): Result<List<io.github.mgs1994.nodevigil.data.model.CustomBookmark>> =
         Result.success(bookmarks)
+    suspend fun fetchWebhookConfig(): Result<io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo> =
+        Result.failure(UnsupportedOperationException("Webhook config requires Server Agent mode"))
+    suspend fun saveWebhookConfig(config: io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo): Result<io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo> =
+        Result.failure(UnsupportedOperationException("Webhook config requires Server Agent mode"))
+    suspend fun fetchTailscaleStatus(): Result<io.github.mgs1994.nodevigil.data.model.TailscaleStatusInfo> =
+        Result.success(io.github.mgs1994.nodevigil.data.model.TailscaleStatusInfo())
     suspend fun fetchUsedHostPorts(): Result<List<Int>> =
         Result.success(emptyList())
     suspend fun fetchSmartDrives(): Result<List<io.github.mgs1994.nodevigil.data.model.SmartDriveInfo>> =

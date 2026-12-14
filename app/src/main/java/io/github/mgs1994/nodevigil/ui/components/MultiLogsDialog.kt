@@ -51,7 +51,9 @@ fun MultiLogsDialog(
     isLoading: Boolean,
     onToggleService: (String) -> Unit,
     onRefresh: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isStreaming: Boolean = false,
+    onToggleStream: () -> Unit = {}
 ) {
     var search by remember { mutableStateOf("") }
     var levelFilter by remember { mutableStateOf("ALL") } // ALL, WARN, ERR
@@ -101,6 +103,11 @@ fun MultiLogsDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    FilterChip(
+                        selected = isStreaming,
+                        onClick = onToggleStream,
+                        label = { Text(if (isStreaming) "Live" else "Paused") }
+                    )
                     IconButton(onClick = onRefresh, enabled = !isLoading) {
                         if (isLoading) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)

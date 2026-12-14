@@ -34,7 +34,7 @@ import time
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "4.1.0"
+AGENT_VERSION = "4.1.1"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -1022,6 +1022,8 @@ def send_push_webhook(title, body, priority="default", webhook_url=None, webhook
         lower = url.lower()
         if "discord.com/api/webhooks" in lower or "discordapp.com/api/webhooks" in lower:
             wtype = "discord"
+        elif "api.telegram.org/bot" in lower:
+            wtype = "telegram"
         elif "/message" in lower and "token=" in lower:
             wtype = "gotify"
         else:
@@ -1029,21 +1031,134 @@ def send_push_webhook(title, body, priority="default", webhook_url=None, webhook
 
     if wtype == "discord":
         payload = json.dumps({"content": f"**{title}**\n{body}"}).encode("utf-8")
-        headers = {"Content-Type": "application/json", "User-Agent": "ServerMonitorAgent/3.1"}
+        headers = {"Content-Type": "application/json", "User-Agent": "NodeVigilAgent/4.1"}
+    elif wtype == "telegram":
+        parsed_tg = urlparse(url)
+        qs_tg = parse_qs(parsed_tg.query)
+        chat_id = (qs_tg.get("chat_id", [""])[0] or os.environ.get("TELEGRAM_CHAT_ID", "")).strip()
+        if not chat_id:
+            raise ValueError("Telegram webhook URL requires ?chat_id=<CHAT_ID>")
+        url = url.split("?", 1)[0]
+        payload = json.dumps({"chat_id": chat_id, "text": f"*{title}*\n{body}", "parse_mode": "Markdown"}).encode("utf-8")
+        headers = {"Content-Type": "application/json", "User-Agent": "NodeVigilAgent/4.1"}
     elif wtype == "gotify":
         prio = 8 if priority == "high" else 5
         payload = json.dumps({"title": title, "message": body, "priority": prio}).encode("utf-8")
-        headers = {"Content-Type": "application/json", "User-Agent": "ServerMonitorAgent/3.1"}
+        headers = {"Content-Type": "application/json", "User-Agent": "NodeVigilAgent/4.1"}
     else:
         payload = body.encode("utf-8")
         headers = {
             "Title": title,
             "Priority": "high" if priority == "high" else "default",
-            "User-Agent": "ServerMonitorAgent/3.1",
+            "User-Agent": "NodeVigilAgent/4.1",
         }
     req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
     with urllib.request.urlopen(req, timeout=8) as resp:
         return resp.status
+
+
+_WEBHOOK_CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "webhook_config.json")
+_WEBHOOK_CONFIG_LOCK = threading.Lock()
+
+
+def _get_webhook_config():
+    cfg = {
+        "webhookUrl": WEBHOOK_URL,
+        "cpuThreshold": 92,
+        "memThreshold": 92,
+        "diskThreshold": 90,
+        "notifyUpdates": False,
+        "notifyBackupFailure": True,
+    }
+    with _WEBHOOK_CONFIG_LOCK:
+        if os.path.isfile(_WEBHOOK_CONFIG_PATH):
+            try:
+                with open(_WEBHOOK_CONFIG_PATH, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict):
+                    cfg["cpuThreshold"] = max(50, min(99, int(data.get("cpuThreshold", 92))))
+                    cfg["memThreshold"] = max(50, min(99, int(data.get("memThreshold", 92))))
+                    cfg["diskThreshold"] = max(50, min(99, int(data.get("diskThreshold", 90))))
+                    cfg["notifyUpdates"] = bool(data.get("notifyUpdates", False))
+                    cfg["notifyBackupFailure"] = bool(data.get("notifyBackupFailure", True))
+                    if data.get("webhookUrl") is not None and not WEBHOOK_URL:
+                        cfg["webhookUrl"] = str(data.get("webhookUrl") or "").strip()
+            except Exception:
+                pass
+    return cfg
+
+
+def _save_webhook_config(webhook_url, cpu_thr=92, mem_thr=92, disk_thr=90, notify_updates=False, notify_backup_failure=True):
+    global WEBHOOK_URL
+    clean_url = str(webhook_url or "").strip()
+    if clean_url and not (clean_url.startswith("http://") or clean_url.startswith("https://")):
+        raise ValueError("Webhook URL must start with http:// or https://")
+    cfg = {
+        "webhookUrl": clean_url,
+        "cpuThreshold": max(50, min(99, int(cpu_thr))),
+        "memThreshold": max(50, min(99, int(mem_thr))),
+        "diskThreshold": max(50, min(99, int(disk_thr))),
+        "notifyUpdates": bool(notify_updates),
+        "notifyBackupFailure": bool(notify_backup_failure),
+    }
+    with _WEBHOOK_CONFIG_LOCK:
+        with open(_WEBHOOK_CONFIG_PATH, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=2)
+        WEBHOOK_URL = clean_url
+    env_path = _resolve_agent_env_path()
+    try:
+        if os.path.isfile(env_path) and os.access(env_path, os.W_OK):
+            with open(env_path, "r", encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            updated = False
+            out = []
+            for ln in lines:
+                if ln.startswith("WEBHOOK_URL="):
+                    out.append(f"WEBHOOK_URL={clean_url}")
+                    updated = True
+                else:
+                    out.append(ln)
+            if not updated:
+                out.append(f"WEBHOOK_URL={clean_url}")
+            with open(env_path, "w", encoding="utf-8") as f:
+                f.write("\n".join(out) + "\n")
+    except Exception:
+        pass
+    return cfg
+
+
+def get_tailscale_status():
+    rc, out, err = run_cmd(["tailscale", "status", "--json"], timeout=4)
+    if rc != 0 or not out:
+        return {"installed": False, "selfIp": None, "selfDns": None, "peers": [], "error": err or None}
+    try:
+        data = json.loads(out)
+    except Exception as e:
+        return {"installed": False, "selfIp": None, "selfDns": None, "peers": [], "error": str(e)}
+    self_node = data.get("Self") or {}
+    self_ips = self_node.get("TailscaleIPs") or []
+    peers = []
+    for _, peer in (data.get("Peer") or {}).items():
+        if not isinstance(peer, dict):
+            continue
+        p_ips = peer.get("TailscaleIPs") or []
+        peers.append({
+            "name": (peer.get("HostName") or peer.get("DNSName") or "peer").rstrip("."),
+            "ip": p_ips[0] if p_ips else "",
+            "os": peer.get("OS") or "",
+            "online": bool(peer.get("Online", False)),
+            "relay": peer.get("Relay") or "",
+            "curAddr": peer.get("CurAddr") or "",
+            "rxBytes": int(peer.get("RxBytes") or 0),
+            "txBytes": int(peer.get("TxBytes") or 0),
+        })
+    peers.sort(key=lambda p: (not p["online"], p["name"].lower()))
+    return {
+        "installed": True,
+        "selfIp": self_ips[0] if self_ips else None,
+        "selfDns": (self_node.get("DNSName") or "").rstrip(".") or None,
+        "peers": peers,
+    }
 
 
 def _emit_webhook_with_cooldown(key, title, body, priority="default"):
@@ -1062,7 +1177,8 @@ def _emit_webhook_with_cooldown(key, title, body, priority="default"):
 
 
 def _check_alert_webhooks(snapshot):
-    if not WEBHOOK_URL:
+    cfg = _get_webhook_config()
+    if not (cfg.get("webhookUrl") or WEBHOOK_URL):
         return
     global _LAST_SMART_CHECK_TS, _LAST_SMART_DRIVES
     srv = snapshot.get("server") or {}
@@ -1075,16 +1191,21 @@ def _check_alert_webhooks(snapshot):
     disk_used = float(srv.get("diskUsedGb") or 0.0)
     disk_pct = (disk_used / disk_tot * 100.0) if disk_tot > 0 else 0.0
 
-    if cpu >= 92.0:
+    if cpu >= float(cfg["cpuThreshold"]):
         _emit_webhook_with_cooldown("high_cpu", f"[{host}] High CPU ({cpu:.0f}%)", f"CPU usage reached {cpu:.1f}%", "high")
-    if mem_pct >= 92.0:
+    if mem_pct >= float(cfg["memThreshold"]):
         _emit_webhook_with_cooldown("high_mem", f"[{host}] High Memory ({mem_pct:.0f}%)", f"Memory {mem_used:.1f}/{mem_tot:.1f} GB", "high")
-    if disk_pct >= 90.0:
+    if disk_pct >= float(cfg["diskThreshold"]):
         _emit_webhook_with_cooldown("high_disk", f"[{host}] High Disk ({disk_pct:.0f}%)", f"Storage {disk_used:.0f}/{disk_tot:.0f} GB", "high")
 
+    updatable = []
     for svc in snapshot.get("services") or []:
         if svc.get("oomKilled"):
             _emit_webhook_with_cooldown(f"oom_{svc.get('id')}", f"[{host}] OOMKilled: {svc.get('name')}", "Container was killed due to out-of-memory (ExitCode 137).", "high")
+        if svc.get("availableUpdateVersion"):
+            updatable.append(svc.get("name") or svc.get("id"))
+    if cfg.get("notifyUpdates") and updatable:
+        _emit_webhook_with_cooldown("updates_avail", f"[{host}] {len(updatable)} Container Update(s)", f"Updates ready: {', '.join(updatable[:8])}", "default")
 
     now = time.time()
     if now - _LAST_SMART_CHECK_TS >= 300.0:
@@ -1436,6 +1557,13 @@ def _run_scheduled_backups_worker(services):
         status_msg = f"Backed up {ok_count}/{len(services)} service(s)"
         if err_msgs:
             status_msg += f" ({len(err_msgs)} skipped/failed)"
+            if _get_webhook_config().get("notifyBackupFailure"):
+                _emit_webhook_with_cooldown(
+                    "backup_failure",
+                    f"[{socket.gethostname()}] Scheduled Backup Failed",
+                    "; ".join(err_msgs[:3]),
+                    "high",
+                )
         with _BACKUP_SCHEDULE_LOCK:
             cur = {}
             if os.path.isfile(_BACKUP_SCHEDULE_PATH):
@@ -2838,6 +2966,13 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
         </div>
       </div>
       <div class="row">
+        <select id="pollSelect" onchange="setPollInterval(this.value)" title="Auto-refresh interval">
+          <option value="2000">2s</option>
+          <option value="5000" selected>5s</option>
+          <option value="10000">10s</option>
+          <option value="30000">30s</option>
+          <option value="0">Off</option>
+        </select>
         <button class="btn" onclick="refreshAll()">↻ Refresh</button>
         <button class="btn red" onclick="logout()">Sign Out</button>
       </div>
@@ -2901,13 +3036,21 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
         <div class="card"><div class="label">S.M.A.R.T. Drive Health</div><div id="smartList" class="sub">Loading...</div></div>
         <div class="card"><div class="label">Top Host Processes</div><div id="procList" class="sub">Loading...</div></div>
       </div>
+      <div class="grid">
+        <div class="card"><div class="label">systemd Units</div><div id="systemdList" class="sub">Loading...</div></div>
+        <div class="card"><div class="label">Tailscale Peers</div><div id="tsList" class="sub">Loading...</div></div>
+      </div>
+    </div>
+    <div id="yamlModal" class="card hidden" style="position:fixed;inset:40px;z-index:50;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.7);">
+      <div class="row" style="margin-bottom:10px;"><strong id="yamlTitle">compose.yaml</strong><button class="btn red" onclick="document.getElementById('yamlModal').classList.add('hidden')">Close</button></div>
+      <pre id="yamlBody" class="logs-box" style="margin:0;"></pre>
     </div>
   </div>
 </div>
 <script>
 const LS_KEY = 'nodevigil_api_token';
 let token = localStorage.getItem(LS_KEY) || '';
-let snap = null, bookmarks = [], selectedLogSvcs = new Set(), logLines = [];
+let snap = null, bookmarks = [], selectedLogSvcs = new Set(), logLines = [], pollTimer = null;
 
 async function api(path, opts={}) {
   const res = await fetch(path, { ...opts, headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', ...(opts.headers||{}) } });
@@ -2935,10 +3078,15 @@ async function boot() {
     await refreshAll();
     document.getElementById('authCard').classList.add('hidden');
     document.getElementById('app').classList.remove('hidden');
-    setInterval(refreshAll, 5000);
+    setPollInterval(document.getElementById('pollSelect').value);
   } catch (e) {
     document.getElementById('authErr').textContent = e.message;
   }
+}
+function setPollInterval(msStr) {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  const ms = parseInt(msStr || '5000', 10);
+  if (ms > 0) pollTimer = setInterval(refreshAll, ms);
 }
 async function refreshAll() {
   snap = await api('/api/status');
@@ -3012,6 +3160,8 @@ function renderServices() {
       <div class="row" style="flex-wrap:wrap;justify-content:flex-start;">
         ${run ? `<button class="btn" onclick="svcAct('${esc(s.id)}','pause')">Pause</button><button class="btn red" onclick="svcAct('${esc(s.id)}','stop')">Stop</button>` : `<button class="btn green" onclick="svcAct('${esc(s.id)}','start')">Start</button>`}
         <button class="btn" onclick="svcAct('${esc(s.id)}','restart')">Restart</button>
+        ${s.availableUpdateVersion ? `<button class="btn green" onclick="svcAct('${esc(s.id)}','update/start')">Update</button>` : ''}
+        ${s.composeProject ? `<button class="btn" onclick="viewYaml('${esc(s.composeProject)}')">YAML</button>` : ''}
         ${webUrl ? `<a class="btn green" href="${webUrl}" target="_blank" rel="noopener">UI ↗</a>` : ''}
       </div>
     </div>`;
@@ -3036,7 +3186,7 @@ function toggleLogSvc(id) {
 async function fetchMultiLogs() {
   const ids = Array.from(selectedLogSvcs);
   if (!ids.length) { logLines = []; renderMultiLogs(); return; }
-  const results = await Promise.all(ids.map(id => api(`/api/services/${encodeURIComponent(id)}/logs?tail=80`).then(r => ({id, lines:r.lines||[]})).catch(()=>({id,lines:[]}))));
+  const results = await Promise.all(ids.map(id => api(`/api/services/${encodeURIComponent(id)}/logs?tail=80`).then(r => ({id, lines:r.logs||r.lines||[]})).catch(()=>({id,lines:[]}))));
   logLines = [];
   results.forEach(r => r.lines.forEach(l => logLines.push(`[${r.id}] ${stripAnsi(l)}`)));
   renderMultiLogs();
@@ -3058,10 +3208,25 @@ function renderMultiLogs() {
     return `<div class="${cls}">${esc(l)}</div>`;
   }).join('') || 'No matching log lines.';
 }
+async function viewYaml(proj) {
+  const res = await api(`/api/compose/${encodeURIComponent(proj)}`).catch(e => ({yaml: e.message}));
+  document.getElementById('yamlTitle').textContent = (res.path || proj);
+  document.getElementById('yamlBody').textContent = res.yaml || res.content || 'Unavailable';
+  document.getElementById('yamlModal').classList.remove('hidden');
+}
 async function fetchHost() {
-  const [sm, pr] = await Promise.all([api('/api/host/smart').catch(()=>({drives:[]})), api('/api/host/processes').catch(()=>({processes:[]}))]);
+  const [sm, pr, sysd, ts] = await Promise.all([
+    api('/api/host/smart').catch(()=>({drives:[]})),
+    api('/api/host/processes').catch(()=>({processes:[]})),
+    api('/api/host/systemd').catch(()=>({units:[]})),
+    api('/api/tailscale').catch(()=>({installed:false,peers:[]}))
+  ]);
   document.getElementById('smartList').innerHTML = (sm.drives||[]).map(d => `<div style="margin:6px 0;"><strong>${esc(d.device)}</strong> (${esc(d.size)}) — <span style="color:${d.health==='PASSED'?'var(--green)':'var(--amber)'}">${esc(d.health)}</span> ${d.temperatureC?`• ${d.temperatureC}°C`:''}</div>`).join('') || 'No SMART drives reported.';
   document.getElementById('procList').innerHTML = (pr.processes||[]).slice(0,10).map(p => `<div style="margin:5px 0;"><strong>${esc(p.name)}</strong> (PID ${p.pid}) — CPU ${p.cpuPercent.toFixed(1)}% • MEM ${p.memoryPercent.toFixed(1)}%</div>`).join('') || 'No processes.';
+  document.getElementById('systemdList').innerHTML = (sysd.units||[]).slice(0,14).map(u => `<div class="row" style="margin:5px 0;"><span><strong>${esc(u.unit)}</strong> <span class="sub">(${esc(u.activeState)})</span></span><button class="btn" style="padding:3px 8px;font-size:11px;" onclick="api('/api/host/systemd/${encodeURIComponent(u.unit)}/restart',{method:'POST'}).then(fetchHost)">Restart</button></div>`).join('') || 'No systemd units.';
+  document.getElementById('tsList').innerHTML = ts.installed
+    ? (`<div class="sub" style="margin-bottom:8px;">This node: <strong>${esc(ts.selfIp||'?')}</strong> (${esc(ts.selfDns||'')})</div>` + ((ts.peers||[]).map(p => `<div style="margin:5px 0;"><span style="color:${p.online?'var(--green)':'var(--muted)'}">●</span> <strong>${esc(p.name)}</strong> (${esc(p.ip)}) • ${esc(p.os)} ${p.relay?`• DERP ${esc(p.relay)}`:'• Direct'}</div>`).join('') || 'No peers.'))
+    : 'Tailscale not installed or not running.';
 }
 function esc(s) { return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 if (token) boot();
@@ -3134,6 +3299,12 @@ class AgentHandler(BaseHTTPRequestHandler):
 
         if path == "/api/bookmarks":
             return self._send_json(200, {"bookmarks": _get_bookmarks()})
+
+        if path == "/api/webhooks/config":
+            return self._send_json(200, _get_webhook_config())
+
+        if path == "/api/tailscale":
+            return self._send_json(200, get_tailscale_status())
 
         if path == "/api/status":
             try:
@@ -3712,6 +3883,30 @@ class AgentHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._send_json(500, {"error": str(e)})
 
+
+        if path == "/api/webhooks/config":
+            if READ_ONLY:
+                return self._send_json(403, {"error": "Agent is running in READ_ONLY mode"})
+            try:
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                raw_body = self.rfile.read(min(length, 16384)).decode("utf-8", errors="replace") if length > 0 else "{}"
+                payload = json.loads(raw_body or "{}")
+                if not isinstance(payload, dict):
+                    raise ValueError("Invalid JSON body")
+                saved = _save_webhook_config(
+                    webhook_url=payload.get("webhookUrl", ""),
+                    cpu_thr=payload.get("cpuThreshold", 92),
+                    mem_thr=payload.get("memThreshold", 92),
+                    disk_thr=payload.get("diskThreshold", 90),
+                    notify_updates=payload.get("notifyUpdates", False),
+                    notify_backup_failure=payload.get("notifyBackupFailure", True),
+                )
+                self._audit("webhook_config_save", "manual")
+                return self._send_json(200, saved)
+            except ValueError as e:
+                return self._send_json(400, {"error": str(e)})
+            except Exception as e:
+                return self._send_json(500, {"error": str(e)})
 
         if path == "/api/webhooks/test":
             try:

@@ -65,7 +65,12 @@ fun ServerConfigSheet(
     isTestingWebhook: Boolean = false,
     backupSchedule: io.github.mgs1994.nodevigil.data.model.BackupScheduleInfo? = null,
     onSaveBackupSchedule: ((Boolean, Int) -> Unit)? = null,
-    isSavingBackupSchedule: Boolean = false
+    isSavingBackupSchedule: Boolean = false,
+    webhookConfig: io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo? = null,
+    onSaveWebhookConfig: ((io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo) -> Unit)? = null,
+    isSavingWebhookConfig: Boolean = false,
+    onUpdateAgent: (() -> Unit)? = null,
+    isUpdatingAgent: Boolean = false
 ) {
     var baseUrl by remember(currentConfig) { mutableStateOf(currentConfig.baseUrl) }
     var fallbackUrl by remember(currentConfig) { mutableStateOf(currentConfig.fallbackUrl) }
@@ -694,33 +699,123 @@ fun ServerConfigSheet(
             }
 
             if (connectionMode == io.github.mgs1994.nodevigil.data.repository.ConnectionMode.AGENT && onTestWebhook != null && !useDemoMode) {
-                var webhookTestUrl by remember { mutableStateOf("") }
+                var webhookTestUrl by remember(webhookConfig) { mutableStateOf(webhookConfig?.webhookUrl ?: "") }
+                var cpuThr by remember(webhookConfig) { mutableStateOf((webhookConfig?.cpuThreshold ?: 92).toString()) }
+                var memThr by remember(webhookConfig) { mutableStateOf((webhookConfig?.memThreshold ?: 92).toString()) }
+                var diskThr by remember(webhookConfig) { mutableStateOf((webhookConfig?.diskThreshold ?: 90).toString()) }
+                var notifyUpd by remember(webhookConfig) { mutableStateOf(webhookConfig?.notifyUpdates ?: false) }
+                var notifyBkFail by remember(webhookConfig) { mutableStateOf(webhookConfig?.notifyBackupFailure ?: true) }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
-                    text = "Agent Push Webhooks (ntfy / Gotify / Discord)",
+                    text = "Agent Push Webhooks (ntfy / Gotify / Discord / Telegram)",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Set WEBHOOK_URL in /etc/server-monitor/agent.env for automatic CPU/RAM/Disk/OOM/SMART alerts, or test a webhook URL below:",
+                    text = "For Telegram, use https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<ID>. Save directly to the agent below:",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
                     value = webhookTestUrl,
                     onValueChange = { webhookTestUrl = it },
-                    label = { Text("Webhook URL (optional if set in agent.env)") },
+                    label = { Text("Webhook URL") },
                     placeholder = { Text("https://ntfy.sh/my-homelab") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = cpuThr,
+                        onValueChange = { cpuThr = it.filter(Char::isDigit).take(2) },
+                        label = { Text("CPU %") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = memThr,
+                        onValueChange = { memThr = it.filter(Char::isDigit).take(2) },
+                        label = { Text("Mem %") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = diskThr,
+                        onValueChange = { diskThr = it.filter(Char::isDigit).take(2) },
+                        label = { Text("Disk %") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Notify on container updates", style = MaterialTheme.typography.bodySmall)
+                    Switch(checked = notifyUpd, onCheckedChange = { notifyUpd = it })
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Notify on backup failure", style = MaterialTheme.typography.bodySmall)
+                    Switch(checked = notifyBkFail, onCheckedChange = { notifyBkFail = it })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (onSaveWebhookConfig != null) {
+                        Button(
+                            onClick = {
+                                onSaveWebhookConfig(
+                                    io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo(
+                                        webhookUrl = webhookTestUrl.trim(),
+                                        cpuThreshold = cpuThr.toIntOrNull()?.coerceIn(50, 99) ?: 92,
+                                        memThreshold = memThr.toIntOrNull()?.coerceIn(50, 99) ?: 92,
+                                        diskThreshold = diskThr.toIntOrNull()?.coerceIn(50, 99) ?: 90,
+                                        notifyUpdates = notifyUpd,
+                                        notifyBackupFailure = notifyBkFail
+                                    )
+                                )
+                            },
+                            enabled = !isSavingWebhookConfig,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (isSavingWebhookConfig) "Saving..." else "Save Webhook")
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { onTestWebhook(webhookTestUrl.ifBlank { null }, null) },
+                        enabled = !isTestingWebhook,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(if (isTestingWebhook) "Sending..." else "Send Test")
+                    }
+                }
+            }
+
+            if (connectionMode == io.github.mgs1994.nodevigil.data.repository.ConnectionMode.AGENT && onUpdateAgent != null && !useDemoMode && serverStatus?.readOnly != true) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Text(
+                    text = "Server Agent Updates",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Running v${serverStatus?.agentVersion ?: "?"} — pull the latest signed server_agent.py anytime.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 OutlinedButton(
-                    onClick = { onTestWebhook(webhookTestUrl.ifBlank { null }, null) },
-                    enabled = !isTestingWebhook,
+                    onClick = onUpdateAgent,
+                    enabled = !isUpdatingAgent,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (isTestingWebhook) "Sending..." else "Send Test Webhook")
+                    Text(if (isUpdatingAgent) "Updating Agent..." else "Update Server Agent Now")
                 }
             }
 

@@ -44,7 +44,7 @@
 
 ## Download & Migration
 
-Grab the latest signed APK (`nodevigil-v4.1.0.apk`), `server_agent.py`, and `SHA256SUMS.txt` from **[GitHub Releases](https://github.com/MGS1994/nodevigil/releases/latest)** (or use the built-in updater / **Obtainium**).
+Grab the latest signed APK (`nodevigil-v4.1.1.apk`), `server_agent.py`, and `SHA256SUMS.txt` from **[GitHub Releases](https://github.com/MGS1994/nodevigil/releases/latest)** (or use the built-in updater / **Obtainium**).
 
 > **Upgrading from Server Monitor (`v3.x`)?**
 > `v4.0.0` rebrands the app to **NodeVigil** and switches to the permanent package ID `io.github.mgs1994.nodevigil` for F-Droid readiness, so it **installs cleanly alongside the old app**. Reconnect in 5 seconds via `python3 ~/server-monitor/server_agent.py --qr` or **Settings → Export / Import Encrypted Backup (`NV1`)**, then uninstall the old `Server Monitor` APK.
@@ -108,7 +108,7 @@ sudo systemctl daemon-reload 2>/dev/null || true
 
 ## 2. Android App Installation & Connecting
 
-1. Download **`nodevigil-v4.1.0.apk`** from **[Releases](https://github.com/MGS1994/nodevigil/releases/latest)** and install it *(tap **More details → Install anyway** if Play Protect prompts for sideloaded APKs)*.
+1. Download **`nodevigil-v4.1.1.apk`** from **[Releases](https://github.com/MGS1994/nodevigil/releases/latest)** and install it *(tap **More details → Install anyway** if Play Protect prompts for sideloaded APKs)*.
 2. Open **NodeVigil** and choose:
    - **Scan QR / URI (`server_agent.py --qr`)** or enter your LAN/Tailscale URL (`http://192.168.1.x:8085`) + Bearer Token.
    - **Agentless SSH** (host, user, port, password or Ed25519/RSA key).
@@ -127,6 +127,21 @@ No extra containers (no Homepage or Dozzle required)—[`server_agent.py`](serve
    - **Services & `UI ↗` Links**: Start, stop, restart, or update containers and launch their web UIs in one click.
    - **Custom Bookmarks**: Pin non-Docker links (Router, Proxmox, NAS, CasaOS) synced directly with your Android **Overview** tab.
    - **Combined Multi-Logs**: Select multiple containers side-by-side with `ALL` / `WARN+` / `ERR` severity filters and live search.
+
+---
+
+## 4. Push Webhooks (`ntfy` / Discord / Gotify / Telegram)
+
+NodeVigil's agent can send instant server-side alerts for high CPU/RAM/Disk, `OOMKilled` containers, S.M.A.R.T. wear/temp spikes, backup failures, and container updates—even when the Android app is closed.
+
+Configure your **`WEBHOOK_URL`** directly in **App → Server Settings → Agent Push Webhooks → Save Webhook** (or set `WEBHOOK_URL=...` in `/etc/nodevigil/agent.env` / `/etc/server-monitor/agent.env`):
+
+| Provider | Example `WEBHOOK_URL` | Where You Receive Alerts |
+| --- | --- | --- |
+| **ntfy** | `https://ntfy.sh/my-secret-homelab-topic` | Free **ntfy** Android/iOS app or `ntfy.sh` browser tab |
+| **Discord** | `https://discord.com/api/webhooks/123.../abc...` | Discord channel (desktop & mobile) |
+| **Gotify** | `https://gotify.example.com/message?token=APP_TOKEN` | Self-hosted Gotify Android/web app |
+| **Telegram** | `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT_ID>` | Telegram Bot chat / group |
 
 <details>
 <summary>Build from Source (JDK 17 + Android SDK 35)</summary>

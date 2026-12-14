@@ -161,7 +161,7 @@ class HttpServerRepository(
     override suspend fun fetchSnapshot(): Result<ServerSnapshot> = withContext(Dispatchers.IO) {
         runCatching {
             val json = requestJson("GET", "$baseUrl/api/status")
-            parseSnapshot(json)
+            SnapshotJsonParser.parseSnapshot(json, baseUrl, activeBaseUrl)
         }
     }
 
@@ -182,7 +182,7 @@ class HttpServerRepository(
                 data: String
             ) {
                 if (data.isNotBlank()) {
-                    trySend(runCatching { parseSnapshot(JSONObject(data)) })
+                    trySend(runCatching { SnapshotJsonParser.parseSnapshot(JSONObject(data), baseUrl, activeBaseUrl) })
                 }
             }
 
@@ -793,6 +793,72 @@ class HttpServerRepository(
         }
     }
 
+    override suspend fun fetchWebhookConfig(): Result<io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo> = withContext(Dispatchers.IO) {
+        runCatching {
+            val json = requestJson("GET", "$baseUrl/api/webhooks/config", readTimeoutSec = 8)
+            io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo(
+                webhookUrl = json.optString("webhookUrl", ""),
+                cpuThreshold = json.optInt("cpuThreshold", 92),
+                memThreshold = json.optInt("memThreshold", 92),
+                diskThreshold = json.optInt("diskThreshold", 90),
+                notifyUpdates = json.optBoolean("notifyUpdates", false),
+                notifyBackupFailure = json.optBoolean("notifyBackupFailure", true)
+            )
+        }
+    }
+
+    override suspend fun saveWebhookConfig(
+        config: io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo
+    ): Result<io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("webhookUrl", config.webhookUrl)
+                put("cpuThreshold", config.cpuThreshold)
+                put("memThreshold", config.memThreshold)
+                put("diskThreshold", config.diskThreshold)
+                put("notifyUpdates", config.notifyUpdates)
+                put("notifyBackupFailure", config.notifyBackupFailure)
+            }.toString()
+            val json = requestJson("POST", "$baseUrl/api/webhooks/config", readTimeoutSec = 8, jsonBody = body)
+            io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo(
+                webhookUrl = json.optString("webhookUrl", config.webhookUrl),
+                cpuThreshold = json.optInt("cpuThreshold", config.cpuThreshold),
+                memThreshold = json.optInt("memThreshold", config.memThreshold),
+                diskThreshold = json.optInt("diskThreshold", config.diskThreshold),
+                notifyUpdates = json.optBoolean("notifyUpdates", config.notifyUpdates),
+                notifyBackupFailure = json.optBoolean("notifyBackupFailure", config.notifyBackupFailure)
+            )
+        }
+    }
+
+    override suspend fun fetchTailscaleStatus(): Result<io.github.mgs1994.nodevigil.data.model.TailscaleStatusInfo> = withContext(Dispatchers.IO) {
+        runCatching {
+            val json = requestJson("GET", "$baseUrl/api/tailscale", readTimeoutSec = 8)
+            val arr = json.optJSONArray("peers") ?: JSONArray()
+            val peers = buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    add(
+                        io.github.mgs1994.nodevigil.data.model.TailscalePeerInfo(
+                            name = obj.optString("name", "peer"),
+                            ip = obj.optString("ip", ""),
+                            os = obj.optString("os", ""),
+                            online = obj.optBoolean("online", false),
+                            relay = obj.optString("relay", ""),
+                            curAddr = obj.optString("curAddr", "")
+                        )
+                    )
+                }
+            }
+            io.github.mgs1994.nodevigil.data.model.TailscaleStatusInfo(
+                installed = json.optBoolean("installed", false),
+                selfIp = json.optString("selfIp", "").takeIf { it.isNotBlank() && it != "null" },
+                selfDns = json.optString("selfDns", "").takeIf { it.isNotBlank() && it != "null" },
+                peers = peers
+            )
+        }
+    }
+
     private fun parseBookmarks(arr: JSONArray): List<io.github.mgs1994.nodevigil.data.model.CustomBookmark> = buildList {
         for (i in 0 until arr.length()) {
             val obj = arr.optJSONObject(i) ?: continue
@@ -1205,152 +1271,4 @@ class HttpServerRepository(
         }
     }
 
-    private fun parseSnapshot(root: JSONObject): ServerSnapshot {
-        val srv = root.optJSONObject("server") ?: root
-        val dockerSummary = srv.optString("dockerDiskSummary", "")
-            .takeIf { it.isNotBlank() && it != "null" }
-
-        val disksArray = srv.optJSONArray("disks")
-        val disks = buildList {
-            if (disksArray != null) {
-                for (i in 0 until disksArray.length()) {
-                    val d = disksArray.optJSONObject(i) ?: continue
-                    add(
-                        io.github.mgs1994.nodevigil.data.model.DiskInfo(
-                            mountPoint = d.optString("mountPoint", "/"),
-                            filesystem = d.optString("filesystem", ""),
-                            usedGb = d.optDouble("usedGb", 0.0).toFloat(),
-                            totalGb = d.optDouble("totalGb", 0.0).toFloat(),
-                            freeGb = d.optDouble("freeGb", 0.0).toFloat(),
-                            isLocal = d.optBoolean("isLocal", true)
-                        )
-                    )
-                }
-            }
-        }
-
-        val agentVer = srv.optString("agentVersion", "")
-            .takeIf { it.isNotBlank() && it != "null" }
-
-        val serverStatus = ServerStatus(
-            name = srv.optString("name", "Server"),
-            host = srv.optString("host", baseUrl),
-            osInfo = srv.optString("osInfo", srv.optString("os", "Linux")),
-            uptime = srv.optString("uptime", "—"),
-            health = parseHealth(srv.optString("health", "ONLINE")),
-            cpuUsagePercent = srv.optDouble("cpuUsagePercent", srv.optDouble("cpu", 0.0)).toFloat(),
-            cpuModel = srv.optString("cpuModel", ""),
-            cpuCores = srv.optInt("cpuCores", 0),
-            cpuArch = srv.optString("cpuArch", ""),
-            cpuTempC = if (srv.has("cpuTempC") && !srv.isNull("cpuTempC")) srv.optDouble("cpuTempC").toFloat() else null,
-            memoryUsedGb = srv.optDouble("memoryUsedGb", 0.0).toFloat(),
-            memoryTotalGb = srv.optDouble("memoryTotalGb", 1.0).toFloat(),
-            diskUsedGb = srv.optDouble("diskUsedGb", 0.0).toFloat(),
-            diskTotalGb = srv.optDouble("diskTotalGb", 1.0).toFloat(),
-            diskFreeGb = srv.optDouble("diskFreeGb", 0.0).toFloat(),
-            disks = disks,
-            networkInMbps = srv.optDouble("networkInMbps", 0.0).toFloat(),
-            networkOutMbps = srv.optDouble("networkOutMbps", 0.0).toFloat(),
-            dockerDiskSummary = dockerSummary,
-            agentVersion = agentVer,
-            readOnly = srv.optBoolean("readOnly", false),
-            execDisabled = srv.optBoolean("execDisabled", false),
-            execEnabled = srv.optBoolean("execEnabled", !srv.optBoolean("execDisabled", false)),
-            stackDeployEnabled = srv.optBoolean("stackDeployEnabled", false),
-            tlsEnabled = srv.optBoolean("tlsEnabled", activeBaseUrl.startsWith("https://", ignoreCase = true)),
-            usedHostPorts = buildList {
-                val arr = srv.optJSONArray("usedHostPorts")
-                if (arr != null) {
-                    for (i in 0 until arr.length()) {
-                        val p = arr.optInt(i, -1)
-                        if (p in 1..65535) add(p)
-                    }
-                }
-            },
-            lastUpdatedEpochMs = System.currentTimeMillis()
-        )
-
-        val servicesArray = root.optJSONArray("services") ?: JSONArray()
-        val services = buildList {
-            for (i in 0 until servicesArray.length()) {
-                add(parseService(servicesArray.getJSONObject(i)))
-            }
-        }
-        return ServerSnapshot(server = serverStatus, services = services)
-    }
-
-    private fun parseService(obj: JSONObject): ServiceInfo {
-        val logsArray = obj.optJSONArray("recentLogs") ?: obj.optJSONArray("logs")
-        val logs = buildList {
-            if (logsArray != null) {
-                for (i in 0 until logsArray.length()) {
-                    add(logsArray.optString(i))
-                }
-            }
-        }
-        val portVal = obj.optInt("port", -1).takeIf { it > 0 }
-        val pidVal = obj.optInt("pid", -1).takeIf { it > 0 }
-        val updateVer = obj.optString("availableUpdateVersion", "")
-            .takeIf { it.isNotBlank() && it != "null" }
-        val majorTag = obj.optString("majorUpdateTag", "")
-            .takeIf { it.isNotBlank() && it != "null" }
-        val majorVer = obj.optString("majorUpdateVersion", "")
-            .takeIf { it.isNotBlank() && it != "null" }
-        val healthNote = obj.optString("healthNote", "")
-            .takeIf { it.isNotBlank() && it != "null" }
-        val extraSummary = obj.optString("extraSummary", "")
-            .takeIf { it.isNotBlank() && it != "null" }
-
-        return ServiceInfo(
-            id = obj.optString("id", obj.optString("name")),
-            name = obj.optString("name", "unknown"),
-            description = obj.optString("description", obj.optString("image", "")),
-            image = obj.optString("image", ""),
-            portsSummary = obj.optString("portsSummary", obj.optString("ports", "")),
-            healthNote = healthNote,
-            extraSummary = extraSummary,
-            status = parseServiceStatus(obj.optString("status", "RUNNING")),
-            currentVersion = obj.optString("currentVersion", obj.optString("version", "latest")),
-            availableUpdateVersion = updateVer,
-            majorUpdateTag = majorTag,
-            majorUpdateVersion = majorVer,
-            port = portVal,
-            pid = pidVal,
-            cpuPercent = obj.optDouble("cpuPercent", obj.optDouble("cpu", 0.0)).toFloat(),
-            memoryMb = obj.optInt("memoryMb", 0),
-            memoryLimitMb = obj.optInt("memoryLimitMb", 0),
-            netInMbps = obj.optDouble("netInMbps", 0.0).toFloat(),
-            netOutMbps = obj.optDouble("netOutMbps", 0.0).toFloat(),
-            netSummary = obj.optString("netSummary", ""),
-            oomKilled = obj.optBoolean("oomKilled", false),
-            exitCode = obj.optInt("exitCode", 0),
-            composeProject = obj.optString("composeProject", "").takeIf { it.isNotBlank() && it != "null" },
-            networkParent = obj.optString("networkParent", "").takeIf { it.isNotBlank() && it != "null" },
-            dependsOn = buildList {
-                val depArr = obj.optJSONArray("dependsOn")
-                if (depArr != null) {
-                    for (i in 0 until depArr.length()) {
-                        val v = depArr.optString(i).trim()
-                        if (v.isNotEmpty()) add(v)
-                    }
-                }
-            },
-            uptime = obj.optString("uptime", "—"),
-            recentLogs = logs
-        )
-    }
-
-    private fun parseHealth(raw: String): ServerHealth = when (raw.uppercase()) {
-        "DEGRADED" -> ServerHealth.DEGRADED
-        "OFFLINE" -> ServerHealth.OFFLINE
-        else -> ServerHealth.ONLINE
-    }
-
-    private fun parseServiceStatus(raw: String): ServiceStatus = when (raw.uppercase()) {
-        "PAUSED" -> ServiceStatus.PAUSED
-        "STOPPED", "INACTIVE", "DEAD" -> ServiceStatus.STOPPED
-        "UPDATING" -> ServiceStatus.UPDATING
-        "ERROR", "FAILED" -> ServiceStatus.ERROR
-        else -> ServiceStatus.RUNNING
-    }
 }

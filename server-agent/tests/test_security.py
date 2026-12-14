@@ -560,6 +560,56 @@ class SecurityRegressionTests(unittest.TestCase):
             ):
                 self.assertIsNone(server_agent.check_image_update(img, "latest", cfg_digest))
 
+    def test_telegram_webhook_formatting_and_config_save(self):
+        import json
+        with self.assertRaises(ValueError):
+            server_agent.send_push_webhook(
+                "Title",
+                "Body",
+                webhook_url="https://api.telegram.org/bot123:ABC/sendMessage",
+            )
+
+        captured = {}
+
+        class FakeResp:
+            status = 200
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+
+        def fake_urlopen(req, timeout=8):
+            captured["url"] = req.full_url
+            captured["body"] = json.loads(req.data.decode("utf-8"))
+            return FakeResp()
+
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            status = server_agent.send_push_webhook(
+                "NodeVigil",
+                "Backup failed",
+                webhook_url="https://api.telegram.org/bot123:ABC/sendMessage?chat_id=-100999",
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(captured["url"], "https://api.telegram.org/bot123:ABC/sendMessage")
+        self.assertEqual(captured["body"]["chat_id"], "-100999")
+        self.assertIn("Backup failed", captured["body"]["text"])
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg_path = os.path.join(tmpdir, "webhook_config.json")
+            with mock.patch.object(server_agent, "_WEBHOOK_CONFIG_PATH", cfg_path):
+                saved = server_agent._save_webhook_config(
+                    "https://ntfy.sh/test-topic",
+                    cpu_thr=88,
+                    mem_thr=90,
+                    disk_thr=85,
+                    notify_updates=True,
+                    notify_backup_failure=True,
+                )
+                self.assertEqual(saved["cpuThreshold"], 88)
+                self.assertTrue(saved["notifyUpdates"])
+                loaded = server_agent._get_webhook_config()
+                self.assertEqual(loaded["cpuThreshold"], 88)
+
 
 if __name__ == "__main__":
     unittest.main()
