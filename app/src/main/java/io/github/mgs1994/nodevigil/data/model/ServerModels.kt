@@ -292,6 +292,14 @@ data class BackupScheduleInfo(
 )
 
 @Immutable
+data class CustomBookmark(
+    val id: String,
+    val title: String,
+    val url: String,
+    val tag: String = ""
+)
+
+@Immutable
 data class AgentJobProgress(
     val id: String,
     val kind: String,

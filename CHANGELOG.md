@@ -2,6 +2,12 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [4.1.0] - 2026-12-14
+### Added
+- **NodeVigil Web UI (Desktop Browser for Windows / Linux / macOS)**: `server_agent.py` now serves an Obsidian Bento Web Dashboard directly at `GET /` (e.g. `http://<server>:8085`), protected by your existing `API_TOKEN` in `localStorage`—with live Host Telemetry, Container controls (Start / Stop / Restart / Update), Custom Bookmarks, and Combined Multi-Container Logs.
+- **Custom Homelab Bookmarks (Homepage Parity)**: Pin non-Docker links (Router, Proxmox, NAS, CasaOS) via `GET/POST /api/bookmarks` synced between the Android **Overview** tab (`BookmarksCard`) and the Desktop Web UI.
+- **Combined Multi-Container Log Feed (Dozzle Parity)**: Inspect logs from multiple containers side-by-side in **Services → Multi-Logs** (`MultiLogsDialog`) and the Desktop Web UI **Multi-Logs** tab, with live `ALL` / `WARN+` / `ERR` severity filtering and search.
+
 ## [4.0.1] - 2026-12-14
 ### Fixed & Cleaned Up
 - **Clean `install.sh` Paths for Fresh vs. Existing Installs**: Fresh installs now cleanly use `~/nodevigil`, `/etc/nodevigil/agent.env`, `nodevigil-agent.service` (`Description=NodeVigil Docker Agent`), and `-subj "/CN=nodevigil-agent"`, while existing `Server Monitor` setups (`~/server-monitor`, `/etc/server-monitor/agent.env`, `server-monitor-agent.service`) are automatically detected and upgraded in place.

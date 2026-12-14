@@ -519,6 +519,24 @@ class SecurityRegressionTests(unittest.TestCase):
                 self.assertTrue(loaded["enabled"])
                 self.assertEqual(loaded["services"], ["jellyfin", "sonarr"])
 
+    def test_bookmarks_save_load_and_sanitize(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bm_path = os.path.join(tmpdir, "bookmarks.json")
+            with mock.patch.object(server_agent, "_BOOKMARKS_PATH", bm_path):
+                with self.assertRaises(ValueError):
+                    server_agent._save_bookmarks([
+                        {"id": "2", "title": "Bad", "url": "javascript:alert(1)", "tag": "XSS"},
+                    ])
+                saved = server_agent._save_bookmarks([
+                    {"id": "1", "title": "Router", "url": "http://192.168.1.1", "tag": "Net"},
+                    {"id": "3", "title": "Proxmox", "url": "https://pve.local:8006", "tag": "Host"},
+                ])
+                self.assertEqual(len(saved), 2)
+                self.assertEqual(saved[0]["title"], "Router")
+                self.assertEqual(saved[1]["url"], "https://pve.local:8006")
+                loaded = server_agent._get_bookmarks()
+                self.assertEqual(loaded, saved)
+
 
 if __name__ == "__main__":
     unittest.main()

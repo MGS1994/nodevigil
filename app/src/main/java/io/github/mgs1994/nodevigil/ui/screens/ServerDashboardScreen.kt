@@ -778,6 +778,16 @@ fun ServerDashboardScreen(
                             }
                         }
 
+                        item {
+                            io.github.mgs1994.nodevigil.ui.components.BookmarksCard(
+                                bookmarks = uiState.bookmarks,
+                                readOnly = readOnly || uiState.serverConfig.connectionMode != ConnectionMode.AGENT,
+                                onOpenUrl = openUrl,
+                                onAddBookmark = viewModel::addBookmark,
+                                onDeleteBookmark = viewModel::deleteBookmark
+                            )
+                        }
+
                         if (uiState.incidents.isNotEmpty()) {
                             item(key = "incident_timeline") {
                                 var expanded by remember { mutableStateOf(false) }
@@ -873,6 +883,27 @@ fun ServerDashboardScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
+                                        if (uiState.services.isNotEmpty()) {
+                                            Surface(
+                                                color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedCardBg,
+                                                shape = CircleShape,
+                                                border = androidx.compose.foundation.BorderStroke(
+                                                    1.dp,
+                                                    io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedBorder
+                                                )
+                                            ) {
+                                                IconButton(
+                                                    onClick = viewModel::openMultiLogs,
+                                                    modifier = Modifier.size(38.dp)
+                                                ) {
+                                                    Icon(
+                                                        painter = androidx.compose.ui.res.painterResource(io.github.mgs1994.nodevigil.R.drawable.ic_nav_services),
+                                                        contentDescription = "Combined Multi-Logs",
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
                                         if (!readOnly && uiState.serverConfig.connectionMode == ConnectionMode.AGENT) {
                                             Surface(
                                                 color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedCardBg,
@@ -1601,6 +1632,18 @@ fun ServerDashboardScreen(
             isStreaming = uiState.isStreamingLogs,
             canStream = canStream,
             onToggleStream = viewModel::toggleLogStream
+        )
+    }
+
+    if (uiState.showMultiLogsDialog) {
+        io.github.mgs1994.nodevigil.ui.components.MultiLogsDialog(
+            services = uiState.services,
+            selectedIds = uiState.multiLogsSelectedIds,
+            lines = uiState.multiLogsLines,
+            isLoading = uiState.isLoadingMultiLogs,
+            onToggleService = viewModel::toggleMultiLogService,
+            onRefresh = viewModel::refreshMultiLogs,
+            onDismiss = viewModel::dismissMultiLogs
         )
     }
 

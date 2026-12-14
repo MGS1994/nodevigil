@@ -1,0 +1,3 @@
+- NodeVigil Web UI: Open http://<server>:8085 in any desktop browser (Windows/Linux/macOS) for an Obsidian Bento dashboard protected by your API_TOKEN
+- Custom Homelab Bookmarks: Pin non-Docker links (Router, Proxmox, NAS, CasaOS) synced across Android Overview and Desktop Web UI
+- Combined Multi-Container Logs: Dozzle-style multi-container log viewer in Services and Desktop Web UI with ALL/WARN+/ERR filtering and search

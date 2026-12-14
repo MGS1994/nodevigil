@@ -136,7 +136,12 @@ data class ServerMonitorUiState(
     val isSavingBackupSchedule: Boolean = false,
     val showMultiServerGrid: Boolean = false,
     val multiServerSummaries: Map<String, io.github.mgs1994.nodevigil.ui.components.MultiServerSummary> = emptyMap(),
-    val isLoadingMultiServer: Boolean = false
+    val isLoadingMultiServer: Boolean = false,
+    val bookmarks: List<io.github.mgs1994.nodevigil.data.model.CustomBookmark> = emptyList(),
+    val showMultiLogsDialog: Boolean = false,
+    val multiLogsSelectedIds: Set<String> = emptySet(),
+    val multiLogsLines: List<String> = emptyList(),
+    val isLoadingMultiLogs: Boolean = false
 ) {
     val selectedService: ServiceInfo?
         get() = selectedServiceId?.let { id -> services.find { it.id == id } }
@@ -418,6 +423,7 @@ class ServerMonitorViewModel(
                     if (initial) it.copy(isLoading = true, connectionError = null)
                     else it.copy(isRefreshing = true, connectionError = null)
                 }
+                loadBookmarks()
             }
             repository.fetchSnapshot()
                 .onSuccess { snapshot -> applySnapshotSuccess(snapshot) }
@@ -1136,6 +1142,94 @@ class ServerMonitorViewModel(
                 isLoadingLogs = false,
                 isStreamingLogs = false
             )
+        }
+    }
+
+    fun loadBookmarks() {
+        viewModelScope.launch {
+            repository.fetchBookmarks().onSuccess { list ->
+                _uiState.update { it.copy(bookmarks = list) }
+            }
+        }
+    }
+
+    fun addBookmark(title: String, url: String, tag: String) {
+        val cleanTitle = title.trim()
+        val cleanUrl = url.trim()
+        if (cleanTitle.isEmpty() || cleanUrl.isEmpty()) return
+        val newBookmark = io.github.mgs1994.nodevigil.data.model.CustomBookmark(
+            id = "bm_${System.currentTimeMillis()}",
+            title = cleanTitle,
+            url = if (cleanUrl.startsWith("http://") || cleanUrl.startsWith("https://")) cleanUrl else "http://$cleanUrl",
+            tag = tag.trim()
+        )
+        val updated = _uiState.value.bookmarks + newBookmark
+        _uiState.update { it.copy(bookmarks = updated) }
+        viewModelScope.launch {
+            repository.saveBookmarks(updated)
+                .onSuccess { saved -> _uiState.update { it.copy(bookmarks = saved) } }
+                .onFailure { err -> _uiState.update { it.copy(snackbarMessage = "Bookmark save failed: ${err.message}") } }
+        }
+    }
+
+    fun deleteBookmark(id: String) {
+        val updated = _uiState.value.bookmarks.filterNot { it.id == id }
+        _uiState.update { it.copy(bookmarks = updated) }
+        viewModelScope.launch {
+            repository.saveBookmarks(updated)
+                .onSuccess { saved -> _uiState.update { it.copy(bookmarks = saved) } }
+                .onFailure { err -> _uiState.update { it.copy(snackbarMessage = "Bookmark delete failed: ${err.message}") } }
+        }
+    }
+
+    fun openMultiLogs() {
+        val currentSelected = _uiState.value.multiLogsSelectedIds
+        val initialSelection = if (currentSelected.isNotEmpty()) {
+            currentSelected
+        } else {
+            _uiState.value.services
+                .filter { it.status == ServiceStatus.RUNNING }
+                .take(3)
+                .map { it.id }
+                .toSet()
+        }
+        _uiState.update {
+            it.copy(
+                showMultiLogsDialog = true,
+                multiLogsSelectedIds = initialSelection
+            )
+        }
+        refreshMultiLogs()
+    }
+
+    fun dismissMultiLogs() {
+        _uiState.update { it.copy(showMultiLogsDialog = false) }
+    }
+
+    fun toggleMultiLogService(serviceId: String) {
+        val current = _uiState.value.multiLogsSelectedIds
+        val next = if (serviceId in current) current - serviceId else current + serviceId
+        _uiState.update { it.copy(multiLogsSelectedIds = next) }
+        refreshMultiLogs()
+    }
+
+    fun refreshMultiLogs() {
+        val selected = _uiState.value.multiLogsSelectedIds
+        if (selected.isEmpty()) {
+            _uiState.update { it.copy(multiLogsLines = emptyList(), isLoadingMultiLogs = false) }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingMultiLogs = true) }
+            val svcMap = _uiState.value.services.associateBy { it.id }
+            val combined = mutableListOf<String>()
+            selected.forEach { id ->
+                val name = svcMap[id]?.name ?: id
+                repository.fetchServiceLogs(id, tail = 60).onSuccess { lines ->
+                    lines.forEach { line -> combined.add("[$name] $line") }
+                }
+            }
+            _uiState.update { it.copy(multiLogsLines = combined, isLoadingMultiLogs = false) }
         }
     }
 

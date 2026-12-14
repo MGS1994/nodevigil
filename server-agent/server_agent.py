@@ -34,7 +34,7 @@ import time
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "4.0.1"
+AGENT_VERSION = "4.1.0"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -2741,12 +2741,349 @@ def get_container_inspect(service_id):
     }
 
 
+_BOOKMARKS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bookmarks.json")
+_BOOKMARKS_LOCK = threading.Lock()
+
+
+def _get_bookmarks():
+    with _BOOKMARKS_LOCK:
+        if not os.path.isfile(_BOOKMARKS_PATH):
+            return []
+        try:
+            with open(_BOOKMARKS_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, list):
+                return data
+        except Exception:
+            pass
+    return []
+
+
+def _save_bookmarks(items):
+    cleaned = []
+    for idx, item in enumerate((items or [])[:50]):
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()[:60]
+        url = str(item.get("url") or "").strip()[:512]
+        if not title or not re.match(r"^https?://", url, re.I):
+            raise ValueError("Each bookmark requires a title and http(s):// URL")
+        bid = str(item.get("id") or f"bm_{idx}_{int(time.time())}").strip()[:64]
+        tag = str(item.get("tag") or "").strip()[:24]
+        cleaned.append({"id": bid, "title": title, "url": url, "tag": tag})
+    with _BOOKMARKS_LOCK:
+        with open(_BOOKMARKS_PATH, "w", encoding="utf-8") as f:
+            json.dump(cleaned, f, indent=2)
+    return cleaned
+
+
+_WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>NodeVigil — Desktop Cockpit</title>
+<style>
+  :root { --bg:#07090F; --card:#101522; --border:rgba(148,163,184,.16); --text:#F8FAFC; --muted:#94A3B8; --cyan:#38BDF8; --green:#10B981; --amber:#F59E0B; --red:#EF4444; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; min-height:100vh; }
+  .wrap { max-width:1240px; margin:0 auto; padding:20px; }
+  .topbar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 18px; background:var(--card); border:1px solid var(--border); border-radius:20px; margin-bottom:18px; }
+  .brand { display:flex; align-items:center; gap:12px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--green); box-shadow:0 0 10px var(--green); }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+  .tab { background:var(--card); color:var(--muted); border:1px solid var(--border); padding:8px 16px; border-radius:999px; cursor:pointer; font-weight:600; font-size:13px; }
+  .tab.active { background:rgba(56,189,248,.16); color:var(--cyan); border-color:var(--cyan); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; margin-bottom:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:18px; padding:16px; }
+  .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.05em; margin-bottom:6px; }
+  .val { font-size:26px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .sub { color:var(--muted); font-size:12px; margin-top:4px; }
+  .btn { background:rgba(56,189,248,.15); color:var(--cyan); border:1px solid rgba(56,189,248,.35); padding:7px 12px; border-radius:10px; cursor:pointer; font-weight:600; font-size:12px; text-decoration:none; display:inline-block; }
+  .btn:hover { background:rgba(56,189,248,.28); }
+  .btn.green { background:rgba(16,185,129,.15); color:var(--green); border-color:rgba(16,185,129,.35); }
+  .btn.red { background:rgba(239,68,68,.15); color:var(--red); border-color:rgba(239,68,68,.35); }
+  input, select { background:#0B0F1A; color:var(--text); border:1px solid var(--border); border-radius:10px; padding:9px 12px; font-size:13px; }
+  .svc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(310px,1fr)); gap:12px; }
+  .svc { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:14px; display:flex; flex-direction:column; gap:10px; }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .pill { font-size:11px; padding:3px 9px; border-radius:999px; font-weight:600; }
+  .pill.run { background:rgba(16,185,129,.16); color:var(--green); }
+  .pill.stop { background:rgba(239,68,68,.16); color:var(--red); }
+  .pill.upd { background:rgba(56,189,248,.16); color:var(--cyan); }
+  .logs-box { background:#05070C; border:1px solid var(--border); border-radius:14px; padding:14px; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:12px; line-height:1.5; max-height:520px; overflow:auto; white-space:pre-wrap; }
+  .err { color:#F87171; } .warn { color:#FBBF24; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="authCard" class="card" style="max-width:420px;margin:80px auto;">
+    <h2 style="margin-bottom:6px;">NodeVigil Web</h2>
+    <p class="sub" style="margin-bottom:14px;">Enter your server's Bearer API Token (from <code>agent.env</code> or <code>--qr</code>).</p>
+    <input id="tokIn" type="password" placeholder="Bearer API Token" style="width:100%;margin-bottom:10px;" />
+    <button class="btn" style="width:100%;padding:10px;" onclick="login()">Connect</button>
+    <p id="authErr" class="sub" style="color:var(--red);margin-top:8px;"></p>
+  </div>
+
+  <div id="app" class="hidden">
+    <div class="topbar">
+      <div class="brand">
+        <span class="dot"></span>
+        <div>
+          <div style="font-weight:700;font-size:17px;">NodeVigil <span id="hostName" style="color:var(--cyan);font-weight:500;"></span></div>
+          <div id="hostMeta" class="sub">Connecting...</div>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn" onclick="refreshAll()">↻ Refresh</button>
+        <button class="btn red" onclick="logout()">Sign Out</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" onclick="showTab('overview',this)">Overview &amp; Bookmarks</button>
+      <button class="tab" onclick="showTab('services',this)">Services (<span id="svcCount">0</span>)</button>
+      <button class="tab" onclick="showTab('logs',this)">Multi-Container Logs</button>
+      <button class="tab" onclick="showTab('host',this)">Host &amp; S.M.A.R.T.</button>
+    </div>
+
+    <div id="tab-overview">
+      <div class="grid">
+        <div class="card"><div class="label">CPU</div><div class="val" id="cpuVal">—</div><div class="sub" id="cpuSub">—</div></div>
+        <div class="card"><div class="label">Memory</div><div class="val" id="memVal">—</div><div class="sub" id="memSub">—</div></div>
+        <div class="card"><div class="label">Network</div><div class="val" id="netVal">—</div><div class="sub" id="netSub">RX / TX</div></div>
+        <div class="card"><div class="label">Root Disk</div><div class="val" id="diskVal">—</div><div class="sub" id="diskSub">—</div></div>
+      </div>
+      <div class="card">
+        <div class="row" style="margin-bottom:12px;">
+          <div><strong>Homelab Bookmarks</strong> <span class="sub">(Router, Proxmox, NAS, CasaOS — synced with Android)</span></div>
+          <button class="btn" onclick="toggleBmForm()">+ Add Bookmark</button>
+        </div>
+        <div id="bmForm" class="row hidden" style="margin-bottom:12px;flex-wrap:wrap;">
+          <input id="bmTitle" placeholder="Title (e.g. Proxmox)" style="flex:1;min-width:160px;" />
+          <input id="bmUrl" placeholder="https://192.168.1.2:8006" style="flex:2;min-width:220px;" />
+          <input id="bmTag" placeholder="Tag (optional)" style="width:120px;" />
+          <button class="btn green" onclick="addBookmark()">Save</button>
+        </div>
+        <div id="bmList" class="grid" style="margin-bottom:0;"></div>
+      </div>
+    </div>
+
+    <div id="tab-services" class="hidden">
+      <div class="row" style="margin-bottom:12px;">
+        <input id="svcSearch" placeholder="Search containers..." oninput="renderServices()" style="flex:1;max-width:340px;" />
+        <button class="btn" onclick="checkUpdates()">Check Updates</button>
+      </div>
+      <div id="svcList" class="svc-grid"></div>
+    </div>
+
+    <div id="tab-logs" class="hidden">
+      <div class="card" style="margin-bottom:12px;">
+        <div class="row" style="flex-wrap:wrap;margin-bottom:10px;">
+          <input id="logSearch" placeholder="Filter logs..." oninput="renderMultiLogs()" style="flex:1;min-width:200px;" />
+          <select id="logLevel" onchange="renderMultiLogs()">
+            <option value="all">All Levels</option>
+            <option value="warn">WARN &amp; ERROR</option>
+            <option value="err">ERROR Only</option>
+          </select>
+          <button class="btn" onclick="fetchMultiLogs()">↻ Refresh Logs</button>
+        </div>
+        <div id="logChips" class="row" style="flex-wrap:wrap;justify-content:flex-start;"></div>
+      </div>
+      <div id="multiLogsBox" class="logs-box">Select one or more containers above to tail combined logs...</div>
+    </div>
+
+    <div id="tab-host" class="hidden">
+      <div class="grid">
+        <div class="card"><div class="label">S.M.A.R.T. Drive Health</div><div id="smartList" class="sub">Loading...</div></div>
+        <div class="card"><div class="label">Top Host Processes</div><div id="procList" class="sub">Loading...</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+const LS_KEY = 'nodevigil_api_token';
+let token = localStorage.getItem(LS_KEY) || '';
+let snap = null, bookmarks = [], selectedLogSvcs = new Set(), logLines = [];
+
+async function api(path, opts={}) {
+  const res = await fetch(path, { ...opts, headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', ...(opts.headers||{}) } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
+function login() {
+  token = document.getElementById('tokIn').value.trim();
+  if (!token) return;
+  localStorage.setItem(LS_KEY, token);
+  boot();
+}
+function logout() { localStorage.removeItem(LS_KEY); token = ''; location.reload(); }
+function showTab(name, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  if (el) el.classList.add('active');
+  ['overview','services','logs','host'].forEach(t => document.getElementById('tab-'+t).classList.toggle('hidden', t !== name));
+  if (name === 'logs') fetchMultiLogs();
+  if (name === 'host') fetchHost();
+}
+function stripAnsi(s) { return (s||'').replace(/\u001b\[[0-9;]*[A-Za-z]/g,''); }
+async function boot() {
+  try {
+    await refreshAll();
+    document.getElementById('authCard').classList.add('hidden');
+    document.getElementById('app').classList.remove('hidden');
+    setInterval(refreshAll, 5000);
+  } catch (e) {
+    document.getElementById('authErr').textContent = e.message;
+  }
+}
+async function refreshAll() {
+  snap = await api('/api/status');
+  const s = snap.server;
+  document.getElementById('hostName').textContent = '• ' + s.name;
+  document.getElementById('hostMeta').textContent = `${s.osInfo} • Uptime ${s.uptime} • Agent v${s.agentVersion || '?'}`;
+  document.getElementById('cpuVal').textContent = s.cpuUsagePercent.toFixed(1) + '%';
+  document.getElementById('cpuSub').textContent = `${s.cpuCores} cores` + (s.cpuTempC ? ` • ${s.cpuTempC.toFixed(0)}°C` : '');
+  const memPct = s.memoryTotalGb > 0 ? Math.round((s.memoryUsedGb/s.memoryTotalGb)*100) : 0;
+  document.getElementById('memVal').textContent = memPct + '%';
+  document.getElementById('memSub').textContent = `${s.memoryUsedGb.toFixed(1)} / ${s.memoryTotalGb.toFixed(1)} GB`;
+  document.getElementById('netVal').textContent = `↓${s.networkInMbps.toFixed(1)} ↑${s.networkOutMbps.toFixed(1)}`;
+  const dPct = s.diskTotalGb > 0 ? Math.round((s.diskUsedGb/s.diskTotalGb)*100) : 0;
+  document.getElementById('diskVal').textContent = dPct + '%';
+  document.getElementById('diskSub').textContent = `${s.diskUsedGb.toFixed(0)} / ${s.diskTotalGb.toFixed(0)} GB`;
+  document.getElementById('svcCount').textContent = snap.services.length;
+  renderServices();
+  renderLogChips();
+  const bm = await api('/api/bookmarks').catch(() => ({bookmarks:[]}));
+  bookmarks = bm.bookmarks || [];
+  renderBookmarks();
+}
+function renderBookmarks() {
+  const el = document.getElementById('bmList');
+  if (!bookmarks.length) { el.innerHTML = '<div class="sub">No custom bookmarks yet. Click "+ Add Bookmark" to pin your Router, Proxmox, NAS, or CasaOS.</div>'; return; }
+  el.innerHTML = bookmarks.map(b => `
+    <div class="card" style="padding:12px;">
+      <div class="row">
+        <div><strong>${esc(b.title)}</strong> <span class="sub">${esc(b.tag||'')}</span><div class="sub">${esc(b.url)}</div></div>
+        <div class="row">
+          <a class="btn" href="${esc(b.url)}" target="_blank" rel="noopener">Open ↗</a>
+          <button class="btn red" onclick="delBookmark('${esc(b.id)}')">✕</button>
+        </div>
+      </div>
+    </div>`).join('');
+}
+function toggleBmForm() { document.getElementById('bmForm').classList.toggle('hidden'); }
+async function addBookmark() {
+  const title = document.getElementById('bmTitle').value.trim();
+  const url = document.getElementById('bmUrl').value.trim();
+  const tag = document.getElementById('bmTag').value.trim();
+  if (!title || !url) return;
+  const next = [...bookmarks, { id:'bm_'+Date.now(), title, url, tag }];
+  const res = await api('/api/bookmarks', { method:'POST', body:JSON.stringify({bookmarks:next}) });
+  bookmarks = res.bookmarks || next;
+  document.getElementById('bmTitle').value=''; document.getElementById('bmUrl').value=''; document.getElementById('bmTag').value='';
+  document.getElementById('bmForm').classList.add('hidden');
+  renderBookmarks();
+}
+async function delBookmark(id) {
+  const next = bookmarks.filter(b => b.id !== id);
+  const res = await api('/api/bookmarks', { method:'POST', body:JSON.stringify({bookmarks:next}) });
+  bookmarks = res.bookmarks || next;
+  renderBookmarks();
+}
+function renderServices() {
+  if (!snap) return;
+  const q = (document.getElementById('svcSearch').value || '').toLowerCase();
+  const host = window.location.hostname;
+  const svcs = snap.services.filter(s => s.name.toLowerCase().includes(q) || s.image.toLowerCase().includes(q));
+  document.getElementById('svcList').innerHTML = svcs.map(s => {
+    const run = s.status === 'RUNNING';
+    const webUrl = (run && s.port) ? `http://${host}:${s.port}` : '';
+    return `<div class="svc">
+      <div class="row">
+        <div><strong>${esc(s.name)}</strong><div class="sub">${esc(s.image)}</div></div>
+        <span class="pill ${run?'run':'stop'}">${s.status}</span>
+      </div>
+      <div class="sub">CPU ${s.cpuPercent.toFixed(1)}% • ${s.memoryMb} MB • ${esc(s.uptime)}</div>
+      ${s.availableUpdateVersion ? `<div><span class="pill upd">↑ Update ${esc(s.availableUpdateVersion)}</span></div>` : ''}
+      <div class="row" style="flex-wrap:wrap;justify-content:flex-start;">
+        ${run ? `<button class="btn" onclick="svcAct('${esc(s.id)}','pause')">Pause</button><button class="btn red" onclick="svcAct('${esc(s.id)}','stop')">Stop</button>` : `<button class="btn green" onclick="svcAct('${esc(s.id)}','start')">Start</button>`}
+        <button class="btn" onclick="svcAct('${esc(s.id)}','restart')">Restart</button>
+        ${webUrl ? `<a class="btn green" href="${webUrl}" target="_blank" rel="noopener">UI ↗</a>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+async function svcAct(id, act) { await api(`/api/services/${encodeURIComponent(id)}/${act}`, {method:'POST'}); await refreshAll(); }
+async function checkUpdates() { await api('/api/docker/check-updates', {method:'POST'}); await refreshAll(); }
+function renderLogChips() {
+  if (!snap) return;
+  if (selectedLogSvcs.size === 0 && snap.services.length) {
+    snap.services.filter(s=>s.status==='RUNNING').slice(0,2).forEach(s=>selectedLogSvcs.add(s.id));
+  }
+  document.getElementById('logChips').innerHTML = snap.services.map(s => {
+    const on = selectedLogSvcs.has(s.id);
+    return `<button class="tab ${on?'active':''}" onclick="toggleLogSvc('${esc(s.id)}')">${esc(s.name)}</button>`;
+  }).join('');
+}
+function toggleLogSvc(id) {
+  if (selectedLogSvcs.has(id)) selectedLogSvcs.delete(id); else selectedLogSvcs.add(id);
+  renderLogChips(); fetchMultiLogs();
+}
+async function fetchMultiLogs() {
+  const ids = Array.from(selectedLogSvcs);
+  if (!ids.length) { logLines = []; renderMultiLogs(); return; }
+  const results = await Promise.all(ids.map(id => api(`/api/services/${encodeURIComponent(id)}/logs?tail=80`).then(r => ({id, lines:r.lines||[]})).catch(()=>({id,lines:[]}))));
+  logLines = [];
+  results.forEach(r => r.lines.forEach(l => logLines.push(`[${r.id}] ${stripAnsi(l)}`)));
+  renderMultiLogs();
+}
+function renderMultiLogs() {
+  const q = (document.getElementById('logSearch').value || '').toLowerCase();
+  const lvl = document.getElementById('logLevel').value;
+  const filtered = logLines.filter(l => {
+    const low = l.toLowerCase();
+    if (q && !low.includes(q)) return false;
+    if (lvl === 'err') return low.includes('err') || low.includes('fail') || low.includes('fatal');
+    if (lvl === 'warn') return low.includes('warn') || low.includes('err') || low.includes('fail');
+    return true;
+  });
+  const box = document.getElementById('multiLogsBox');
+  box.innerHTML = filtered.map(l => {
+    const low = l.toLowerCase();
+    const cls = (low.includes('err')||low.includes('fail')) ? 'err' : (low.includes('warn') ? 'warn' : '');
+    return `<div class="${cls}">${esc(l)}</div>`;
+  }).join('') || 'No matching log lines.';
+}
+async function fetchHost() {
+  const [sm, pr] = await Promise.all([api('/api/host/smart').catch(()=>({drives:[]})), api('/api/host/processes').catch(()=>({processes:[]}))]);
+  document.getElementById('smartList').innerHTML = (sm.drives||[]).map(d => `<div style="margin:6px 0;"><strong>${esc(d.device)}</strong> (${esc(d.size)}) — <span style="color:${d.health==='PASSED'?'var(--green)':'var(--amber)'}">${esc(d.health)}</span> ${d.temperatureC?`• ${d.temperatureC}°C`:''}</div>`).join('') || 'No SMART drives reported.';
+  document.getElementById('procList').innerHTML = (pr.processes||[]).slice(0,10).map(p => `<div style="margin:5px 0;"><strong>${esc(p.name)}</strong> (PID ${p.pid}) — CPU ${p.cpuPercent.toFixed(1)}% • MEM ${p.memoryPercent.toFixed(1)}%</div>`).join('') || 'No processes.';
+}
+function esc(s) { return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+if (token) boot();
+</script>
+</body>
+</html>
+"""
+
+
 class AgentHandler(BaseHTTPRequestHandler):
     def _send_json(self, code, payload):
         body = json.dumps(payload).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_html(self, code, html_text):
+        body = html_text.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
@@ -2786,10 +3123,15 @@ class AgentHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
+        if path in ("/", "/web"):
+            return self._send_html(200, _WEB_DASHBOARD_HTML)
         if path == "/api/health":
             return self._send_json(200, {"ok": True, "agentVersion": AGENT_VERSION})
         if not self._require_auth():
             return
+
+        if path == "/api/bookmarks":
+            return self._send_json(200, {"bookmarks": _get_bookmarks()})
 
         if path == "/api/status":
             try:
@@ -3410,6 +3752,24 @@ class AgentHandler(BaseHTTPRequestHandler):
                 )
                 self._audit("backup_schedule_update", f"enabled={saved['enabled']} count={len(saved['services'])}")
                 return self._send_json(200, saved)
+            except Exception as e:
+                return self._send_json(500, {"error": str(e)})
+
+        if path == "/api/bookmarks":
+            if READ_ONLY:
+                return self._send_json(403, {"error": "Agent is running in READ_ONLY mode"})
+            try:
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                raw_body = self.rfile.read(min(length, 65536)).decode("utf-8", errors="replace") if length > 0 else "{}"
+                parsed = json.loads(raw_body or "{}")
+                items = parsed.get("bookmarks") if isinstance(parsed, dict) else None
+                if not isinstance(items, list):
+                    return self._send_json(400, {"error": "bookmarks list is required"})
+                saved = _save_bookmarks(items)
+                self._audit("bookmarks_update", f"count={len(saved)}")
+                return self._send_json(200, {"bookmarks": saved})
+            except ValueError as e:
+                return self._send_json(400, {"error": str(e)})
             except Exception as e:
                 return self._send_json(500, {"error": str(e)})
 

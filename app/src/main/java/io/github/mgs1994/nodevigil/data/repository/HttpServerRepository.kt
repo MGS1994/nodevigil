@@ -765,6 +765,52 @@ class HttpServerRepository(
         }
     }
 
+    override suspend fun fetchBookmarks(): Result<List<io.github.mgs1994.nodevigil.data.model.CustomBookmark>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val json = requestJson("GET", "$baseUrl/api/bookmarks", readTimeoutSec = 8)
+            parseBookmarks(json.optJSONArray("bookmarks") ?: JSONArray())
+        }
+    }
+
+    override suspend fun saveBookmarks(
+        bookmarks: List<io.github.mgs1994.nodevigil.data.model.CustomBookmark>
+    ): Result<List<io.github.mgs1994.nodevigil.data.model.CustomBookmark>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val arr = JSONArray().apply {
+                bookmarks.forEach { b ->
+                    put(
+                        JSONObject().apply {
+                            put("id", b.id)
+                            put("title", b.title)
+                            put("url", b.url)
+                            put("tag", b.tag)
+                        }
+                    )
+                }
+            }
+            val json = requestJson("POST", "$baseUrl/api/bookmarks", readTimeoutSec = 8, jsonBody = JSONObject().put("bookmarks", arr).toString())
+            parseBookmarks(json.optJSONArray("bookmarks") ?: arr)
+        }
+    }
+
+    private fun parseBookmarks(arr: JSONArray): List<io.github.mgs1994.nodevigil.data.model.CustomBookmark> = buildList {
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val title = obj.optString("title", "").trim()
+            val url = obj.optString("url", "").trim()
+            if (title.isNotEmpty() && url.isNotEmpty()) {
+                add(
+                    io.github.mgs1994.nodevigil.data.model.CustomBookmark(
+                        id = obj.optString("id", "bm_$i"),
+                        title = title,
+                        url = url,
+                        tag = obj.optString("tag", "")
+                    )
+                )
+            }
+        }
+    }
+
     override suspend fun testConnectionDiagnostics(): Result<io.github.mgs1994.nodevigil.data.model.ConnectionTestResult> = withContext(Dispatchers.IO) {
         runCatching {
             var pOk = false

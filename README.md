@@ -44,7 +44,7 @@
 
 ## Download & Migration
 
-Grab the latest signed APK (`nodevigil-v4.0.1.apk`), `server_agent.py`, and `SHA256SUMS.txt` from **[GitHub Releases](https://github.com/MGS1994/nodevigil/releases/latest)** (or use the built-in updater / **Obtainium**).
+Grab the latest signed APK (`nodevigil-v4.1.0.apk`), `server_agent.py`, and `SHA256SUMS.txt` from **[GitHub Releases](https://github.com/MGS1994/nodevigil/releases/latest)** (or use the built-in updater / **Obtainium**).
 
 > **Upgrading from Server Monitor (`v3.x`)?**
 > `v4.0.0` rebrands the app to **NodeVigil** and switches to the permanent package ID `io.github.mgs1994.nodevigil` for F-Droid readiness, so it **installs cleanly alongside the old app**. Reconnect in 5 seconds via `python3 ~/server-monitor/server_agent.py --qr` or **Settings → Export / Import Encrypted Backup (`NV1`)**, then uninstall the old `Server Monitor` APK.
@@ -54,6 +54,7 @@ Grab the latest signed APK (`nodevigil-v4.0.1.apk`), `server_agent.py`, and `SHA
 ## Key Features
 
 - **Obsidian Bento UI & Multi-Server Grid**: `#07090F` dark theme, Light Mode, Material You Dynamic Colors, **All Servers Grid**, and an **Android Quick Settings Tile** + **Home Screen Widget**.
+- **Desktop Browser Web UI (`http://<server>:8085`), Custom Bookmarks & Multi-Logs**: Open the built-in Obsidian Bento dashboard from Windows/Linux/macOS browsers (protected by your `API_TOKEN`), pin non-Docker bookmarks (Router, Proxmox, NAS) synced with Android, and inspect combined multi-container logs with `WARN`/`ERR` filtering.
 - **25 Homelab Presets, Beginner Quick Form & `.env` Editor**: Deploy Compose stacks directly from the app with search/category filters, plain-English `ServerPort:AppPort` helpers, live port-conflict auto-fix, `docker run` → Compose YAML conversion, and `.env` editing.
 - **Safe Updates & Scheduled `/config` Backups**: Pre-update `/config` snapshots verified with `tar -tzf`, major-version tag warnings (`⚠ Major :2`), WorkManager background job notifications (even when minimized/closed), and automated **12h / Daily / 72h** backups for pinned services.
 - **30+ App Icons, Crash Hints & Per-Service Storage**: Branded badges for Jellyfin, Immich, Pi-hole, AdGuard Home, Sonarr, Radarr, Uptime Kuma, Vaultwarden, Paperless-ngx, and more—plus plain-English exit-code hints (`137 = OOM`) and image/layer/data size breakdown.
@@ -107,7 +108,7 @@ sudo systemctl daemon-reload 2>/dev/null || true
 
 ## 2. Android App Installation & Connecting
 
-1. Download **`nodevigil-v4.0.1.apk`** from **[Releases](https://github.com/MGS1994/nodevigil/releases/latest)** and install it *(tap **More details → Install anyway** if Play Protect prompts for sideloaded APKs)*.
+1. Download **`nodevigil-v4.1.0.apk`** from **[Releases](https://github.com/MGS1994/nodevigil/releases/latest)** and install it *(tap **More details → Install anyway** if Play Protect prompts for sideloaded APKs)*.
 2. Open **NodeVigil** and choose:
    - **Scan QR / URI (`server_agent.py --qr`)** or enter your LAN/Tailscale URL (`http://192.168.1.x:8085`) + Bearer Token.
    - **Agentless SSH** (host, user, port, password or Ed25519/RSA key).
