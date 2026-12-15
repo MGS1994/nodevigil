@@ -30,13 +30,17 @@
 <details>
 <summary>More Screenshots (Stack Wizard, Backups, Docker Resources, Host Tools & Settings)</summary>
 
-| Deploy New Stack Wizard | Pre-Update `/config` Backup | Docker Resources & Cleanup |
+| Deploy Stack (25 Presets) | Beginner Quick Form | Pre-Update `/config` Backup |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/deploy-stack.jpg" width="210" alt="Deploy New Stack" /> | <img src="docs/screenshots/update-backup.jpg" width="210" alt="Pre-Update Backup" /> | <img src="docs/screenshots/docker-resources.jpg" width="210" alt="Docker Resources" /> |
+| <img src="docs/screenshots/deploy-stack.jpg" width="210" alt="Deploy Stack Presets" /> | <img src="docs/screenshots/deploy-quick-form.jpg" width="210" alt="Beginner Quick Form" /> | <img src="docs/screenshots/update-backup.jpg" width="210" alt="Pre-Update Backup" /> |
 
-| Host Processes & Tools | Server Connection & Settings | Onboarding & Demo Mode |
+| Docker Resources & Cleanup | Host Processes & Tools | Host Quick Actions |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/host-processes.jpg" width="210" alt="Host Processes" /> | <img src="docs/screenshots/connection-settings.jpg" width="210" alt="Server Connection & Settings" /> | <img src="docs/screenshots/onboarding.jpg" width="210" alt="Welcome Onboarding" /> |
+| <img src="docs/screenshots/docker-resources.jpg" width="210" alt="Docker Resources" /> | <img src="docs/screenshots/host-processes.jpg" width="210" alt="Host Processes" /> | <img src="docs/screenshots/host-tools.jpg" width="210" alt="Host Quick Actions" /> |
+
+| Server Connection & Settings | Encrypted Backup & Security | Onboarding & Demo Mode |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/connection-settings.jpg" width="210" alt="Server Connection & Settings" /> | <img src="docs/screenshots/settings-security.jpg" width="210" alt="Encrypted Backup and Security" /> | <img src="docs/screenshots/onboarding.jpg" width="210" alt="Welcome Onboarding" /> |
 
 </details>
 
