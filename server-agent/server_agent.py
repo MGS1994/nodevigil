@@ -2912,35 +2912,85 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>NodeVigil — Desktop Cockpit</title>
+<title>NodeVigil — Obsidian Bento Cockpit</title>
 <style>
-  :root { --bg:#07090F; --card:#101522; --border:rgba(148,163,184,.16); --text:#F8FAFC; --muted:#94A3B8; --cyan:#38BDF8; --green:#10B981; --amber:#F59E0B; --red:#EF4444; }
+  :root {
+    --bg:#07090F; --card:rgba(16,22,36,.74); --card-solid:#0E1422; --subcard:rgba(10,14,24,.72);
+    --border:rgba(148,163,184,.14); --border-hi:rgba(56,189,248,.35);
+    --text:#F8FAFC; --muted:#94A3B8; --cyan:#38BDF8; --indigo:#818CF8;
+    --green:#10B981; --amber:#F59E0B; --red:#EF4444;
+  }
   * { box-sizing:border-box; margin:0; padding:0; }
-  body { background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; min-height:100vh; }
-  .wrap { max-width:1240px; margin:0 auto; padding:20px; }
-  .topbar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 18px; background:var(--card); border:1px solid var(--border); border-radius:20px; margin-bottom:18px; }
+  body {
+    background:
+      radial-gradient(circle at 12% 8%, rgba(56,189,248,.13), transparent 36%),
+      radial-gradient(circle at 88% 88%, rgba(16,185,129,.10), transparent 38%),
+      var(--bg);
+    background-attachment:fixed;
+    color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; min-height:100vh;
+  }
+  .wrap { max-width:1180px; margin:0 auto; padding:20px 18px 40px; }
+  .glass {
+    background:var(--card); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+    border:1px solid var(--border); border-radius:20px;
+  }
+  .topbar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 18px; margin-bottom:14px; }
   .brand { display:flex; align-items:center; gap:12px; }
-  .dot { width:10px; height:10px; border-radius:50%; background:var(--green); box-shadow:0 0 10px var(--green); }
-  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
-  .tab { background:var(--card); color:var(--muted); border:1px solid var(--border); padding:8px 16px; border-radius:999px; cursor:pointer; font-weight:600; font-size:13px; }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+  .tab {
+    background:var(--card); color:var(--muted); border:1px solid var(--border);
+    padding:8px 16px; border-radius:999px; cursor:pointer; font-weight:600; font-size:13px; transition:.15s;
+  }
+  .tab:hover { border-color:rgba(148,163,184,.35); color:var(--text); }
   .tab.active { background:rgba(56,189,248,.16); color:var(--cyan); border-color:var(--cyan); }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; margin-bottom:16px; }
-  .card { background:var(--card); border:1px solid var(--border); border-radius:18px; padding:16px; }
-  .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.05em; margin-bottom:6px; }
-  .val { font-size:26px; font-weight:700; font-variant-numeric:tabular-nums; }
-  .sub { color:var(--muted); font-size:12px; margin-top:4px; }
-  .btn { background:rgba(56,189,248,.15); color:var(--cyan); border:1px solid rgba(56,189,248,.35); padding:7px 12px; border-radius:10px; cursor:pointer; font-weight:600; font-size:12px; text-decoration:none; display:inline-block; }
-  .btn:hover { background:rgba(56,189,248,.28); }
-  .btn.green { background:rgba(16,185,129,.15); color:var(--green); border-color:rgba(16,185,129,.35); }
-  .btn.red { background:rgba(239,68,68,.15); color:var(--red); border-color:rgba(239,68,68,.35); }
-  input, select { background:#0B0F1A; color:var(--text); border:1px solid var(--border); border-radius:10px; padding:9px 12px; font-size:13px; }
-  .svc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(310px,1fr)); gap:12px; }
-  .svc { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:14px; display:flex; flex-direction:column; gap:10px; }
+  .bento-2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-bottom:12px; }
+  .bento-auto { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px; margin-bottom:12px; }
+  @media (max-width:720px) { .bento-2 { grid-template-columns:1fr; } }
+  .card { padding:16px; }
+  .subcard { background:var(--subcard); border:1px solid rgba(148,163,184,.10); border-radius:14px; padding:12px; }
+  .label { color:var(--muted); font-size:12px; font-weight:600; letter-spacing:.03em; }
+  .val { font-size:24px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .sub { color:var(--muted); font-size:12px; margin-top:3px; }
   .row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-  .pill { font-size:11px; padding:3px 9px; border-radius:999px; font-weight:600; }
+  .btn {
+    background:rgba(56,189,248,.13); color:var(--cyan); border:1px solid rgba(56,189,248,.32);
+    padding:7px 13px; border-radius:999px; cursor:pointer; font-weight:600; font-size:12px; text-decoration:none; display:inline-flex; align-items:center; gap:5px; transition:.15s;
+  }
+  .btn:hover { background:rgba(56,189,248,.24); }
+  .btn.green { background:rgba(16,185,129,.14); color:var(--green); border-color:rgba(16,185,129,.34); }
+  .btn.green:hover { background:rgba(16,185,129,.25); }
+  .btn.red { background:rgba(239,68,68,.14); color:var(--red); border-color:rgba(239,68,68,.34); }
+  .btn.red:hover { background:rgba(239,68,68,.25); }
+  .btn.ghost { background:rgba(148,163,184,.08); color:var(--text); border-color:var(--border); }
+  input, select, textarea {
+    background:#090D16; color:var(--text); border:1px solid var(--border); border-radius:12px; padding:9px 12px; font-size:13px; outline:none;
+  }
+  input:focus, select:focus, textarea:focus { border-color:var(--cyan); }
+  .pill { font-size:11px; padding:3px 10px; border-radius:999px; font-weight:600; display:inline-flex; align-items:center; gap:5px; }
   .pill.run { background:rgba(16,185,129,.16); color:var(--green); }
   .pill.stop { background:rgba(239,68,68,.16); color:var(--red); }
-  .pill.upd { background:rgba(56,189,248,.16); color:var(--cyan); }
+  .pill.upd { background:rgba(56,189,248,.16); color:var(--cyan); cursor:pointer; }
+  .pill.warn { background:rgba(245,158,11,.16); color:var(--amber); }
+  .range-pills { display:flex; gap:6px; margin-top:10px; }
+  .range-pill {
+    background:transparent; color:var(--muted); border:1px solid var(--border); border-radius:999px;
+    padding:4px 12px; font-size:12px; font-weight:600; cursor:pointer;
+  }
+  .range-pill.active { background:rgba(56,189,248,.16); color:var(--cyan); border-color:var(--cyan); }
+  .gauge-wrap { display:flex; flex-direction:column; align-items:center; gap:8px; padding:6px 0 4px; }
+  .gauge-ring { position:relative; width:112px; height:112px; display:flex; align-items:center; justify-content:center; }
+  .gauge-ring svg { position:absolute; inset:0; transform:rotate(-90deg); }
+  .gauge-pct { font-size:24px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .spark { width:100%; height:44px; display:block; margin-top:6px; }
+  .bar-track { width:100%; height:8px; background:rgba(148,163,184,.12); border-radius:999px; overflow:hidden; margin-top:6px; }
+  .bar-fill { height:100%; border-radius:999px; transition:width .35s ease; }
+  .svc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:12px; }
+  .svc { padding:14px; display:flex; flex-direction:column; gap:10px; }
+  .app-badge {
+    width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-weight:700; font-size:14px; flex-shrink:0; border:2px solid var(--green); background:rgba(16,185,129,.12); color:var(--text);
+  }
+  .app-badge.off { border-color:var(--red); background:rgba(239,68,68,.12); }
   .logs-box { background:#05070C; border:1px solid var(--border); border-radius:14px; padding:14px; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:12px; line-height:1.5; max-height:520px; overflow:auto; white-space:pre-wrap; }
   .err { color:#F87171; } .warn { color:#FBBF24; }
   .hidden { display:none !important; }
@@ -2948,20 +2998,29 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
 </head>
 <body>
 <div class="wrap">
-  <div id="authCard" class="card" style="max-width:420px;margin:80px auto;">
-    <h2 style="margin-bottom:6px;">NodeVigil Web</h2>
-    <p class="sub" style="margin-bottom:14px;">Enter your server's Bearer API Token (from <code>agent.env</code> or <code>--qr</code>).</p>
-    <input id="tokIn" type="password" placeholder="Bearer API Token" style="width:100%;margin-bottom:10px;" />
-    <button class="btn" style="width:100%;padding:10px;" onclick="login()">Connect</button>
-    <p id="authErr" class="sub" style="color:var(--red);margin-top:8px;"></p>
+  <div id="authCard" class="glass card" style="max-width:420px;margin:80px auto;text-align:center;">
+    <svg width="48" height="48" viewBox="0 0 48 48" style="margin-bottom:10px;">
+      <circle cx="24" cy="24" r="20" fill="none" stroke="#1E293B" stroke-width="3.5"/>
+      <circle cx="24" cy="24" r="20" fill="none" stroke="#38BDF8" stroke-width="3.5" stroke-dasharray="95 35" stroke-linecap="round"/>
+      <polyline points="12,25 18,25 21,17 25,31 29,21 32,25 36,25" fill="none" stroke="#10B981" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <h2 style="margin-bottom:6px;">NodeVigil</h2>
+    <p class="sub" style="margin-bottom:16px;">Enter your server's Bearer API Token (from <code>agent.env</code> or <code>--qr</code>).</p>
+    <input id="tokIn" type="password" placeholder="Bearer API Token" style="width:100%;margin-bottom:10px;" onkeydown="if(event.key==='Enter')login()" />
+    <button class="btn" style="width:100%;justify-content:center;padding:10px;" onclick="login()">Connect</button>
+    <p id="authErr" class="sub" style="color:var(--red);margin-top:10px;"></p>
   </div>
 
   <div id="app" class="hidden">
-    <div class="topbar">
+    <div class="glass topbar">
       <div class="brand">
-        <span class="dot"></span>
+        <svg width="32" height="32" viewBox="0 0 48 48">
+          <circle cx="24" cy="24" r="20" fill="none" stroke="#1E293B" stroke-width="4"/>
+          <circle cx="24" cy="24" r="20" fill="none" stroke="#38BDF8" stroke-width="4" stroke-dasharray="95 35" stroke-linecap="round"/>
+          <polyline points="12,25 18,25 21,17 25,31 29,21 32,25 36,25" fill="none" stroke="#10B981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
         <div>
-          <div style="font-weight:700;font-size:17px;">NodeVigil <span id="hostName" style="color:var(--cyan);font-weight:500;"></span></div>
+          <div style="font-weight:700;font-size:17px;">NodeVigil <span id="hostName" style="color:var(--cyan);font-weight:600;"></span></div>
           <div id="hostMeta" class="sub">Connecting...</div>
         </div>
       </div>
@@ -2973,26 +3032,111 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
           <option value="30000">30s</option>
           <option value="0">Off</option>
         </select>
-        <button class="btn" onclick="refreshAll()">↻ Refresh</button>
+        <button class="btn ghost" onclick="refreshAll()">↻ Refresh</button>
         <button class="btn red" onclick="logout()">Sign Out</button>
       </div>
     </div>
 
     <div class="tabs">
-      <button class="tab active" onclick="showTab('overview',this)">Overview &amp; Bookmarks</button>
+      <button class="tab active" onclick="showTab('overview',this)">Overview</button>
       <button class="tab" onclick="showTab('services',this)">Services (<span id="svcCount">0</span>)</button>
       <button class="tab" onclick="showTab('logs',this)">Multi-Container Logs</button>
       <button class="tab" onclick="showTab('host',this)">Host &amp; S.M.A.R.T.</button>
     </div>
 
     <div id="tab-overview">
-      <div class="grid">
-        <div class="card"><div class="label">CPU</div><div class="val" id="cpuVal">—</div><div class="sub" id="cpuSub">—</div></div>
-        <div class="card"><div class="label">Memory</div><div class="val" id="memVal">—</div><div class="sub" id="memSub">—</div></div>
-        <div class="card"><div class="label">Network</div><div class="val" id="netVal">—</div><div class="sub" id="netSub">RX / TX</div></div>
-        <div class="card"><div class="label">Root Disk</div><div class="val" id="diskVal">—</div><div class="sub" id="diskSub">—</div></div>
+      <div class="glass card" style="margin-bottom:12px;">
+        <div class="row">
+          <div>
+            <div style="font-size:18px;font-weight:700;" id="heroHost">—</div>
+            <div class="sub" id="heroSub">—</div>
+          </div>
+          <div style="text-align:right;">
+            <span class="pill run" id="healthPill">Online</span>
+            <div class="sub" id="heroRun" style="color:var(--cyan);margin-top:6px;">—</div>
+          </div>
+        </div>
+        <div class="range-pills">
+          <button class="range-pill active" onclick="setRange('live',this)">Live</button>
+          <button class="range-pill" onclick="setRange('1h',this)">1h</button>
+          <button class="range-pill" onclick="setRange('24h',this)">24h</button>
+          <button class="range-pill" onclick="setRange('7d',this)">7d</button>
+        </div>
       </div>
-      <div class="card">
+
+      <div class="bento-2">
+        <div class="glass card">
+          <div class="row"><span class="label">CPU</span><span class="sub" id="cpuTemp">—</span></div>
+          <div class="gauge-wrap">
+            <div class="gauge-ring">
+              <svg viewBox="0 0 100 100">
+                <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(148,163,184,.12)" stroke-width="9"/>
+                <circle id="cpuRing" cx="50" cy="50" r="42" fill="none" stroke="#38BDF8" stroke-width="9" stroke-linecap="round" stroke-dasharray="264" stroke-dashoffset="264"/>
+              </svg>
+              <span class="gauge-pct" id="cpuVal">—</span>
+            </div>
+            <div class="sub" id="cpuSub">—</div>
+          </div>
+          <svg id="cpuSpark" class="spark" viewBox="0 0 240 44" preserveAspectRatio="none"></svg>
+        </div>
+
+        <div class="glass card">
+          <div class="row"><span class="label">Memory</span><span class="sub" id="memSub">—</span></div>
+          <div class="gauge-wrap">
+            <div class="gauge-ring">
+              <svg viewBox="0 0 100 100">
+                <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(148,163,184,.12)" stroke-width="9"/>
+                <circle id="memRing" cx="50" cy="50" r="42" fill="none" stroke="#F59E0B" stroke-width="9" stroke-linecap="round" stroke-dasharray="264" stroke-dashoffset="264"/>
+              </svg>
+              <span class="gauge-pct" id="memVal">—</span>
+            </div>
+            <div class="sub" id="memFoot">—</div>
+          </div>
+          <svg id="memSpark" class="spark" viewBox="0 0 240 44" preserveAspectRatio="none"></svg>
+        </div>
+      </div>
+
+      <div class="glass card" style="margin-bottom:12px;">
+        <div class="row" style="margin-bottom:10px;">
+          <span style="font-weight:700;font-size:15px;">Network</span>
+          <span class="sub" id="netRangeLabel">Live telemetry</span>
+        </div>
+        <div class="bento-2" style="margin-bottom:0;">
+          <div class="subcard">
+            <div style="font-weight:700;font-size:16px;color:var(--cyan);" id="rxVal">RX 0.0 Mbps</div>
+            <svg id="rxSpark" class="spark" viewBox="0 0 240 44" preserveAspectRatio="none"></svg>
+            <div class="sub" id="rxFoot">Download • Peak 0.0</div>
+          </div>
+          <div class="subcard">
+            <div style="font-weight:700;font-size:16px;color:var(--green);" id="txVal">TX 0.0 Mbps</div>
+            <svg id="txSpark" class="spark" viewBox="0 0 240 44" preserveAspectRatio="none"></svg>
+            <div class="sub" id="txFoot">Upload • Peak 0.0</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bento-2">
+        <div class="glass card">
+          <div class="label">Containers</div>
+          <div class="val" id="cntSummary" style="margin-top:6px;">—</div>
+          <div style="margin-top:8px;" id="cntUpdates"></div>
+        </div>
+        <div class="glass card">
+          <div class="label">Top Consumer</div>
+          <div class="val" id="topName" style="margin-top:6px;font-size:20px;">—</div>
+          <div class="sub" id="topMeta">—</div>
+        </div>
+      </div>
+
+      <div class="glass card" style="margin-bottom:12px;">
+        <div class="row">
+          <span style="font-weight:700;font-size:15px;" id="storageTitle">Storage</span>
+          <span style="color:var(--cyan);font-weight:700;font-size:13px;" id="diskPctLabel">—</span>
+        </div>
+        <div id="storageBars" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="glass card">
         <div class="row" style="margin-bottom:12px;">
           <div><strong>Homelab Bookmarks</strong> <span class="sub">(Router, Proxmox, NAS, CasaOS — synced with Android)</span></div>
           <button class="btn" onclick="toggleBmForm()">+ Add Bookmark</button>
@@ -3003,13 +3147,13 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
           <input id="bmTag" placeholder="Tag (optional)" style="width:120px;" />
           <button class="btn green" onclick="addBookmark()">Save</button>
         </div>
-        <div id="bmList" class="grid" style="margin-bottom:0;"></div>
+        <div id="bmList" class="bento-auto" style="margin-bottom:0;"></div>
       </div>
     </div>
 
     <div id="tab-services" class="hidden">
-      <div class="row" style="margin-bottom:12px;">
-        <input id="svcSearch" placeholder="Search containers..." oninput="renderServices()" style="flex:1;max-width:340px;" />
+      <div class="row" style="margin-bottom:12px;flex-wrap:wrap;">
+        <input id="svcSearch" placeholder="Search containers..." oninput="renderServices()" style="flex:1;min-width:220px;max-width:360px;" />
         <div class="row">
           <button class="btn green" onclick="openDeployModal()">+ Deploy Stack</button>
           <button class="btn" onclick="checkUpdates()">Check Updates</button>
@@ -3019,7 +3163,7 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
     </div>
 
     <div id="tab-logs" class="hidden">
-      <div class="card" style="margin-bottom:12px;">
+      <div class="glass card" style="margin-bottom:12px;">
         <div class="row" style="flex-wrap:wrap;margin-bottom:10px;">
           <input id="logSearch" placeholder="Filter logs..." oninput="renderMultiLogs()" style="flex:1;min-width:200px;" />
           <select id="logLevel" onchange="renderMultiLogs()">
@@ -3035,36 +3179,38 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
     </div>
 
     <div id="tab-host" class="hidden">
-      <div class="grid">
-        <div class="card"><div class="label">S.M.A.R.T. Drive Health</div><div id="smartList" class="sub">Loading...</div></div>
-        <div class="card"><div class="label">Top Host Processes</div><div id="procList" class="sub">Loading...</div></div>
+      <div class="bento-2">
+        <div class="glass card"><div class="label" style="margin-bottom:8px;">S.M.A.R.T. Drive Health</div><div id="smartList" class="sub">Loading...</div></div>
+        <div class="glass card"><div class="label" style="margin-bottom:8px;">Top Host Processes</div><div id="procList" class="sub">Loading...</div></div>
       </div>
-      <div class="grid">
-        <div class="card"><div class="label">systemd Units</div><div id="systemdList" class="sub">Loading...</div></div>
-        <div class="card"><div class="label">Tailscale Peers</div><div id="tsList" class="sub">Loading...</div></div>
+      <div class="bento-2">
+        <div class="glass card"><div class="label" style="margin-bottom:8px;">systemd Units</div><div id="systemdList" class="sub">Loading...</div></div>
+        <div class="glass card"><div class="label" style="margin-bottom:8px;">Tailscale Mesh</div><div id="tsList" class="sub">Loading...</div></div>
       </div>
     </div>
-    <div id="yamlModal" class="card hidden" style="position:fixed;inset:32px;z-index:50;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.75);display:flex;flex-direction:column;gap:10px;">
+
+    <div id="yamlModal" class="glass card hidden" style="position:fixed;inset:32px;z-index:50;overflow:auto;box-shadow:0 24px 70px rgba(0,0,0,.82);display:flex;flex-direction:column;gap:10px;background:var(--card-solid);">
       <div class="row"><strong id="yamlTitle">compose.yaml</strong>
         <div class="row">
-          <button class="btn" id="tabYamlBtn" onclick="switchComposeMode('yaml')">compose.yaml</button>
-          <button class="btn" id="tabEnvBtn" onclick="switchComposeMode('env')">.env</button>
+          <button class="btn" onclick="switchComposeMode('yaml')">compose.yaml</button>
+          <button class="btn ghost" onclick="switchComposeMode('env')">.env</button>
           <button class="btn red" onclick="document.getElementById('yamlModal').classList.add('hidden')">Close</button>
         </div>
       </div>
-      <textarea id="yamlEditor" style="flex:1;min-height:320px;background:#070a10;color:#e2e8f0;border:1px solid var(--border);border-radius:10px;padding:12px;font-family:monospace;font-size:12px;"></textarea>
+      <textarea id="yamlEditor" style="flex:1;min-height:320px;font-family:monospace;font-size:12px;"></textarea>
       <div class="row">
         <span id="yamlMsg" class="sub"></span>
         <div class="row">
-          <button class="btn" onclick="saveComposeEdit(false)">Save</button>
+          <button class="btn ghost" onclick="saveComposeEdit(false)">Save</button>
           <button class="btn green" id="yamlApplyBtn" onclick="saveComposeEdit(true)">Save &amp; Apply (up -d)</button>
         </div>
       </div>
     </div>
-    <div id="deployModal" class="card hidden" style="position:fixed;inset:32px;z-index:50;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.75);display:flex;flex-direction:column;gap:10px;">
+
+    <div id="deployModal" class="glass card hidden" style="position:fixed;inset:32px;z-index:50;overflow:auto;box-shadow:0 24px 70px rgba(0,0,0,.82);display:flex;flex-direction:column;gap:10px;background:var(--card-solid);">
       <div class="row"><strong>Deploy New Compose Stack</strong><button class="btn red" onclick="document.getElementById('deployModal').classList.add('hidden')">Close</button></div>
       <input id="deployProj" placeholder="Stack name (e.g. uptime-kuma)" />
-      <textarea id="deployYaml" style="flex:1;min-height:300px;background:#070a10;color:#e2e8f0;border:1px solid var(--border);border-radius:10px;padding:12px;font-family:monospace;font-size:12px;"></textarea>
+      <textarea id="deployYaml" style="flex:1;min-height:300px;font-family:monospace;font-size:12px;"></textarea>
       <div class="row">
         <span id="deployMsg" class="sub">Requires ALLOW_STACK_DEPLOY=true</span>
         <button class="btn green" onclick="submitDeployStack()">Validate &amp; Deploy</button>
@@ -3076,6 +3222,8 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
 const LS_KEY = 'nodevigil_api_token';
 let token = localStorage.getItem(LS_KEY) || '';
 let snap = null, bookmarks = [], selectedLogSvcs = new Set(), logLines = [], pollTimer = null;
+let histRange = 'live', cpuHist = [], memHist = [], rxHist = [], txHist = [];
+let curComposeProj = '', curComposeMode = 'yaml';
 
 async function api(path, opts={}) {
   const res = await fetch(path, { ...opts, headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', ...(opts.headers||{}) } });
@@ -3113,20 +3261,117 @@ function setPollInterval(msStr) {
   const ms = parseInt(msStr || '5000', 10);
   if (ms > 0) pollTimer = setInterval(refreshAll, ms);
 }
+function setRing(id, pct, color) {
+  const el = document.getElementById(id);
+  const c = 264;
+  el.style.strokeDashoffset = c - (c * Math.max(0, Math.min(100, pct)) / 100);
+  if (color) el.style.stroke = color;
+}
+function drawSpark(id, arr, color) {
+  const svg = document.getElementById(id);
+  if (!arr.length) { svg.innerHTML = ''; return; }
+  const pts = arr.length === 1 ? [arr[0], arr[0]] : arr;
+  const max = Math.max(1, ...pts);
+  const step = 240 / (pts.length - 1);
+  const coords = pts.map((v, i) => `${(i * step).toFixed(1)},${(40 - (v / max) * 34).toFixed(1)}`);
+  const area = `0,44 ${coords.join(' ')} 240,44`;
+  svg.innerHTML = `<polygon points="${area}" fill="${color}" fill-opacity="0.14"/><polyline points="${coords.join(' ')}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+async function setRange(range, el) {
+  histRange = range;
+  document.querySelectorAll('.range-pill').forEach(p => p.classList.remove('active'));
+  if (el) el.classList.add('active');
+  if (range === 'live') {
+    document.getElementById('netRangeLabel').textContent = 'Live telemetry';
+    drawSpark('cpuSpark', cpuHist, '#38BDF8');
+    drawSpark('memSpark', memHist, '#F59E0B');
+    drawSpark('rxSpark', rxHist, '#38BDF8');
+    drawSpark('txSpark', txHist, '#10B981');
+    return;
+  }
+  document.getElementById('netRangeLabel').textContent = `${range} history`;
+  const h = await api(`/api/history?range=${encodeURIComponent(range)}`).catch(() => ({samples:[]}));
+  const samples = h.samples || [];
+  if (samples.length) {
+    const hCpu = samples.map(x => Number(x.cpuPercent || 0));
+    const hMem = samples.map(x => Number(x.memoryPercent || 0));
+    const hRx = samples.map(x => Number(x.networkInMbps || 0));
+    const hTx = samples.map(x => Number(x.networkOutMbps || 0));
+    drawSpark('cpuSpark', hCpu, '#38BDF8');
+    drawSpark('memSpark', hMem, '#F59E0B');
+    drawSpark('rxSpark', hRx, '#38BDF8');
+    drawSpark('txSpark', hTx, '#10B981');
+    const pkRx = Math.max(0, ...samples.map(x => Number(x.netInPeak || x.networkInMbps || 0)));
+    const pkTx = Math.max(0, ...samples.map(x => Number(x.netOutPeak || x.networkOutMbps || 0)));
+    document.getElementById('rxFoot').textContent = `Download (${range}) • Peak ${pkRx.toFixed(1)}`;
+    document.getElementById('txFoot').textContent = `Upload (${range}) • Peak ${pkTx.toFixed(1)}`;
+  }
+}
 async function refreshAll() {
   snap = await api('/api/status');
   const s = snap.server;
+  const running = snap.services.filter(x => x.status === 'RUNNING').length;
+  const updCount = snap.services.filter(x => x.availableUpdateVersion).length;
+
   document.getElementById('hostName').textContent = '• ' + s.name;
   document.getElementById('hostMeta').textContent = `${s.osInfo} • Uptime ${s.uptime} • Agent v${s.agentVersion || '?'}`;
-  document.getElementById('cpuVal').textContent = s.cpuUsagePercent.toFixed(1) + '%';
-  document.getElementById('cpuSub').textContent = `${s.cpuCores} cores` + (s.cpuTempC ? ` • ${s.cpuTempC.toFixed(0)}°C` : '');
-  const memPct = s.memoryTotalGb > 0 ? Math.round((s.memoryUsedGb/s.memoryTotalGb)*100) : 0;
+  document.getElementById('heroHost').textContent = s.name;
+  document.getElementById('heroSub').textContent = `${s.osInfo} • ${s.cpuModel || s.cpuCores + ' cores'} • Uptime ${s.uptime}`;
+  document.getElementById('heroRun').textContent = `${running} / ${snap.services.length} running`;
+  const hp = document.getElementById('healthPill');
+  hp.textContent = s.health === 'DEGRADED' ? 'Degraded' : (s.health === 'OFFLINE' ? 'Offline' : 'Online');
+  hp.className = 'pill ' + (s.health === 'ONLINE' ? 'run' : (s.health === 'DEGRADED' ? 'warn' : 'stop'));
+
+  const cpuPct = Number(s.cpuUsagePercent || 0);
+  const memPct = s.memoryTotalGb > 0 ? Math.round((s.memoryUsedGb / s.memoryTotalGb) * 100) : 0;
+  document.getElementById('cpuVal').textContent = Math.round(cpuPct) + '%';
+  document.getElementById('cpuSub').textContent = `${s.cpuCores} cores`;
+  document.getElementById('cpuTemp').textContent = s.cpuTempC ? `${s.cpuTempC.toFixed(0)}°C` : '';
+  setRing('cpuRing', cpuPct, cpuPct > 85 ? '#EF4444' : '#38BDF8');
+
   document.getElementById('memVal').textContent = memPct + '%';
   document.getElementById('memSub').textContent = `${s.memoryUsedGb.toFixed(1)} / ${s.memoryTotalGb.toFixed(1)} GB`;
-  document.getElementById('netVal').textContent = `↓${s.networkInMbps.toFixed(1)} ↑${s.networkOutMbps.toFixed(1)}`;
-  const dPct = s.diskTotalGb > 0 ? Math.round((s.diskUsedGb/s.diskTotalGb)*100) : 0;
-  document.getElementById('diskVal').textContent = dPct + '%';
-  document.getElementById('diskSub').textContent = `${s.diskUsedGb.toFixed(0)} / ${s.diskTotalGb.toFixed(0)} GB`;
+  document.getElementById('memFoot').textContent = memPct >= 85 ? 'High pressure' : 'Healthy headroom';
+  setRing('memRing', memPct, memPct >= 85 ? '#EF4444' : (memPct >= 70 ? '#F59E0B' : '#818CF8'));
+
+  document.getElementById('rxVal').textContent = `RX ${Number(s.networkInMbps||0).toFixed(1)} Mbps`;
+  document.getElementById('txVal').textContent = `TX ${Number(s.networkOutMbps||0).toFixed(1)} Mbps`;
+
+  cpuHist = [...cpuHist, cpuPct].slice(-30);
+  memHist = [...memHist, memPct].slice(-30);
+  rxHist = [...rxHist, Number(s.networkInMbps||0)].slice(-30);
+  txHist = [...txHist, Number(s.networkOutMbps||0)].slice(-30);
+  if (histRange === 'live') {
+    drawSpark('cpuSpark', cpuHist, '#38BDF8');
+    drawSpark('memSpark', memHist, '#F59E0B');
+    drawSpark('rxSpark', rxHist, '#38BDF8');
+    drawSpark('txSpark', txHist, '#10B981');
+    document.getElementById('rxFoot').textContent = `Download • Peak ${Math.max(...rxHist).toFixed(1)}`;
+    document.getElementById('txFoot').textContent = `Upload • Peak ${Math.max(...txHist).toFixed(1)}`;
+  }
+
+  document.getElementById('cntSummary').textContent = `${running} / ${snap.services.length} up`;
+  document.getElementById('cntUpdates').innerHTML = updCount
+    ? `<span class="pill upd" onclick="showTab('services',document.querySelectorAll('.tab')[1])">${updCount} update${updCount>1?'s':''} →</span>`
+    : `<span class="sub">All images up to date</span>`;
+
+  const top = [...snap.services].sort((a,b) => (b.cpuPercent + b.memoryMb/500) - (a.cpuPercent + a.memoryMb/500))[0];
+  document.getElementById('topName').textContent = top ? top.name : '—';
+  document.getElementById('topMeta').textContent = top ? `CPU ${top.cpuPercent.toFixed(1)}% • ${top.memoryMb} MB` : '—';
+
+  const disks = (s.disks && s.disks.length) ? s.disks : [{ mountPoint: '/', usedGb: s.diskUsedGb, totalGb: s.diskTotalGb }];
+  const rootPct = s.diskTotalGb > 0 ? Math.round((s.diskUsedGb / s.diskTotalGb) * 100) : 0;
+  document.getElementById('storageTitle').textContent = `Storage (${disks.length} drive${disks.length>1?'s':''})`;
+  document.getElementById('diskPctLabel').textContent = `${rootPct}% used`;
+  document.getElementById('storageBars').innerHTML = disks.map(d => {
+    const pct = d.totalGb > 0 ? Math.round((d.usedGb / d.totalGb) * 100) : 0;
+    const col = pct >= 88 ? '#EF4444' : (pct >= 75 ? '#F59E0B' : '#38BDF8');
+    return `<div style="margin-top:8px;">
+      <div class="row"><span class="sub" style="color:var(--text);font-weight:600;">${esc(d.mountPoint)}</span><span class="sub">${Number(d.usedGb).toFixed(0)} / ${Number(d.totalGb).toFixed(0)} GB (${pct}%)</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${col};"></div></div>
+    </div>`;
+  }).join('');
+
   document.getElementById('svcCount').textContent = snap.services.length;
   renderServices();
   renderLogChips();
@@ -3138,9 +3383,9 @@ function renderBookmarks() {
   const el = document.getElementById('bmList');
   if (!bookmarks.length) { el.innerHTML = '<div class="sub">No custom bookmarks yet. Click "+ Add Bookmark" to pin your Router, Proxmox, NAS, or CasaOS.</div>'; return; }
   el.innerHTML = bookmarks.map(b => `
-    <div class="card" style="padding:12px;">
+    <div class="subcard">
       <div class="row">
-        <div><strong>${esc(b.title)}</strong> <span class="sub">${esc(b.tag||'')}</span><div class="sub">${esc(b.url)}</div></div>
+        <div style="min-width:0;"><strong style="font-size:14px;">${esc(b.title)}</strong> ${b.tag?`<span class="pill upd">${esc(b.tag)}</span>`:''}<div class="sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(b.url)}</div></div>
         <div class="row">
           <a class="btn" href="${esc(b.url)}" target="_blank" rel="noopener">Open ↗</a>
           <button class="btn red" onclick="delBookmark('${esc(b.id)}')">✕</button>
@@ -3175,16 +3420,25 @@ function renderServices() {
   document.getElementById('svcList').innerHTML = svcs.map(s => {
     const run = s.status === 'RUNNING';
     const webUrl = (run && s.port) ? `http://${host}:${s.port}` : '';
-    return `<div class="svc">
+    const initials = esc((s.name || '?').slice(0,2).toUpperCase());
+    const cpuBar = Math.min(100, Math.round(s.cpuPercent * 2));
+    return `<div class="glass svc">
       <div class="row">
-        <div><strong>${esc(s.name)}</strong><div class="sub">${esc(s.image)}</div></div>
+        <div class="row" style="gap:10px;min-width:0;">
+          <div class="app-badge ${run?'':'off'}">${initials}</div>
+          <div style="min-width:0;"><strong style="font-size:15px;">${esc(s.name)}</strong><div class="sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px;">${esc(s.currentVersion || 'latest')} • ${esc(s.uptime)}</div></div>
+        </div>
         <span class="pill ${run?'run':'stop'}">${s.status}</span>
       </div>
-      <div class="sub">CPU ${s.cpuPercent.toFixed(1)}% • ${s.memoryMb} MB • ${esc(s.uptime)}</div>
+      <div>
+        <div class="row"><span class="sub">CPU ${s.cpuPercent.toFixed(1)}%</span><span class="sub">${s.memoryMb} MB</span></div>
+        <div class="bar-track" style="height:5px;"><div class="bar-fill" style="width:${cpuBar}%;background:${run?'#10B981':'#EF4444'};"></div></div>
+      </div>
       ${s.availableUpdateVersion ? `<div><span class="pill upd">↑ Update ${esc(s.availableUpdateVersion)}</span></div>` : ''}
+      ${s.oomKilled ? `<div><span class="pill stop">⚠ OOMKilled (Exit 137)</span></div>` : ''}
       <div class="row" style="flex-wrap:wrap;justify-content:flex-start;">
-        ${run ? `<button class="btn" onclick="svcAct('${esc(s.id)}','pause')">Pause</button><button class="btn red" onclick="svcAct('${esc(s.id)}','stop')">Stop</button>` : `<button class="btn green" onclick="svcAct('${esc(s.id)}','start')">Start</button>`}
-        <button class="btn" onclick="svcAct('${esc(s.id)}','restart')">Restart</button>
+        ${run ? `<button class="btn ghost" onclick="svcAct('${esc(s.id)}','pause')">Pause</button><button class="btn red" onclick="svcAct('${esc(s.id)}','stop')">Stop</button>` : `<button class="btn green" onclick="svcAct('${esc(s.id)}','start')">Start</button>`}
+        <button class="btn ghost" onclick="svcAct('${esc(s.id)}','restart')">Restart</button>
         ${s.availableUpdateVersion ? `<button class="btn green" onclick="svcAct('${esc(s.id)}','update/start')">Update</button>` : ''}
         ${s.composeProject ? `<button class="btn" onclick="viewYaml('${esc(s.composeProject)}')">YAML</button>` : ''}
         ${webUrl ? `<a class="btn green" href="${webUrl}" target="_blank" rel="noopener">UI ↗</a>` : ''}
@@ -3233,7 +3487,6 @@ function renderMultiLogs() {
     return `<div class="${cls}">${esc(l)}</div>`;
   }).join('') || 'No matching log lines.';
 }
-let curComposeProj = '', curComposeMode = 'yaml';
 async function viewYaml(proj) {
   curComposeProj = proj;
   await switchComposeMode('yaml');
@@ -3290,7 +3543,7 @@ async function fetchHost() {
   ]);
   document.getElementById('smartList').innerHTML = (sm.drives||[]).map(d => `<div style="margin:6px 0;"><strong>${esc(d.device)}</strong> (${esc(d.size)}) — <span style="color:${d.health==='PASSED'?'var(--green)':'var(--amber)'}">${esc(d.health)}</span> ${d.temperatureC?`• ${d.temperatureC}°C`:''}</div>`).join('') || 'No SMART drives reported.';
   document.getElementById('procList').innerHTML = (pr.processes||[]).slice(0,10).map(p => `<div style="margin:5px 0;"><strong>${esc(p.name)}</strong> (PID ${p.pid}) — CPU ${p.cpuPercent.toFixed(1)}% • MEM ${p.memoryPercent.toFixed(1)}%</div>`).join('') || 'No processes.';
-  document.getElementById('systemdList').innerHTML = (sysd.units||[]).slice(0,14).map(u => `<div class="row" style="margin:5px 0;"><span><strong>${esc(u.unit)}</strong> <span class="sub">(${esc(u.activeState)})</span></span><button class="btn" style="padding:3px 8px;font-size:11px;" onclick="api('/api/host/systemd/${encodeURIComponent(u.unit)}/restart',{method:'POST'}).then(fetchHost)">Restart</button></div>`).join('') || 'No systemd units.';
+  document.getElementById('systemdList').innerHTML = (sysd.units||[]).slice(0,14).map(u => `<div class="row" style="margin:5px 0;"><span><strong>${esc(u.unit)}</strong> <span class="sub">(${esc(u.activeState)})</span></span><button class="btn ghost" style="padding:3px 10px;font-size:11px;" onclick="api('/api/host/systemd/${encodeURIComponent(u.unit)}/restart',{method:'POST'}).then(fetchHost)">Restart</button></div>`).join('') || 'No systemd units.';
   document.getElementById('tsList').innerHTML = ts.installed
     ? (`<div class="sub" style="margin-bottom:8px;">This node: <strong>${esc(ts.selfIp||'?')}</strong> (${esc(ts.selfDns||'')})</div>` + ((ts.peers||[]).map(p => `<div style="margin:5px 0;"><span style="color:${p.online?'var(--green)':'var(--muted)'}">●</span> <strong>${esc(p.name)}</strong> (${esc(p.ip)}) • ${esc(p.os)} ${p.relay?`• DERP ${esc(p.relay)}`:'• Direct'}</div>`).join('') || 'No peers.'))
     : 'Tailscale not installed or not running.';
