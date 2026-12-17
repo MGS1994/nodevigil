@@ -110,7 +110,8 @@ import java.util.Locale
 @Composable
 fun ServerDashboardScreen(
     viewModel: ServerMonitorViewModel,
-    initialTab: Int = 0
+    initialTab: Int = 0,
+    openMultiServerOnStart: Boolean = false
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -122,6 +123,12 @@ fun ServerDashboardScreen(
     var pendingAppUpdate by remember { mutableStateOf<io.github.mgs1994.nodevigil.data.updater.AppReleaseInfo?>(null) }
     var isDownloadingAppUpdate by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(openMultiServerOnStart) {
+        if (openMultiServerOnStart && uiState.serverConfig.profiles.size > 1) {
+            viewModel.openMultiServerGrid()
+        }
+    }
 
     LaunchedEffect(Unit) {
         if (io.github.mgs1994.nodevigil.BuildConfig.ENABLE_SELF_UPDATE) {

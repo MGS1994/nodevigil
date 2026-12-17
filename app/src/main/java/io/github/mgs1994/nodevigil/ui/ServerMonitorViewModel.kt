@@ -1780,43 +1780,11 @@ class ServerMonitorViewModel(
     }
 
     fun refreshMultiServerGrid() {
-        val profiles = _uiState.value.serverConfig.profiles
-        if (profiles.isEmpty()) return
+        val cfg = _uiState.value.serverConfig
+        if (cfg.profiles.isEmpty()) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingMultiServer = true) }
-            val results = mutableMapOf<String, io.github.mgs1994.nodevigil.ui.components.MultiServerSummary>()
-            profiles.forEach { prof ->
-                val cfg = _uiState.value.serverConfig.copy(
-                    useDemoMode = false,
-                    connectionMode = io.github.mgs1994.nodevigil.data.repository.ConnectionMode.AGENT,
-                    baseUrl = prof.baseUrl,
-                    fallbackUrl = prof.fallbackUrl,
-                    authToken = prof.authToken
-                )
-                val repo = repositoryFactory(cfg)
-                val snapRes = repo.fetchSnapshot()
-                results[prof.id] = snapRes.fold(
-                    onSuccess = { snap ->
-                        val running = snap.services.count { it.status == ServiceStatus.RUNNING }
-                        io.github.mgs1994.nodevigil.ui.components.MultiServerSummary(
-                            profileId = prof.id,
-                            online = true,
-                            cpuPercent = snap.server.cpuUsagePercent,
-                            memoryPercent = snap.server.memoryUsageFraction * 100f,
-                            diskPercent = snap.server.diskUsageFraction * 100f,
-                            runningContainers = running,
-                            totalContainers = snap.services.size
-                        )
-                    },
-                    onFailure = { err ->
-                        io.github.mgs1994.nodevigil.ui.components.MultiServerSummary(
-                            profileId = prof.id,
-                            online = false,
-                            error = err.message ?: "Unreachable"
-                        )
-                    }
-                )
-            }
+            val results = MultiServerGridFetcher.fetchAll(cfg, repositoryFactory)
             _uiState.update { it.copy(isLoadingMultiServer = false, multiServerSummaries = results) }
         }
     }

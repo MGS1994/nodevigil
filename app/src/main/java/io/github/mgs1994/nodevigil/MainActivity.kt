@@ -42,6 +42,10 @@ class MainActivity : FragmentActivity() {
             io.github.mgs1994.nodevigil.widget.NodeVigilWidgetProvider.EXTRA_OPEN_TAB,
             0
         ) ?: 0
+        val openMultiServer = intent?.getBooleanExtra(
+            io.github.mgs1994.nodevigil.widget.NodeVigilWidgetProvider.EXTRA_OPEN_MULTI_SERVER,
+            false
+        ) == true
 
         setContent {
             val vm: ServerMonitorViewModel = viewModel(
@@ -49,7 +53,11 @@ class MainActivity : FragmentActivity() {
             )
             val uiState = vm.uiState.collectAsStateWithLifecycle().value
             ServerMonitorTheme(dynamicColor = uiState.serverConfig.dynamicColorsEnabled) {
-                ServerDashboardScreen(viewModel = vm, initialTab = initialTab)
+                ServerDashboardScreen(
+                    viewModel = vm,
+                    initialTab = initialTab,
+                    openMultiServerOnStart = openMultiServer
+                )
             }
         }
     }

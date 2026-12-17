@@ -2,6 +2,12 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [4.2.0] - 2026-12-17
+### Added & Improved
+- **Desktop Web UI Stack Deploy & Compose / `.env` Editor**: Added **`+ Deploy Stack`** and an interactive **`compose.yaml` + `.env` Editor** with **Save & Apply (`up -d`)** directly inside the Desktop Web UI (`GET /`), and fixed the `/api/stacks/<project>/compose` endpoint path.
+- **Home-Screen Widget Multi-Server Polish**: Tapping the server name on the NodeVigil home-screen widget now opens the app directly into the **All Servers Grid** when multiple server profiles are configured.
+- **Code Cleanup Phase 2 & Expanded Android Tests**: Extracted `MultiServerGridFetcher.kt` (parallelizing multi-server grid polling) and added unit tests for `SnapshotJsonParser` (`SnapshotJsonParserTest.kt`).
+
 ## [4.1.1] - 2026-12-14
 ### Fixed & Added
 - **Fix False `New image` on `ghcr.io` / OCI Index Images**: `check_image_update` now checks `local_image_id` (`config.digest`) alongside `RepoDigests`, eliminating repeated false update alerts on GHCR images such as Audiobookshelf.

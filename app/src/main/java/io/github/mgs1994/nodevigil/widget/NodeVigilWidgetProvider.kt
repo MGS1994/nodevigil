@@ -77,6 +77,7 @@ class NodeVigilWidgetProvider : AppWidgetProvider() {
     companion object {
         const val ACTION_REFRESH_WIDGET = "io.github.mgs1994.nodevigil.ACTION_REFRESH_WIDGET"
         const val EXTRA_OPEN_TAB = "extra_open_tab"
+        const val EXTRA_OPEN_MULTI_SERVER = "extra_open_multi_server"
 
         private const val PREFS_NAME = "server_monitor_widget"
         private const val KEY_SERVER_NAME = "server_name"
@@ -196,6 +197,14 @@ class NodeVigilWidgetProvider : AppWidgetProvider() {
                 context, 2, refreshIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+            val multiServerIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_OPEN_MULTI_SERVER, true)
+            }
+            val multiServerPending = PendingIntent.getActivity(
+                context, 3, multiServerIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
 
             val healthColor = when (health) {
                 ServerHealth.ONLINE.name -> Color.parseColor("#22C55E")
@@ -244,6 +253,7 @@ class NodeVigilWidgetProvider : AppWidgetProvider() {
                 setTextViewText(R.id.widget_pinned_strip, pinnedLine)
 
                 setOnClickPendingIntent(R.id.widget_root, overviewPending)
+                setOnClickPendingIntent(R.id.widget_server_name, multiServerPending)
                 setOnClickPendingIntent(R.id.widget_updates_pill, servicesPending)
                 setOnClickPendingIntent(R.id.widget_pinned_strip, servicesPending)
                 setOnClickPendingIntent(R.id.widget_refresh_btn, refreshPending)

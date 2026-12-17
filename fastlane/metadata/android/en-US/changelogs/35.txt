@@ -1,0 +1,3 @@
+- Desktop Web UI: Added + Deploy Stack and interactive compose.yaml + .env Editor with Save & Apply (up -d)
+- Home-Screen Widget: Tap the server name on the widget to open the All Servers Grid directly
+- Code Cleanup & Tests: Parallelized Multi-Server Grid fetching (MultiServerGridFetcher) and added SnapshotJsonParser unit tests

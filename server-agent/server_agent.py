@@ -34,7 +34,7 @@ import time
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "4.1.1"
+AGENT_VERSION = "4.2.0"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -3010,7 +3010,10 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
     <div id="tab-services" class="hidden">
       <div class="row" style="margin-bottom:12px;">
         <input id="svcSearch" placeholder="Search containers..." oninput="renderServices()" style="flex:1;max-width:340px;" />
-        <button class="btn" onclick="checkUpdates()">Check Updates</button>
+        <div class="row">
+          <button class="btn green" onclick="openDeployModal()">+ Deploy Stack</button>
+          <button class="btn" onclick="checkUpdates()">Check Updates</button>
+        </div>
       </div>
       <div id="svcList" class="svc-grid"></div>
     </div>
@@ -3041,9 +3044,31 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
         <div class="card"><div class="label">Tailscale Peers</div><div id="tsList" class="sub">Loading...</div></div>
       </div>
     </div>
-    <div id="yamlModal" class="card hidden" style="position:fixed;inset:40px;z-index:50;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.7);">
-      <div class="row" style="margin-bottom:10px;"><strong id="yamlTitle">compose.yaml</strong><button class="btn red" onclick="document.getElementById('yamlModal').classList.add('hidden')">Close</button></div>
-      <pre id="yamlBody" class="logs-box" style="margin:0;"></pre>
+    <div id="yamlModal" class="card hidden" style="position:fixed;inset:32px;z-index:50;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.75);display:flex;flex-direction:column;gap:10px;">
+      <div class="row"><strong id="yamlTitle">compose.yaml</strong>
+        <div class="row">
+          <button class="btn" id="tabYamlBtn" onclick="switchComposeMode('yaml')">compose.yaml</button>
+          <button class="btn" id="tabEnvBtn" onclick="switchComposeMode('env')">.env</button>
+          <button class="btn red" onclick="document.getElementById('yamlModal').classList.add('hidden')">Close</button>
+        </div>
+      </div>
+      <textarea id="yamlEditor" style="flex:1;min-height:320px;background:#070a10;color:#e2e8f0;border:1px solid var(--border);border-radius:10px;padding:12px;font-family:monospace;font-size:12px;"></textarea>
+      <div class="row">
+        <span id="yamlMsg" class="sub"></span>
+        <div class="row">
+          <button class="btn" onclick="saveComposeEdit(false)">Save</button>
+          <button class="btn green" id="yamlApplyBtn" onclick="saveComposeEdit(true)">Save &amp; Apply (up -d)</button>
+        </div>
+      </div>
+    </div>
+    <div id="deployModal" class="card hidden" style="position:fixed;inset:32px;z-index:50;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.75);display:flex;flex-direction:column;gap:10px;">
+      <div class="row"><strong>Deploy New Compose Stack</strong><button class="btn red" onclick="document.getElementById('deployModal').classList.add('hidden')">Close</button></div>
+      <input id="deployProj" placeholder="Stack name (e.g. uptime-kuma)" />
+      <textarea id="deployYaml" style="flex:1;min-height:300px;background:#070a10;color:#e2e8f0;border:1px solid var(--border);border-radius:10px;padding:12px;font-family:monospace;font-size:12px;"></textarea>
+      <div class="row">
+        <span id="deployMsg" class="sub">Requires ALLOW_STACK_DEPLOY=true</span>
+        <button class="btn green" onclick="submitDeployStack()">Validate &amp; Deploy</button>
+      </div>
     </div>
   </div>
 </div>
@@ -3208,11 +3233,53 @@ function renderMultiLogs() {
     return `<div class="${cls}">${esc(l)}</div>`;
   }).join('') || 'No matching log lines.';
 }
+let curComposeProj = '', curComposeMode = 'yaml';
 async function viewYaml(proj) {
-  const res = await api(`/api/compose/${encodeURIComponent(proj)}`).catch(e => ({yaml: e.message}));
-  document.getElementById('yamlTitle').textContent = (res.path || proj);
-  document.getElementById('yamlBody').textContent = res.yaml || res.content || 'Unavailable';
+  curComposeProj = proj;
+  await switchComposeMode('yaml');
   document.getElementById('yamlModal').classList.remove('hidden');
+}
+async function switchComposeMode(mode) {
+  curComposeMode = mode;
+  document.getElementById('yamlMsg').textContent = 'Loading...';
+  document.getElementById('yamlApplyBtn').style.display = (mode === 'yaml') ? '' : 'none';
+  const ep = mode === 'yaml' ? `/api/stacks/${encodeURIComponent(curComposeProj)}/compose` : `/api/stacks/${encodeURIComponent(curComposeProj)}/env`;
+  const res = await api(ep).catch(e => ({error: e.message}));
+  document.getElementById('yamlTitle').textContent = `${curComposeProj} • ${mode === 'yaml' ? 'compose.yaml' : '.env'}`;
+  document.getElementById('yamlEditor').value = res.content || res.yaml || '';
+  document.getElementById('yamlMsg').textContent = res.error || res.path || '';
+}
+async function saveComposeEdit(apply) {
+  const content = document.getElementById('yamlEditor').value;
+  document.getElementById('yamlMsg').textContent = 'Saving...';
+  try {
+    const ep = curComposeMode === 'yaml' ? `/api/stacks/${encodeURIComponent(curComposeProj)}/compose` : `/api/stacks/${encodeURIComponent(curComposeProj)}/env`;
+    const body = curComposeMode === 'yaml' ? { content, apply } : { content };
+    const res = await api(ep, { method: 'POST', body: JSON.stringify(body) });
+    document.getElementById('yamlMsg').textContent = res.message || 'Saved!';
+    if (apply) await refreshAll();
+  } catch (e) {
+    document.getElementById('yamlMsg').textContent = 'Error: ' + e.message;
+  }
+}
+function openDeployModal() {
+  document.getElementById('deployProj').value = '';
+  document.getElementById('deployYaml').value = "services:\n  app:\n    image: louislam/uptime-kuma:2\n    restart: unless-stopped\n    ports:\n      - \"3001:3001\"\n    volumes:\n      - \"./data:/app/data\"\n";
+  document.getElementById('deployMsg').textContent = 'Requires ALLOW_STACK_DEPLOY=true';
+  document.getElementById('deployModal').classList.remove('hidden');
+}
+async function submitDeployStack() {
+  const project = document.getElementById('deployProj').value.trim();
+  const content = document.getElementById('deployYaml').value;
+  if (!project) return;
+  document.getElementById('deployMsg').textContent = 'Deploying...';
+  try {
+    const res = await api('/api/stacks/deploy', { method: 'POST', body: JSON.stringify({ project, content }) });
+    document.getElementById('deployMsg').textContent = res.message || 'Deployed!';
+    await refreshAll();
+  } catch (e) {
+    document.getElementById('deployMsg').textContent = 'Error: ' + e.message;
+  }
 }
 async function fetchHost() {
   const [sm, pr, sysd, ts] = await Promise.all([
