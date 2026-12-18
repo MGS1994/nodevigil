@@ -63,6 +63,8 @@ internal object SnapshotJsonParser {
             execEnabled = srv.optBoolean("execEnabled", !srv.optBoolean("execDisabled", false)),
             stackDeployEnabled = srv.optBoolean("stackDeployEnabled", false),
             tlsEnabled = srv.optBoolean("tlsEnabled", activeBaseUrl.startsWith("https://", ignoreCase = true)),
+            osUpdatesCount = srv.optInt("osUpdatesCount", 0),
+            rebootRequired = srv.optBoolean("rebootRequired", false),
             usedHostPorts = buildList {
                 val arr = srv.optJSONArray("usedHostPorts")
                 if (arr != null) {

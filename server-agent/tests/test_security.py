@@ -610,6 +610,28 @@ class SecurityRegressionTests(unittest.TestCase):
                 loaded = server_agent._get_webhook_config()
                 self.assertEqual(loaded["cpuThreshold"], 88)
 
+    def test_rollback_record_and_os_update_status(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            rb_path = os.path.join(tmpdir, "rollback_state.json")
+            with mock.patch.object(server_agent, "_ROLLBACK_STATE_PATH", rb_path):
+                server_agent._record_rollback_info("jellyfin", "linuxserver/jellyfin:latest", "sha256:abc123", "jellyfin-1.tar.gz")
+                info = server_agent._get_rollback_info("jellyfin")
+                self.assertEqual(info["previousImage"], "linuxserver/jellyfin:latest")
+                self.assertEqual(info["previousImageId"], "sha256:abc123")
+                self.assertEqual(info["backupFilename"], "jellyfin-1.tar.gz")
+
+        with mock.patch.object(server_agent, "_OS_UPD_CACHE", (0.0, {"osUpdatesCount": 0, "rebootRequired": False})):
+            with mock.patch("os.path.exists", return_value=True):
+                with mock.patch("shutil.which", return_value="/usr/bin/apt-get"):
+                    with mock.patch.object(
+                        server_agent,
+                        "run_cmd",
+                        return_value=(0, "Reading package lists...\nInst libssl3 [3.0]\nInst curl [8.0]\n", ""),
+                    ):
+                        res = server_agent.get_os_update_status()
+                        self.assertTrue(res["rebootRequired"])
+                        self.assertEqual(res["osUpdatesCount"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

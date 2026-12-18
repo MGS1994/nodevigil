@@ -860,6 +860,40 @@ class ServerMonitorViewModel(
         ) { repository.restoreServiceBackup(serviceId, backupFilename) }
     }
 
+    fun rollbackService(serviceId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(busyServiceIds = it.busyServiceIds + serviceId) }
+            repository.rollbackService(serviceId)
+                .onSuccess { msg ->
+                    _uiState.update { it.copy(busyServiceIds = it.busyServiceIds - serviceId, snackbarMessage = msg) }
+                    refresh()
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            busyServiceIds = it.busyServiceIds - serviceId,
+                            snackbarMessage = "Rollback failed: ${err.message}"
+                        )
+                    }
+                }
+        }
+    }
+
+    fun setCustomServiceUrl(serviceId: String, url: String) {
+        val clean = url.trim()
+        val nextMap = currentConfig.customServiceUrls.toMutableMap()
+        if (clean.isEmpty()) nextMap.remove(serviceId) else nextMap[serviceId] = clean
+        val updated = currentConfig.copy(customServiceUrls = nextMap)
+        currentConfig = updated
+        configStore?.save(updated)
+        _uiState.update {
+            it.copy(
+                serverConfig = updated,
+                snackbarMessage = if (clean.isEmpty()) "Reset custom UI URL" else "Saved custom UI URL"
+            )
+        }
+    }
+
     fun majorUpgradeService(serviceId: String, targetTag: String) {
         performServiceAction(
             serviceId = serviceId,

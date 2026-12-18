@@ -331,6 +331,13 @@ class HttpServerRepository(
         }
     }
 
+    override suspend fun rollbackService(serviceId: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val json = requestJson("POST", "$baseUrl/api/services/$serviceId/rollback", readTimeoutSec = 120)
+            json.optString("message", "Rolled back $serviceId")
+        }
+    }
+
     override suspend fun fetchDockerResources(): Result<io.github.mgs1994.nodevigil.data.model.DockerResourcesInfo> = withContext(Dispatchers.IO) {
         runCatching {
             val json = requestJson("GET", "$baseUrl/api/docker/resources")

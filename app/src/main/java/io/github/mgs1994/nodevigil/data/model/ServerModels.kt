@@ -57,6 +57,8 @@ data class ServerStatus(
     val stackDeployEnabled: Boolean = false,
     val tlsEnabled: Boolean = false,
     val usedHostPorts: List<Int> = emptyList(),
+    val osUpdatesCount: Int = 0,
+    val rebootRequired: Boolean = false,
     val lastUpdatedEpochMs: Long
 ) {
     val memoryUsageFraction: Float
@@ -370,7 +372,15 @@ data class MetricsSample(
 /**
  * Resolves a clickable Web UI URL for a service based on the active server host.
  */
-fun ServiceInfo.resolveWebUiUrl(serverBaseUrl: String): String? {
+fun ServiceInfo.resolveWebUiUrl(serverBaseUrl: String, customUrl: String? = null): String? {
+    val override = customUrl?.trim()?.takeIf { it.isNotBlank() }
+    if (override != null) {
+        return if (override.startsWith("http://", ignoreCase = true) || override.startsWith("https://", ignoreCase = true)) {
+            override
+        } else {
+            "http://$override"
+        }
+    }
     if (status != ServiceStatus.RUNNING) return null
     val host = runCatching { java.net.URI(serverBaseUrl).host }.getOrNull()
         ?.takeIf { it.isNotBlank() } ?: return null

@@ -53,7 +53,8 @@ data class ServerConfig(
     val wolBroadcast: String = "255.255.255.255",
     val biometricSafeMode: Boolean = false,
     val dynamicColorsEnabled: Boolean = false,
-    val hasCompletedOnboarding: Boolean = false
+    val hasCompletedOnboarding: Boolean = false,
+    val customServiceUrls: Map<String, String> = emptyMap()
 ) {
     val normalizedBaseUrl: String
         get() = baseUrl.trim().trimEnd('/')
@@ -183,7 +184,16 @@ class SharedPrefsServerConfigStore(context: Context) : ServerConfigStore {
             wolBroadcast = source.getString(KEY_WOL_BROADCAST, "255.255.255.255") ?: "255.255.255.255",
             biometricSafeMode = source.getBoolean(KEY_BIOMETRIC_SAFE_MODE, false),
             dynamicColorsEnabled = source.getBoolean(KEY_DYNAMIC_COLORS, false),
-            hasCompletedOnboarding = source.getBoolean(KEY_ONBOARDING_DONE, alreadyConfigured)
+            hasCompletedOnboarding = source.getBoolean(KEY_ONBOARDING_DONE, alreadyConfigured),
+            customServiceUrls = runCatching {
+                val obj = JSONObject(source.getString(KEY_CUSTOM_SERVICE_URLS, "{}") ?: "{}")
+                buildMap {
+                    obj.keys().forEach { k ->
+                        val v = obj.optString(k, "").trim()
+                        if (v.isNotEmpty()) put(k, v)
+                    }
+                }
+            }.getOrDefault(emptyMap())
         )
     }
 
@@ -226,6 +236,14 @@ class SharedPrefsServerConfigStore(context: Context) : ServerConfigStore {
             .putBoolean(KEY_BIOMETRIC_SAFE_MODE, config.biometricSafeMode)
             .putBoolean(KEY_DYNAMIC_COLORS, config.dynamicColorsEnabled)
             .putBoolean(KEY_ONBOARDING_DONE, config.hasCompletedOnboarding)
+            .putString(
+                KEY_CUSTOM_SERVICE_URLS,
+                JSONObject().apply {
+                    config.customServiceUrls.forEach { (k, v) ->
+                        if (v.isNotBlank()) put(k, v.trim())
+                    }
+                }.toString()
+            )
             .apply()
     }
 
@@ -253,6 +271,8 @@ class SharedPrefsServerConfigStore(context: Context) : ServerConfigStore {
         const val KEY_WOL_BROADCAST = "wol_broadcast"
         const val KEY_BIOMETRIC_SAFE_MODE = "biometric_safe_mode"
         const val KEY_DYNAMIC_COLORS = "dynamic_colors_enabled"
+        const val KEY_ONBOARDING_DONE = "has_completed_onboarding"
+        const val KEY_CUSTOM_SERVICE_URLS = "custom_service_urls"
         const val KEY_ONBOARDING_DONE = "has_completed_onboarding"
     }
 }

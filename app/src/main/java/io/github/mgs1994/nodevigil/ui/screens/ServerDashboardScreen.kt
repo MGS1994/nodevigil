@@ -640,8 +640,12 @@ fun ServerDashboardScreen(
                     "http://${uiState.serverConfig.sshHost}"
                 } else {
                     uiState.serverConfig.normalizedBaseUrl
-                }
+                },
+                uiState.serverConfig.customServiceUrls[selected.id]
             ),
+            customUrl = uiState.serverConfig.customServiceUrls[selected.id],
+            onSaveCustomUrl = { url -> viewModel.setCustomServiceUrl(selected.id, url) },
+            onRollback = { viewModel.rollbackService(selected.id) },
             isBusy = selected.id in uiState.busyServiceIds,
             readOnly = readOnly,
             execDisabled = execDisabled,

@@ -79,12 +79,17 @@ fun ServiceDetailSheet(
     isExecutingCommand: Boolean = false,
     onExecCommand: (String) -> Unit = {},
     onViewFullLogs: () -> Unit,
-    onOpenWebUi: (String) -> Unit
+    onOpenWebUi: (String) -> Unit,
+    customUrl: String? = null,
+    onSaveCustomUrl: (String) -> Unit = {},
+    onRollback: () -> Unit = {}
 ) {
     var cmdText by remember(service.id) { mutableStateOf("") }
     var showRemoveConfirm by remember(service.id) { mutableStateOf(false) }
     var showRestoreConfirm by remember(service.id) { mutableStateOf(false) }
     var showMajorUpgradeConfirm by remember(service.id) { mutableStateOf(false) }
+    var showCustomUrlDialog by remember(service.id) { mutableStateOf(false) }
+    var customUrlInput by remember(service.id, customUrl) { mutableStateOf(customUrl.orEmpty()) }
     val cmdHistory = remember(service.id) { mutableStateListOf<String>() }
     val clipboard = LocalClipboardManager.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -256,6 +261,25 @@ fun ServiceDetailSheet(
                     val countTag = if (backupInfo.backups.size > 1) " [${backupInfo.backups.size} snapshots]" else ""
                     Text("Restore Backup$ts$vTag$countTag")
                 }
+            }
+
+            if ((service.status != ServiceStatus.RUNNING || service.healthNote == "unhealthy") && !readOnly) {
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onRollback,
+                    enabled = !isBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("↺ Rollback to Pre-Update Image & Backup")
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { showCustomUrlDialog = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (customUrl.isNullOrBlank()) "Set Custom UI ↗ URL" else "Edit Custom UI ↗ URL")
             }
 
             if (!service.majorUpdateTag.isNullOrBlank() && !readOnly) {
@@ -674,6 +698,43 @@ fun ServiceDetailSheet(
             },
             dismissButton = {
                 TextButton(onClick = { showMajorUpgradeConfirm = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showCustomUrlDialog) {
+        AlertDialog(
+            onDismissRequest = { showCustomUrlDialog = false },
+            title = { Text("Custom Web UI URL") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Override the default http://<server>:<port> link for ${formatServiceDisplayName(service.name)} (leave blank to reset).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = customUrlInput,
+                        onValueChange = { customUrlInput = it },
+                        label = { Text("Custom URL") },
+                        placeholder = { Text("https://jellyfin.home or http://192.168.1.7/app") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onSaveCustomUrl(customUrlInput)
+                    showCustomUrlDialog = false
+                }) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomUrlDialog = false }) {
                     Text("Cancel")
                 }
             }

@@ -34,7 +34,7 @@ import time
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "4.2.0"
+AGENT_VERSION = "4.2.1"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -419,8 +419,11 @@ def get_host_metrics():
     except Exception:
         pass
 
+    os_upd = get_os_update_status()
     return {
         "agentVersion": AGENT_VERSION,
+        "osUpdatesCount": os_upd["osUpdatesCount"],
+        "rebootRequired": os_upd["rebootRequired"],
         "readOnly": READ_ONLY,
         "execDisabled": not EXEC_ENABLED,
         "execEnabled": EXEC_ENABLED,
@@ -446,6 +449,28 @@ def get_host_metrics():
         "networkOutMbps": net_out_mbps,
         "dockerDiskSummary": get_docker_disk_summary(),
     }
+
+
+_OS_UPD_CACHE_LOCK = threading.Lock()
+_OS_UPD_CACHE = (0.0, {"osUpdatesCount": 0, "rebootRequired": False})
+
+
+def get_os_update_status():
+    global _OS_UPD_CACHE
+    now = time.time()
+    with _OS_UPD_CACHE_LOCK:
+        if now - _OS_UPD_CACHE[0] < 1800.0:
+            return dict(_OS_UPD_CACHE[1])
+    reboot_req = os.path.exists("/var/run/reboot-required")
+    updates_cnt = 0
+    if shutil.which("apt-get"):
+        rc, out, _ = run_cmd(["apt-get", "-s", "-o", "Debug::NoLocking=true", "upgrade"], timeout=4)
+        if rc == 0 and out:
+            updates_cnt = sum(1 for ln in out.splitlines() if ln.startswith("Inst "))
+    res = {"osUpdatesCount": updates_cnt, "rebootRequired": reboot_req}
+    with _OS_UPD_CACHE_LOCK:
+        _OS_UPD_CACHE = (now, res)
+    return dict(res)
 
 
 def parse_mem_mb(mem_str):
@@ -2488,13 +2513,78 @@ def _deploy_new_stack(project, content, progress_cb=None):
     return {"message": f"Deployed stack {project}", "project": project, "path": compose_file}
 
 
+_ROLLBACK_STATE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rollback_state.json")
+_ROLLBACK_LOCK = threading.Lock()
+
+
+def _record_rollback_info(service_id, previous_image, previous_image_id, backup_filename=None):
+    with _ROLLBACK_LOCK:
+        data = {}
+        if os.path.isfile(_ROLLBACK_STATE_PATH):
+            try:
+                with open(_ROLLBACK_STATE_PATH, "r", encoding="utf-8") as f:
+                    data = json.load(f) or {}
+            except Exception:
+                data = {}
+        data[service_id] = {
+            "previousImage": previous_image or "",
+            "previousImageId": previous_image_id or "",
+            "backupFilename": backup_filename,
+            "timestamp": time.time(),
+        }
+        with open(_ROLLBACK_STATE_PATH, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+
+
+def _get_rollback_info(service_id):
+    with _ROLLBACK_LOCK:
+        if os.path.isfile(_ROLLBACK_STATE_PATH):
+            try:
+                with open(_ROLLBACK_STATE_PATH, "r", encoding="utf-8") as f:
+                    data = json.load(f) or {}
+                if isinstance(data, dict):
+                    return data.get(service_id)
+            except Exception:
+                pass
+    return None
+
+
+def _rollback_service(service_id):
+    info = _get_rollback_info(service_id) or {}
+    backup_name = info.get("backupFilename")
+    restored_msg = []
+    if backup_name or _find_config_mount(service_id):
+        try:
+            _restore_service_backup(service_id, backup_name=backup_name)
+            restored_msg.append(f"restored backup {backup_name or 'latest'}")
+        except FileNotFoundError:
+            pass
+    prev_img = (info.get("previousImage") or "").strip()
+    prev_id = (info.get("previousImageId") or "").strip()
+    if prev_img and prev_id:
+        rc_chk, _, _ = run_cmd(["docker", "image", "inspect", prev_id], timeout=5)
+        if rc_chk == 0:
+            run_cmd(["docker", "tag", prev_id, prev_img], timeout=10)
+            restored_msg.append(f"re-tagged {prev_img}")
+    rc, _, err = run_cmd(["docker", "restart", service_id], timeout=60)
+    if rc != 0:
+        raise RuntimeError(err or f"Failed to restart {service_id} during rollback")
+    return f"Rolled back {service_id}" + (f" ({', '.join(restored_msg)})" if restored_msg else "")
+
+
 def _execute_service_update(service_id, create_backup=False, progress_cb=None):
+    backup_filename = None
     if create_backup:
         if progress_cb:
             progress_cb(0, f"Backing up /config for {service_id}...")
-        _create_service_backup(service_id)
+        bk_info = _create_service_backup(service_id)
+        if isinstance(bk_info, dict):
+            backup_filename = bk_info.get("filename")
     elif progress_cb:
         progress_cb(0, f"Preparing update for {service_id}...")
+
+    rc_id, prev_img_id, _ = run_cmd(["docker", "inspect", "-f", "{{.Image}}", service_id])
+    prev_img_id = prev_img_id.strip() if rc_id == 0 else ""
 
     rc, labels_json, err = run_cmd(
         ["docker", "inspect", "-f", "{{json .Config.Labels}}", service_id]
@@ -2509,6 +2599,7 @@ def _execute_service_update(service_id, create_backup=False, progress_cb=None):
 
     rc_img, cur_img, _ = run_cmd(["docker", "inspect", "-f", "{{.Config.Image}}", service_id])
     cur_img = cur_img.strip() if rc_img == 0 else ""
+    _record_rollback_info(service_id, cur_img, prev_img_id, backup_filename)
     cur_tag = cur_img.rsplit(":", 1)[-1] if ":" in cur_img else "latest"
     with _update_check_lock:
         cached_upd = _update_cache.get(cur_img)
@@ -3050,6 +3141,7 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
           <div>
             <div style="font-size:18px;font-weight:700;" id="heroHost">—</div>
             <div class="sub" id="heroSub">—</div>
+            <div id="osUpdBadge" style="margin-top:6px;"></div>
           </div>
           <div style="text-align:right;">
             <span class="pill run" id="healthPill">Online</span>
@@ -3246,12 +3338,43 @@ function showTab(name, el) {
   if (name === 'host') fetchHost();
 }
 function stripAnsi(s) { return (s||'').replace(/\u001b\[[0-9;]*[A-Za-z]/g,''); }
+let sseAbort = null;
+async function startSseStream() {
+  if (sseAbort) sseAbort.abort();
+  sseAbort = new AbortController();
+  try {
+    const res = await fetch('/api/events', { headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'text/event-stream' }, signal: sseAbort.signal });
+    if (!res.ok || !res.body) throw new Error('SSE unavailable');
+    if (histRange === 'live') document.getElementById('netRangeLabel').textContent = 'Live (SSE)';
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const parts = buf.split('\n\n');
+      buf = parts.pop() || '';
+      for (const chunk of parts) {
+        const line = chunk.split('\n').find(l => l.startsWith('data:'));
+        if (line) {
+          try { applySnapshot(JSON.parse(line.slice(5).trim())); } catch (_) {}
+        }
+      }
+    }
+  } catch (_) {
+    if (sseAbort && !sseAbort.signal.aborted) {
+      setTimeout(startSseStream, 4000);
+    }
+  }
+}
 async function boot() {
   try {
     await refreshAll();
     document.getElementById('authCard').classList.add('hidden');
     document.getElementById('app').classList.remove('hidden');
     setPollInterval(document.getElementById('pollSelect').value);
+    startSseStream();
   } catch (e) {
     document.getElementById('authErr').textContent = e.message;
   }
@@ -3308,7 +3431,14 @@ async function setRange(range, el) {
   }
 }
 async function refreshAll() {
-  snap = await api('/api/status');
+  const data = await api('/api/status');
+  applySnapshot(data);
+  const bm = await api('/api/bookmarks').catch(() => ({bookmarks:[]}));
+  bookmarks = bm.bookmarks || [];
+  renderBookmarks();
+}
+function applySnapshot(data) {
+  snap = data;
   const s = snap.server;
   const running = snap.services.filter(x => x.status === 'RUNNING').length;
   const updCount = snap.services.filter(x => x.availableUpdateVersion).length;
@@ -3317,6 +3447,10 @@ async function refreshAll() {
   document.getElementById('hostMeta').textContent = `${s.osInfo} • Uptime ${s.uptime} • Agent v${s.agentVersion || '?'}`;
   document.getElementById('heroHost').textContent = s.name;
   document.getElementById('heroSub').textContent = `${s.osInfo} • ${s.cpuModel || s.cpuCores + ' cores'} • Uptime ${s.uptime}`;
+  let osHtml = '';
+  if (s.rebootRequired) osHtml += `<span class="pill warn" style="margin-right:6px;">↻ Reboot Required</span>`;
+  if (s.osUpdatesCount > 0) osHtml += `<span class="pill upd">${s.osUpdatesCount} OS update${s.osUpdatesCount>1?'s':''}</span>`;
+  document.getElementById('osUpdBadge').innerHTML = osHtml;
   document.getElementById('heroRun').textContent = `${running} / ${snap.services.length} running`;
   const hp = document.getElementById('healthPill');
   hp.textContent = s.health === 'DEGRADED' ? 'Degraded' : (s.health === 'OFFLINE' ? 'Offline' : 'Online');
@@ -3375,9 +3509,6 @@ async function refreshAll() {
   document.getElementById('svcCount').textContent = snap.services.length;
   renderServices();
   renderLogChips();
-  const bm = await api('/api/bookmarks').catch(() => ({bookmarks:[]}));
-  bookmarks = bm.bookmarks || [];
-  renderBookmarks();
 }
 function renderBookmarks() {
   const el = document.getElementById('bmList');
@@ -3439,6 +3570,7 @@ function renderServices() {
       <div class="row" style="flex-wrap:wrap;justify-content:flex-start;">
         ${run ? `<button class="btn ghost" onclick="svcAct('${esc(s.id)}','pause')">Pause</button><button class="btn red" onclick="svcAct('${esc(s.id)}','stop')">Stop</button>` : `<button class="btn green" onclick="svcAct('${esc(s.id)}','start')">Start</button>`}
         <button class="btn ghost" onclick="svcAct('${esc(s.id)}','restart')">Restart</button>
+        ${!run ? `<button class="btn" onclick="svcAct('${esc(s.id)}','rollback')">Rollback</button>` : ''}
         ${s.availableUpdateVersion ? `<button class="btn green" onclick="svcAct('${esc(s.id)}','update/start')">Update</button>` : ''}
         ${s.composeProject ? `<button class="btn" onclick="viewYaml('${esc(s.composeProject)}')">YAML</button>` : ''}
         ${webUrl ? `<a class="btn green" href="${webUrl}" target="_blank" rel="noopener">UI ↗</a>` : ''}
@@ -4619,7 +4751,7 @@ class AgentHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._send_json(500, {"error": str(e)})
 
-        m = re.match(r"^/api/services/([^/]+)/(start|pause|stop|restart|update|restore|remove)$", path)
+        m = re.match(r"^/api/services/([^/]+)/(start|pause|stop|restart|update|restore|rollback|remove)$", path)
         if not m:
             return self._send_json(404, {"error": "Not found"})
 
@@ -4657,6 +4789,10 @@ class AgentHandler(BaseHTTPRequestHandler):
             elif action == "restore":
                 backup_name = (qs.get("backup", [""])[0] or "").strip() or None
                 _restore_service_backup(service_id, backup_name=backup_name)
+            elif action == "rollback":
+                msg = _rollback_service(service_id)
+                refresh_snapshot_cache()
+                return self._send_json(200, {"message": msg})
             elif action == "remove":
                 rc, _, err = run_cmd(["docker", "rm", "-f", service_id], timeout=30)
                 if rc != 0:

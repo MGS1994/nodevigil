@@ -1,0 +1,4 @@
+- Obsidian Bento Desktop Web UI with SVG radial gauges, live sparklines, Storage bars, and real-time SSE streaming (/api/events)
+- Custom UI URL overrides per service in Service Detail (for reverse proxies / Tailscale HTTPS)
+- 1-Tap Rollback to pre-update image and /config backup when an update fails
+- OS Security Updates & Reboot Required badge in Host Tools and Desktop Web UI

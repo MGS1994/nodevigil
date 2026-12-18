@@ -2,6 +2,13 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [4.2.1] - 2026-12-18
+### Added & Improved
+- **Obsidian Bento Desktop Web UI + Live SSE (`GET /api/events`)**: Upgraded the Desktop Web UI to match the Android app's `#07090F` frosted Bento theme with SVG radial gauges, live area sparklines, `Live / 1h / 24h / 7d` history, Storage drive bars, branded service cards, and real-time SSE streaming.
+- **Custom `UI ↗` URL Overrides per Service**: Set custom reverse-proxy or Tailscale HTTPS URLs for any container right inside **Service Detail**.
+- **1-Tap Auto-Rollback (`POST /api/services/<id>/rollback`)**: Tracks the pre-update image ID & `/config` backup before updating so you can roll back in 1 tap from Service Detail or the Web UI.
+- **OS Security Updates & "Reboot Required" Badge**: Displays pending `apt` updates and `/var/run/reboot-required` on Android **Host → System** and the Desktop Web UI Overview.
+
 ## [4.2.0] - 2026-12-17
 ### Added & Improved
 - **Desktop Web UI Stack Deploy & Compose / `.env` Editor**: Added **`+ Deploy Stack`** and an interactive **`compose.yaml` + `.env` Editor** with **Save & Apply (`up -d`)** directly inside the Desktop Web UI (`GET /`), and fixed the `/api/stacks/<project>/compose` endpoint path.

@@ -404,6 +404,33 @@ fun HostToolsContent(
                 }
             } else {
                 server?.let { srv ->
+                    if (srv.rebootRequired || srv.osUpdatesCount > 0) {
+                        ElevatedCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text("OS Updates & Reboot", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = buildString {
+                                            if (srv.osUpdatesCount > 0) append("${srv.osUpdatesCount} apt package(s) upgradable")
+                                            if (srv.rebootRequired) {
+                                                if (isNotEmpty()) append(" • ")
+                                                append("Reboot required")
+                                            }
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (srv.rebootRequired) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
                     if (srv.cpuModel.isNotBlank() || srv.cpuCores > 0 || srv.cpuTempC != null) {
                         ElevatedCard(
                             modifier = Modifier.fillMaxWidth(),

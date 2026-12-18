@@ -443,8 +443,9 @@ internal fun LazyListScope.servicesTabItems(
                         key = { "grp_${stackName}_${it.id}" },
                         contentType = { "service_card" }
                     ) { service ->
-                        val webUiUrl = remember(service.id, service.status, service.port, normalizedUrl) {
-                            service.resolveWebUiUrl(normalizedUrl)
+                        val customUrl = uiState.serverConfig.customServiceUrls[service.id]
+                        val webUiUrl = remember(service.id, service.status, service.port, normalizedUrl, customUrl) {
+                            service.resolveWebUiUrl(normalizedUrl, customUrl)
                         }
                         val pinnedIds = uiState.serverConfig.pinnedServiceIds
                         val pinIdx = pinnedIds.indexOf(service.id)
@@ -476,8 +477,9 @@ internal fun LazyListScope.servicesTabItems(
                 key = { it.id },
                 contentType = { "service_card" }
             ) { service ->
-                val webUiUrl = remember(service.id, service.status, service.port, normalizedUrl) {
-                    service.resolveWebUiUrl(normalizedUrl)
+                val customUrl = uiState.serverConfig.customServiceUrls[service.id]
+                val webUiUrl = remember(service.id, service.status, service.port, normalizedUrl, customUrl) {
+                    service.resolveWebUiUrl(normalizedUrl, customUrl)
                 }
                 val pinnedIds = uiState.serverConfig.pinnedServiceIds
                 val pinIdx = pinnedIds.indexOf(service.id)
