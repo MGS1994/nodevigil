@@ -30,10 +30,10 @@ interface ServerRepository {
         Result.failure(UnsupportedOperationException("Major tag upgrade requires Server Agent mode"))
     suspend fun fetchBackupInfo(serviceId: String): Result<io.github.mgs1994.nodevigil.data.model.ServiceBackupInfo> =
         Result.success(io.github.mgs1994.nodevigil.data.model.ServiceBackupInfo(hasConfig = false))
-    suspend fun restoreServiceBackup(serviceId: String, backupFilename: String? = null): Result<ServiceInfo>
-    suspend fun rollbackService(serviceId: String): Result<String> =
-        Result.failure(UnsupportedOperationException("Rollback requires Server Agent mode")) =
+    suspend fun restoreServiceBackup(serviceId: String, backupFilename: String? = null): Result<ServiceInfo> =
         Result.failure(UnsupportedOperationException("Restore not supported"))
+    suspend fun rollbackService(serviceId: String): Result<String> =
+        Result.failure(UnsupportedOperationException("Rollback requires Server Agent mode"))
     suspend fun fetchDockerResources(): Result<io.github.mgs1994.nodevigil.data.model.DockerResourcesInfo> =
         Result.success(io.github.mgs1994.nodevigil.data.model.DockerResourcesInfo())
     suspend fun deleteDockerImage(imageId: String): Result<String> =

@@ -273,7 +273,6 @@ class SharedPrefsServerConfigStore(context: Context) : ServerConfigStore {
         const val KEY_DYNAMIC_COLORS = "dynamic_colors_enabled"
         const val KEY_ONBOARDING_DONE = "has_completed_onboarding"
         const val KEY_CUSTOM_SERVICE_URLS = "custom_service_urls"
-        const val KEY_ONBOARDING_DONE = "has_completed_onboarding"
     }
 }
 
