@@ -34,7 +34,7 @@ import time
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "4.2.1"
+AGENT_VERSION = "4.2.2"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -1521,6 +1521,50 @@ def _create_service_backup(service_id):
         raise
 
 
+def _list_all_backups():
+    if not os.path.isdir(_BACKUP_DIR):
+        return {"backups": [], "totalSizeMb": 0.0}
+    items = []
+    total_bytes = 0
+    for fname in os.listdir(_BACKUP_DIR):
+        if not fname.endswith(".tar.gz") or "/" in fname or "\\" in fname or ".." in fname:
+            continue
+        full = os.path.join(_BACKUP_DIR, fname)
+        if not os.path.isfile(full):
+            continue
+        try:
+            st = os.stat(full)
+        except OSError:
+            continue
+        total_bytes += st.st_size
+        m = re.match(r"^(.+)-(\d{8}-\d{6})\.tar\.gz$", fname)
+        svc_name = m.group(1) if m else fname.replace(".tar.gz", "")
+        ts_str = time.strftime("%Y-%m-%d %H:%M", time.localtime(st.st_mtime))
+        items.append({
+            "filename": fname,
+            "serviceId": svc_name,
+            "sizeMb": round(st.st_size / (1024 * 1024), 2),
+            "timestamp": ts_str,
+            "mtime": st.st_mtime,
+        })
+    items.sort(key=lambda x: x["mtime"], reverse=True)
+    for it in items:
+        it.pop("mtime", None)
+    return {"backups": items, "totalSizeMb": round(total_bytes / (1024 * 1024), 2)}
+
+
+def _delete_backup_file(filename):
+    fname = os.path.basename(str(filename or "").strip())
+    if not fname or fname != str(filename or "").strip() or not fname.endswith(".tar.gz") or ".." in fname:
+        raise ValueError("Invalid backup filename")
+    root = os.path.realpath(_BACKUP_DIR)
+    full = os.path.realpath(os.path.join(_BACKUP_DIR, fname))
+    if not full.startswith(root + os.sep) or not os.path.isfile(full):
+        raise FileNotFoundError(f"Backup not found: {fname}")
+    os.remove(full)
+    return fname
+
+
 _BACKUP_SCHEDULE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backup_schedule.json")
 _BACKUP_SCHEDULE_LOCK = threading.Lock()
 _BACKUP_SCHED_RUNNING = False
@@ -2580,6 +2624,8 @@ def _execute_service_update(service_id, create_backup=False, progress_cb=None):
         bk_info = _create_service_backup(service_id)
         if isinstance(bk_info, dict):
             backup_filename = bk_info.get("filename")
+        elif isinstance(bk_info, str):
+            backup_filename = os.path.basename(bk_info)
     elif progress_cb:
         progress_cb(0, f"Preparing update for {service_id}...")
 
@@ -3752,6 +3798,9 @@ class AgentHandler(BaseHTTPRequestHandler):
         if path == "/api/bookmarks":
             return self._send_json(200, {"bookmarks": _get_bookmarks()})
 
+        if path == "/api/backups":
+            return self._send_json(200, _list_all_backups())
+
         if path == "/api/webhooks/config":
             return self._send_json(200, _get_webhook_config())
 
@@ -4335,6 +4384,33 @@ class AgentHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._send_json(500, {"error": str(e)})
 
+
+        if path == "/api/backups/delete":
+            if READ_ONLY:
+                return self._send_json(403, {"error": "Agent is running in READ_ONLY mode"})
+            try:
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                raw_body = self.rfile.read(min(length, 8192)).decode("utf-8", errors="replace") if length > 0 else "{}"
+                payload = json.loads(raw_body or "{}")
+                fname = _delete_backup_file(payload.get("filename", ""))
+                self._audit("backup_delete", fname)
+                return self._send_json(200, {"message": f"Deleted {fname}", **_list_all_backups()})
+            except FileNotFoundError as e:
+                return self._send_json(404, {"error": str(e)})
+            except ValueError as e:
+                return self._send_json(400, {"error": str(e)})
+            except Exception as e:
+                return self._send_json(500, {"error": str(e)})
+
+        if path == "/api/backups/run-pinned":
+            if READ_ONLY:
+                return self._send_json(403, {"error": "Agent is running in READ_ONLY mode"})
+            cfg = _get_backup_schedule()
+            svcs = list(cfg.get("services") or [])
+            if not svcs:
+                return self._send_json(400, {"error": "No pinned services configured for backup"})
+            threading.Thread(target=_run_scheduled_backups_worker, args=(svcs,), daemon=True).start()
+            return self._send_json(202, {"message": f"Started backup for {len(svcs)} pinned service(s)"})
 
         if path == "/api/webhooks/config":
             if READ_ONLY:

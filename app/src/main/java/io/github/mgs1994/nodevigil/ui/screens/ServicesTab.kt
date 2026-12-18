@@ -73,7 +73,8 @@ internal fun LazyListScope.servicesTabItems(
     readOnly: Boolean,
     collapsedStacks: SnapshotStateMap<String, Boolean>,
     openUrl: (String) -> Unit,
-    onRequestUpdateAll: () -> Unit
+    onRequestUpdateAll: () -> Unit,
+    isWideScreen: Boolean = false
 ) {
         item(key = "services_header") {
             var showSortMenu by remember { mutableStateOf(false) }
@@ -468,6 +469,49 @@ internal fun LazyListScope.servicesTabItems(
                             onUpdateClick = { viewModel.requestUpdateService(service.id) },
                             onOpenWebUiClick = openUrl
                         )
+                    }
+                }
+            }
+        } else if (isWideScreen) {
+            items(
+                items = filtered.chunked(2),
+                key = { pair -> "row_${pair.first().id}" }
+            ) { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    pair.forEach { service ->
+                        val customUrl = uiState.serverConfig.customServiceUrls[service.id]
+                        val webUiUrl = remember(service.id, service.status, service.port, normalizedUrl, customUrl) {
+                            service.resolveWebUiUrl(normalizedUrl, customUrl)
+                        }
+                        val pinnedIds = uiState.serverConfig.pinnedServiceIds
+                        val pinIdx = pinnedIds.indexOf(service.id)
+                        Box(modifier = Modifier.weight(1f)) {
+                            ServiceCard(
+                                service = service,
+                                webUiUrl = webUiUrl,
+                                isBusy = service.id in uiState.busyServiceIds,
+                                readOnly = readOnly,
+                                isPinned = pinIdx >= 0,
+                                canMoveUp = pinIdx > 0,
+                                canMoveDown = pinIdx >= 0 && pinIdx < pinnedIds.lastIndex,
+                                onTogglePin = { viewModel.togglePinService(service.id) },
+                                onMoveUp = { viewModel.movePinnedService(service.id, -1) },
+                                onMoveDown = { viewModel.movePinnedService(service.id, 1) },
+                                onClick = { viewModel.selectService(service.id) },
+                                onStartClick = { viewModel.startService(service.id) },
+                                onPauseClick = { viewModel.pauseService(service.id) },
+                                onStopClick = { viewModel.stopService(service.id) },
+                                onRestartClick = { viewModel.requestRestartService(service.id) },
+                                onUpdateClick = { viewModel.requestUpdateService(service.id) },
+                                onOpenWebUiClick = openUrl
+                            )
+                        }
+                    }
+                    if (pair.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }

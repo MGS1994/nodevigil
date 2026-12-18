@@ -294,6 +294,20 @@ data class BackupScheduleInfo(
 )
 
 @Immutable
+data class BackupListItem(
+    val filename: String,
+    val serviceId: String,
+    val sizeMb: Float = 0f,
+    val timestamp: String = ""
+)
+
+@Immutable
+data class AllBackupsInfo(
+    val backups: List<BackupListItem> = emptyList(),
+    val totalSizeMb: Float = 0f
+)
+
+@Immutable
 data class CustomBookmark(
     val id: String,
     val title: String,

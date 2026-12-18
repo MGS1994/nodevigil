@@ -538,6 +538,7 @@ fun ServerDashboardScreen(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
+                val isWideScreen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -566,7 +567,8 @@ fun ServerDashboardScreen(
                             readOnly = readOnly,
                             collapsedStacks = collapsedStacks,
                             openUrl = openUrl,
-                            onRequestUpdateAll = { showUpdateAllConfirm = true }
+                            onRequestUpdateAll = { showUpdateAllConfirm = true },
+                            isWideScreen = isWideScreen
                         )
                     }
 
@@ -1001,7 +1003,25 @@ fun ServerDashboardScreen(
             onSaveWebhookConfig = viewModel::saveWebhookConfig,
             isSavingWebhookConfig = uiState.isSavingWebhookConfig,
             onUpdateAgent = viewModel::updateServerAgent,
-            isUpdatingAgent = uiState.isUpdatingAgent
+            isUpdatingAgent = uiState.isUpdatingAgent,
+            onOpenBackupsManager = viewModel::openBackupsManager,
+            onSaveQuietHours = viewModel::saveQuietHours
+        )
+    }
+
+    if (uiState.showBackupsManager) {
+        io.github.mgs1994.nodevigil.ui.components.BackupsManagerDialog(
+            info = uiState.allBackupsInfo,
+            isLoading = uiState.isLoadingBackups,
+            readOnly = readOnly,
+            onRefresh = viewModel::refreshAllBackups,
+            onBackupPinned = viewModel::runPinnedBackupsNow,
+            onRestore = { svcId, fname ->
+                viewModel.dismissBackupsManager()
+                viewModel.requestRestoreBackup(svcId, fname)
+            },
+            onDelete = viewModel::deleteBackupFile,
+            onDismiss = viewModel::dismissBackupsManager
         )
     }
 

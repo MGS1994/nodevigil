@@ -508,6 +508,14 @@ fun ServiceDetailSheet(
                                 modifier = Modifier.padding(12.dp)
                             )
                         }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(onClick = { clipboard.setText(AnnotatedString(out)) }) {
+                                Text("Copy Output")
+                            }
+                        }
                     }
                     if (pendingExecCommand != null) {
                         val confirmCmd = pendingExecCommand!!

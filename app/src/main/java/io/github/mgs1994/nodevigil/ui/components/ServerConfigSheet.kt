@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -70,7 +71,9 @@ fun ServerConfigSheet(
     onSaveWebhookConfig: ((io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo) -> Unit)? = null,
     isSavingWebhookConfig: Boolean = false,
     onUpdateAgent: (() -> Unit)? = null,
-    isUpdatingAgent: Boolean = false
+    isUpdatingAgent: Boolean = false,
+    onOpenBackupsManager: (() -> Unit)? = null,
+    onSaveQuietHours: ((enabled: Boolean, startHour: Int, endHour: Int, bypassCritical: Boolean) -> Unit)? = null
 ) {
     var baseUrl by remember(currentConfig) { mutableStateOf(currentConfig.baseUrl) }
     var fallbackUrl by remember(currentConfig) { mutableStateOf(currentConfig.fallbackUrl) }
@@ -694,6 +697,81 @@ fun ServerConfigSheet(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        if (onOpenBackupsManager != null) {
+                            OutlinedButton(
+                                onClick = onOpenBackupsManager,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Manage All Backups")
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (onSaveQuietHours != null) {
+                var qEnabled by remember(currentConfig) { mutableStateOf(currentConfig.quietHoursEnabled) }
+                var qStart by remember(currentConfig) { mutableIntStateOf(currentConfig.quietHoursStartHour) }
+                var qEnd by remember(currentConfig) { mutableIntStateOf(currentConfig.quietHoursEndHour) }
+                var qBypass by remember(currentConfig) { mutableStateOf(currentConfig.quietHoursBypassCritical) }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Quiet Hours", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = String.format(java.util.Locale.US, "Mute routine alerts %02d:00–%02d:00", qStart, qEnd),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = qEnabled,
+                                onCheckedChange = {
+                                    qEnabled = it
+                                    onSaveQuietHours(it, qStart, qEnd, qBypass)
+                                }
+                            )
+                        }
+                        if (qEnabled) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(Pair(22, 6), Pair(23, 7), Pair(0, 8)).forEach { (st, en) ->
+                                    FilterChip(
+                                        selected = qStart == st && qEnd == en,
+                                        onClick = {
+                                            qStart = st; qEnd = en
+                                            onSaveQuietHours(true, st, en, qBypass)
+                                        },
+                                        label = { Text(String.format(java.util.Locale.US, "%02d–%02d", st, en)) }
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Allow critical (OOM / offline / SMART)", style = MaterialTheme.typography.labelSmall)
+                                Switch(
+                                    checked = qBypass,
+                                    onCheckedChange = {
+                                        qBypass = it
+                                        onSaveQuietHours(true, qStart, qEnd, it)
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -712,7 +790,7 @@ fun ServerConfigSheet(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "For Telegram, use https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<ID>. Save directly to the agent below:",
+                    text = "For Telegram: https://api.telegram.org/botYOUR_TOKEN/sendMessage?chat_id=YOUR_ID (no < > brackets).",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

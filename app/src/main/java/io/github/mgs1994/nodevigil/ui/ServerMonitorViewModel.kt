@@ -145,7 +145,10 @@ data class ServerMonitorUiState(
     val isStreamingMultiLogs: Boolean = false,
     val webhookConfig: io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo? = null,
     val isSavingWebhookConfig: Boolean = false,
-    val tailscaleStatus: io.github.mgs1994.nodevigil.data.model.TailscaleStatusInfo? = null
+    val tailscaleStatus: io.github.mgs1994.nodevigil.data.model.TailscaleStatusInfo? = null,
+    val showBackupsManager: Boolean = false,
+    val allBackupsInfo: io.github.mgs1994.nodevigil.data.model.AllBackupsInfo = io.github.mgs1994.nodevigil.data.model.AllBackupsInfo(),
+    val isLoadingBackups: Boolean = false
 ) {
     val selectedService: ServiceInfo?
         get() = selectedServiceId?.let { id -> services.find { it.id == id } }
@@ -639,6 +642,10 @@ class ServerMonitorViewModel(
 
     private fun maybeNotify(key: String, title: String, message: String): Boolean {
         if (!currentConfig.alertsEnabled) return false
+        val isCritical = key.contains("oom", true) || key.contains("offline", true) || key.contains("crash", true) || key.contains("smart", true)
+        if (currentConfig.isInQuietHours() && !(currentConfig.quietHoursBypassCritical && isCritical)) {
+            return false
+        }
         val now = System.currentTimeMillis()
         val last = lastAlertTimestamps[key] ?: 0L
         if (now - last >= 5 * 60_000L) {
@@ -687,6 +694,58 @@ class ServerMonitorViewModel(
 
     fun dismissConfigSheet() {
         _uiState.update { it.copy(showConfigSheet = false) }
+    }
+
+    fun openBackupsManager() {
+        _uiState.update { it.copy(showBackupsManager = true) }
+        refreshAllBackups()
+    }
+
+    fun dismissBackupsManager() {
+        _uiState.update { it.copy(showBackupsManager = false) }
+    }
+
+    fun refreshAllBackups() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingBackups = true) }
+            repository.fetchAllBackups()
+                .onSuccess { info -> _uiState.update { it.copy(allBackupsInfo = info, isLoadingBackups = false) } }
+                .onFailure { err ->
+                    _uiState.update { it.copy(isLoadingBackups = false, snackbarMessage = "Failed to load backups: ${err.message}") }
+                }
+        }
+    }
+
+    fun deleteBackupFile(filename: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingBackups = true) }
+            repository.deleteBackupFile(filename)
+                .onSuccess { info -> _uiState.update { it.copy(allBackupsInfo = info, isLoadingBackups = false, snackbarMessage = "Deleted $filename") } }
+                .onFailure { err -> _uiState.update { it.copy(isLoadingBackups = false, snackbarMessage = "Delete failed: ${err.message}") } }
+        }
+    }
+
+    fun runPinnedBackupsNow() {
+        viewModelScope.launch {
+            repository.runPinnedBackups()
+                .onSuccess { msg ->
+                    _uiState.update { it.copy(snackbarMessage = msg) }
+                    refreshAllBackups()
+                }
+                .onFailure { err -> _uiState.update { it.copy(snackbarMessage = "Backup failed: ${err.message}") } }
+        }
+    }
+
+    fun saveQuietHours(enabled: Boolean, startHour: Int, endHour: Int, bypassCritical: Boolean) {
+        val updated = currentConfig.copy(
+            quietHoursEnabled = enabled,
+            quietHoursStartHour = startHour.coerceIn(0, 23),
+            quietHoursEndHour = endHour.coerceIn(0, 23),
+            quietHoursBypassCritical = bypassCritical
+        )
+        currentConfig = updated
+        configStore?.save(updated)
+        _uiState.update { it.copy(serverConfig = updated) }
     }
 
     fun saveServerConfig(newConfig: ServerConfig) {

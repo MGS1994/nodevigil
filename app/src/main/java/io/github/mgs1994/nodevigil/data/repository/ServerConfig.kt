@@ -54,8 +54,20 @@ data class ServerConfig(
     val biometricSafeMode: Boolean = false,
     val dynamicColorsEnabled: Boolean = false,
     val hasCompletedOnboarding: Boolean = false,
-    val customServiceUrls: Map<String, String> = emptyMap()
+    val customServiceUrls: Map<String, String> = emptyMap(),
+    val quietHoursEnabled: Boolean = false,
+    val quietHoursStartHour: Int = 23,
+    val quietHoursEndHour: Int = 7,
+    val quietHoursBypassCritical: Boolean = true
 ) {
+    fun isInQuietHours(hourOfDay: Int = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)): Boolean {
+        if (!quietHoursEnabled) return false
+        return if (quietHoursStartHour <= quietHoursEndHour) {
+            hourOfDay in quietHoursStartHour until quietHoursEndHour
+        } else {
+            hourOfDay >= quietHoursStartHour || hourOfDay < quietHoursEndHour
+        }
+    }
     val normalizedBaseUrl: String
         get() = baseUrl.trim().trimEnd('/')
 
@@ -193,7 +205,11 @@ class SharedPrefsServerConfigStore(context: Context) : ServerConfigStore {
                         if (v.isNotEmpty()) put(k, v)
                     }
                 }
-            }.getOrDefault(emptyMap())
+            }.getOrDefault(emptyMap()),
+            quietHoursEnabled = source.getBoolean(KEY_QUIET_HOURS_ENABLED, false),
+            quietHoursStartHour = source.getInt(KEY_QUIET_HOURS_START, 23).coerceIn(0, 23),
+            quietHoursEndHour = source.getInt(KEY_QUIET_HOURS_END, 7).coerceIn(0, 23),
+            quietHoursBypassCritical = source.getBoolean(KEY_QUIET_HOURS_BYPASS, true)
         )
     }
 
@@ -244,6 +260,10 @@ class SharedPrefsServerConfigStore(context: Context) : ServerConfigStore {
                     }
                 }.toString()
             )
+            .putBoolean(KEY_QUIET_HOURS_ENABLED, config.quietHoursEnabled)
+            .putInt(KEY_QUIET_HOURS_START, config.quietHoursStartHour.coerceIn(0, 23))
+            .putInt(KEY_QUIET_HOURS_END, config.quietHoursEndHour.coerceIn(0, 23))
+            .putBoolean(KEY_QUIET_HOURS_BYPASS, config.quietHoursBypassCritical)
             .apply()
     }
 
@@ -273,6 +293,10 @@ class SharedPrefsServerConfigStore(context: Context) : ServerConfigStore {
         const val KEY_DYNAMIC_COLORS = "dynamic_colors_enabled"
         const val KEY_ONBOARDING_DONE = "has_completed_onboarding"
         const val KEY_CUSTOM_SERVICE_URLS = "custom_service_urls"
+        const val KEY_QUIET_HOURS_ENABLED = "quiet_hours_enabled"
+        const val KEY_QUIET_HOURS_START = "quiet_hours_start"
+        const val KEY_QUIET_HOURS_END = "quiet_hours_end"
+        const val KEY_QUIET_HOURS_BYPASS = "quiet_hours_bypass_critical"
     }
 }
 

@@ -2,6 +2,13 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [4.2.2] - 2026-12-18
+### Added & Improved
+- **Central Backup Manager (`GET /api/backups`, `POST /api/backups/delete`, `POST /api/backups/run-pinned`)**: View all `/config` `.tar.gz` snapshots across services, total disk size, and run **Backup All Pinned**, **Restore**, or **Delete** from **Server Settings → Manage All Backups**.
+- **Quiet Hours for Alerts**: Mute routine alerts overnight (e.g. `22–06`, `23–07`, `00–08`) in **Server Settings**, with an optional bypass for critical `OOMKilled` / offline / SMART alerts.
+- **Adaptive 2-Column Bento Layout**: Services automatically switch to a responsive 2-column grid on tablets, foldables, and landscape screens (`>= 720dp`).
+- **Container Exec Copy Output & Telegram Hint Polish**: Added a 1-tap **Copy Output** button under Exec terminal output and clarified the Telegram webhook URL hint (*no `<` `>` brackets*).
+
 ## [4.2.1] - 2026-12-18
 ### Added & Improved
 - **Obsidian Bento Desktop Web UI + Live SSE (`GET /api/events`)**: Upgraded the Desktop Web UI to match the Android app's `#07090F` frosted Bento theme with SVG radial gauges, live area sparklines, `Live / 1h / 24h / 7d` history, Storage drive bars, branded service cards, and real-time SSE streaming.

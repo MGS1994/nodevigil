@@ -779,6 +779,45 @@ class HttpServerRepository(
         }
     }
 
+    override suspend fun fetchAllBackups(): Result<io.github.mgs1994.nodevigil.data.model.AllBackupsInfo> = withContext(Dispatchers.IO) {
+        runCatching { parseAllBackups(requestJson("GET", "$baseUrl/api/backups", readTimeoutSec = 10)) }
+    }
+
+    override suspend fun deleteBackupFile(filename: String): Result<io.github.mgs1994.nodevigil.data.model.AllBackupsInfo> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().put("filename", filename).toString()
+            parseAllBackups(requestJson("POST", "$baseUrl/api/backups/delete", readTimeoutSec = 10, jsonBody = body))
+        }
+    }
+
+    override suspend fun runPinnedBackups(): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val json = requestJson("POST", "$baseUrl/api/backups/run-pinned", readTimeoutSec = 15)
+            json.optString("message", "Started backup for pinned services")
+        }
+    }
+
+    private fun parseAllBackups(json: JSONObject): io.github.mgs1994.nodevigil.data.model.AllBackupsInfo {
+        val arr = json.optJSONArray("backups") ?: JSONArray()
+        val list = buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                add(
+                    io.github.mgs1994.nodevigil.data.model.BackupListItem(
+                        filename = obj.optString("filename", ""),
+                        serviceId = obj.optString("serviceId", ""),
+                        sizeMb = obj.optDouble("sizeMb", 0.0).toFloat(),
+                        timestamp = obj.optString("timestamp", "")
+                    )
+                )
+            }
+        }
+        return io.github.mgs1994.nodevigil.data.model.AllBackupsInfo(
+            backups = list,
+            totalSizeMb = json.optDouble("totalSizeMb", 0.0).toFloat()
+        )
+    }
+
     override suspend fun saveBookmarks(
         bookmarks: List<io.github.mgs1994.nodevigil.data.model.CustomBookmark>
     ): Result<List<io.github.mgs1994.nodevigil.data.model.CustomBookmark>> = withContext(Dispatchers.IO) {

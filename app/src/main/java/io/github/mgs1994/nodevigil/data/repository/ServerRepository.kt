@@ -92,6 +92,12 @@ interface ServerRepository {
         Result.failure(UnsupportedOperationException("Scheduled backups require Server Agent mode"))
     suspend fun saveBackupSchedule(enabled: Boolean, intervalHours: Int, services: List<String>): Result<io.github.mgs1994.nodevigil.data.model.BackupScheduleInfo> =
         Result.failure(UnsupportedOperationException("Scheduled backups require Server Agent mode"))
+    suspend fun fetchAllBackups(): Result<io.github.mgs1994.nodevigil.data.model.AllBackupsInfo> =
+        Result.success(io.github.mgs1994.nodevigil.data.model.AllBackupsInfo())
+    suspend fun deleteBackupFile(filename: String): Result<io.github.mgs1994.nodevigil.data.model.AllBackupsInfo> =
+        Result.failure(UnsupportedOperationException("Deleting backups requires Server Agent mode"))
+    suspend fun runPinnedBackups(): Result<String> =
+        Result.failure(UnsupportedOperationException("Backup requires Server Agent mode"))
     suspend fun fetchBookmarks(): Result<List<io.github.mgs1994.nodevigil.data.model.CustomBookmark>> =
         Result.success(emptyList())
     suspend fun saveBookmarks(bookmarks: List<io.github.mgs1994.nodevigil.data.model.CustomBookmark>): Result<List<io.github.mgs1994.nodevigil.data.model.CustomBookmark>> =

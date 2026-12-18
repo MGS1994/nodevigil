@@ -1,0 +1,4 @@
+- Central Backup Manager: View all /config snapshots across services, total size, Backup All Pinned, Restore, and Delete in Server Settings
+- Quiet Hours for Alerts: Schedule overnight muting (22-06, 23-07, 00-08) with optional critical alert bypass
+- Adaptive 2-Column Bento Grid: Responsive Services layout for tablets, foldables, and landscape screens
+- Container Exec: Added 1-tap Copy Output button; clarified Telegram webhook hint (no < > brackets)
