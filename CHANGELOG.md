@@ -2,6 +2,14 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [4.2.4] - 2026-12-20
+### Added & Improved
+- **Desktop Web UI (`:8085`) PWA Support (`GET /manifest.json`, `GET /icon.svg`)**: Install `http://<server>:8085` as a standalone desktop app window on Windows, Linux, and macOS (Chrome, Edge, Brave).
+- **Web UI Services Filter Chips & Resource Limits**: Added `All / Running / Stopped / Updates` filter chips, `⚠ Unlimited RAM` warning badge, custom `UI ↗` URL support, and a **Limits** modal (`POST /api/services/<id>/limits`).
+- **Web UI Multi-Logs Live Tail & Export**: Added **Live/Pause** auto-tail, **Word Wrap** toggle, and **Download `.txt`** export.
+- **Web UI Backup Manager & Webhook Settings Modals**: Manage `/config` snapshots (`GET /api/backups`, `run-pinned`, `delete`) and configure/test push webhooks (`GET/POST /api/webhooks/config`) directly from a desktop browser.
+- **Web UI Top Disk Consumers & Operation Progress Banner**: Added on-demand folder size scanning (`GET /api/host/disk-usage`) in **Host & S.M.A.R.T.**, live `/api/jobs/latest` progress banner, and keyboard shortcuts (`1`–`4`, `/`, `r`, `Esc`).
+
 ## [4.2.3] - 2026-12-20
 ### Added & Improved
 - **Android App Shortcuts**: Long-press the **NodeVigil** launcher icon to jump straight to **Services**, **Host & S.M.A.R.T.**, or **All Servers Grid**.

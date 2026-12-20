@@ -1,0 +1,5 @@
+- Desktop Web UI (:8085) PWA support (installable standalone app window on Windows/Linux/macOS)
+- Web UI Services filter chips (All/Running/Stopped/Updates), Unlimited RAM warning, and Resource Limits modal
+- Web UI Multi-Logs Live/Pause auto-tail, Word Wrap toggle, and Download .txt export
+- Web UI Central Backup Manager & Webhook Settings modals
+- Web UI Top Disk Consumers scan card, live job progress banner, and keyboard shortcuts (1-4, /, r, Esc)

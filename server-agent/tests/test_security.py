@@ -668,6 +668,23 @@ class SecurityRegressionTests(unittest.TestCase):
         self.assertEqual(folders[1]["path"], "/var/log")
         self.assertEqual(folders[1]["sizeMb"], 120)
 
+    def test_web_ui_pwa_manifest_and_parity_features(self):
+        self.assertEqual(server_agent._WEB_MANIFEST_JSON["short_name"], "NodeVigil")
+        self.assertEqual(server_agent._WEB_MANIFEST_JSON["display"], "standalone")
+        self.assertIn("<svg", server_agent._WEB_ICON_SVG)
+        html = server_agent._WEB_DASHBOARD_HTML
+        for marker in (
+            "/manifest.json",
+            "openBackupsModal()",
+            "openWebhookModal()",
+            "openLimitsModal(",
+            "scanTopDisk()",
+            "downloadMultiLogs()",
+            "toggleLogTail()",
+            "checkLatestJob()",
+        ):
+            self.assertIn(marker, html)
+
 
 if __name__ == "__main__":
     unittest.main()

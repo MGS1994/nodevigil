@@ -34,7 +34,7 @@ import time
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "4.2.3"
+AGENT_VERSION = "4.2.4"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -3089,11 +3089,34 @@ def _save_bookmarks(items):
     return cleaned
 
 
+_WEB_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <rect width="192" height="192" rx="44" fill="#07090F"/>
+  <circle cx="96" cy="96" r="66" fill="none" stroke="#1E293B" stroke-width="12"/>
+  <circle cx="96" cy="96" r="66" fill="none" stroke="#38BDF8" stroke-width="12" stroke-dasharray="310 110" stroke-linecap="round" transform="rotate(-90 96 96)"/>
+  <polyline points="48,100 72,100 84,68 100,124 116,84 128,100 144,100" fill="none" stroke="#10B981" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+"""
+
+_WEB_MANIFEST_JSON = {
+    "name": "NodeVigil — Homelab Cockpit",
+    "short_name": "NodeVigil",
+    "start_url": "/",
+    "display": "standalone",
+    "background_color": "#07090F",
+    "theme_color": "#07090F",
+    "icons": [
+        {"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+    ],
+}
+
 _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="theme-color" content="#07090F" />
+<link rel="manifest" href="/manifest.json" />
+<link rel="icon" type="image/svg+xml" href="/icon.svg" />
 <title>NodeVigil — Obsidian Bento Cockpit</title>
 <style>
   :root {
@@ -3174,6 +3197,15 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
   }
   .app-badge.off { border-color:var(--red); background:rgba(239,68,68,.12); }
   .logs-box { background:#05070C; border:1px solid var(--border); border-radius:14px; padding:14px; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:12px; line-height:1.5; max-height:520px; overflow:auto; white-space:pre-wrap; }
+  .logs-box.nowrap { white-space:pre; }
+  .job-banner { padding:12px 16px; margin-bottom:12px; border-color:var(--border-hi); }
+  .chip {
+    background:var(--card); color:var(--muted); border:1px solid var(--border);
+    padding:6px 12px; border-radius:999px; cursor:pointer; font-weight:600; font-size:12px;
+  }
+  .chip.active { background:rgba(56,189,248,.16); color:var(--cyan); border-color:var(--cyan); }
+  .modal-card { position:fixed; inset:32px; max-width:760px; margin:auto; max-height:calc(100vh - 64px); z-index:50; overflow:auto; box-shadow:0 24px 70px rgba(0,0,0,.82); display:flex; flex-direction:column; gap:12px; background:var(--card-solid); }
+  @media (max-width:720px) { .modal-card { inset:14px; max-height:calc(100vh - 28px); } }
   .err { color:#F87171; } .warn { color:#FBBF24; }
   .hidden { display:none !important; }
 </style>
@@ -3206,7 +3238,9 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
           <div id="hostMeta" class="sub">Connecting...</div>
         </div>
       </div>
-      <div class="row">
+      <div class="row" style="flex-wrap:wrap;">
+        <button class="btn ghost" onclick="openBackupsModal()" title="Backup Manager">Backups</button>
+        <button class="btn ghost" onclick="openWebhookModal()" title="Webhook Settings">Webhooks</button>
         <select id="pollSelect" onchange="setPollInterval(this.value)" title="Auto-refresh interval">
           <option value="2000">2s</option>
           <option value="5000" selected>5s</option>
@@ -3214,9 +3248,23 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
           <option value="30000">30s</option>
           <option value="0">Off</option>
         </select>
-        <button class="btn ghost" onclick="refreshAll()">↻ Refresh</button>
+        <button class="btn ghost" onclick="refreshAll()" title="Refresh (r)">↻ Refresh</button>
         <button class="btn red" onclick="logout()">Sign Out</button>
       </div>
+    </div>
+
+    <div id="jobBanner" class="glass job-banner hidden">
+      <div class="row">
+        <div>
+          <strong id="jobTitle" style="font-size:13px;">Working...</strong>
+          <div id="jobDetail" class="sub">—</div>
+        </div>
+        <div class="row">
+          <span id="jobBadge" class="pill upd">Running</span>
+          <button class="btn ghost" style="padding:3px 9px;font-size:11px;" onclick="document.getElementById('jobBanner').classList.add('hidden')">✕</button>
+        </div>
+      </div>
+      <div class="bar-track" style="height:5px;margin-top:8px;"><div id="jobBar" class="bar-fill" style="width:15%;background:var(--cyan);"></div></div>
     </div>
 
     <div class="tabs">
@@ -3335,12 +3383,18 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
     </div>
 
     <div id="tab-services" class="hidden">
-      <div class="row" style="margin-bottom:12px;flex-wrap:wrap;">
-        <input id="svcSearch" placeholder="Search containers..." oninput="renderServices()" style="flex:1;min-width:220px;max-width:360px;" />
+      <div class="row" style="margin-bottom:10px;flex-wrap:wrap;">
+        <input id="svcSearch" placeholder="Search containers... (press /)" oninput="renderServices()" style="flex:1;min-width:220px;max-width:360px;" />
         <div class="row">
           <button class="btn green" onclick="openDeployModal()">+ Deploy Stack</button>
           <button class="btn" onclick="checkUpdates()">Check Updates</button>
         </div>
+      </div>
+      <div class="row" style="justify-content:flex-start;flex-wrap:wrap;margin-bottom:12px;">
+        <button class="chip active" onclick="setSvcFilter('all',this)">All</button>
+        <button class="chip" onclick="setSvcFilter('running',this)">Running</button>
+        <button class="chip" onclick="setSvcFilter('stopped',this)">Stopped</button>
+        <button class="chip" onclick="setSvcFilter('updates',this)">Updates</button>
       </div>
       <div id="svcList" class="svc-grid"></div>
     </div>
@@ -3354,7 +3408,10 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
             <option value="warn">WARN &amp; ERROR</option>
             <option value="err">ERROR Only</option>
           </select>
-          <button class="btn" onclick="fetchMultiLogs()">↻ Refresh Logs</button>
+          <button class="btn green" id="logTailBtn" onclick="toggleLogTail()">● Live</button>
+          <button class="btn ghost" id="logWrapBtn" onclick="toggleLogWrap()">Wrap: On</button>
+          <button class="btn ghost" onclick="downloadMultiLogs()">↓ .txt</button>
+          <button class="btn" onclick="fetchMultiLogs()">↻ Refresh</button>
         </div>
         <div id="logChips" class="row" style="flex-wrap:wrap;justify-content:flex-start;"></div>
       </div>
@@ -3369,6 +3426,13 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
       <div class="bento-2">
         <div class="glass card"><div class="label" style="margin-bottom:8px;">systemd Units</div><div id="systemdList" class="sub">Loading...</div></div>
         <div class="glass card"><div class="label" style="margin-bottom:8px;">Tailscale Mesh</div><div id="tsList" class="sub">Loading...</div></div>
+      </div>
+      <div class="glass card">
+        <div class="row" style="margin-bottom:8px;">
+          <div class="label">Top Disk Consumers</div>
+          <button class="btn" onclick="scanTopDisk()" id="diskScanBtn">Scan Folders</button>
+        </div>
+        <div id="diskUsageList" class="sub">Click "Scan Folders" to check /var/lib/docker, /var/log, /opt, /home, /DATA, /mnt, and /tmp.</div>
       </div>
     </div>
 
@@ -3399,6 +3463,67 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
         <button class="btn green" onclick="submitDeployStack()">Validate &amp; Deploy</button>
       </div>
     </div>
+
+    <div id="backupsModal" class="glass card modal-card hidden">
+      <div class="row">
+        <strong>Central Backup Manager</strong>
+        <div class="row">
+          <button class="btn green" onclick="runPinnedBackups()">Backup All Pinned</button>
+          <button class="btn red" onclick="document.getElementById('backupsModal').classList.add('hidden')">Close</button>
+        </div>
+      </div>
+      <div id="backupsMeta" class="sub">Loading snapshots...</div>
+      <div id="backupsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+
+    <div id="webhookModal" class="glass card modal-card hidden" style="max-width:560px;max-height:540px;">
+      <div class="row">
+        <strong>Agent Push Webhooks</strong>
+        <button class="btn red" onclick="document.getElementById('webhookModal').classList.add('hidden')">Close</button>
+      </div>
+      <div class="sub">Supports ntfy, Gotify, Discord, and Telegram (<code>https://api.telegram.org/botTOKEN/sendMessage?chat_id=ID</code> — no &lt; &gt; brackets).</div>
+      <input id="whUrl" placeholder="Webhook URL" style="width:100%;" />
+      <div class="bento-2" style="margin-bottom:0;">
+        <div><div class="sub" style="margin-bottom:4px;">CPU Alert %</div><input id="whCpu" type="number" min="50" max="100" style="width:100%;" /></div>
+        <div><div class="sub" style="margin-bottom:4px;">Memory Alert %</div><input id="whMem" type="number" min="50" max="100" style="width:100%;" /></div>
+      </div>
+      <div class="bento-2" style="margin-bottom:0;">
+        <div><div class="sub" style="margin-bottom:4px;">Disk Alert %</div><input id="whDisk" type="number" min="50" max="100" style="width:100%;" /></div>
+        <div style="display:flex;flex-direction:column;justify-content:center;gap:6px;">
+          <label class="sub" style="color:var(--text);display:flex;align-items:center;gap:6px;"><input id="whUpd" type="checkbox" /> Notify on updates</label>
+          <label class="sub" style="color:var(--text);display:flex;align-items:center;gap:6px;"><input id="whBak" type="checkbox" /> Notify on backup failure</label>
+        </div>
+      </div>
+      <div class="row">
+        <span id="whMsg" class="sub"></span>
+        <div class="row">
+          <button class="btn ghost" onclick="testWebhookCfg()">Send Test</button>
+          <button class="btn green" onclick="saveWebhookCfg()">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="limitsModal" class="glass card modal-card hidden" style="max-width:460px;max-height:360px;">
+      <div class="row">
+        <strong id="limTitle">Resource Limits</strong>
+        <button class="btn red" onclick="document.getElementById('limitsModal').classList.add('hidden')">Close</button>
+      </div>
+      <div class="sub">Update container memory limit and restart policy via <code>docker update</code>.</div>
+      <div><div class="sub" style="margin-bottom:4px;">Memory Limit (MB, leave blank or 0 for unlimited)</div><input id="limMem" type="number" min="0" placeholder="e.g. 512" style="width:100%;" /></div>
+      <div>
+        <div class="sub" style="margin-bottom:4px;">Restart Policy</div>
+        <select id="limRestart" style="width:100%;">
+          <option value="unless-stopped">unless-stopped</option>
+          <option value="always">always</option>
+          <option value="on-failure">on-failure</option>
+          <option value="no">no</option>
+        </select>
+      </div>
+      <div class="row">
+        <span id="limMsg" class="sub"></span>
+        <button class="btn green" onclick="saveLimits()">Apply</button>
+      </div>
+    </div>
   </div>
 </div>
 <script>
@@ -3407,6 +3532,8 @@ let token = localStorage.getItem(LS_KEY) || '';
 let snap = null, bookmarks = [], selectedLogSvcs = new Set(), logLines = [], pollTimer = null;
 let histRange = 'live', cpuHist = [], memHist = [], rxHist = [], txHist = [];
 let curComposeProj = '', curComposeMode = 'yaml';
+let svcFilter = 'all', logTailOn = true, logTailTimer = null, logWrapOn = true, lastFilteredLogs = [];
+let curLimitsSvcId = '', jobPollTimer = null;
 
 async function api(path, opts={}) {
   const res = await fetch(path, { ...opts, headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', ...(opts.headers||{}) } });
@@ -3425,9 +3552,28 @@ function showTab(name, el) {
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   if (el) el.classList.add('active');
   ['overview','services','logs','host'].forEach(t => document.getElementById('tab-'+t).classList.toggle('hidden', t !== name));
-  if (name === 'logs') fetchMultiLogs();
+  if (name === 'logs') { fetchMultiLogs(); syncLogTail(); } else if (logTailTimer) { clearInterval(logTailTimer); logTailTimer = null; }
   if (name === 'host') fetchHost();
 }
+function closeAllModals() {
+  ['yamlModal','deployModal','backupsModal','webhookModal','limitsModal'].forEach(id => document.getElementById(id).classList.add('hidden'));
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeAllModals(); return; }
+  const tag = (e.target && e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || !token) return;
+  const tabs = document.querySelectorAll('.tab');
+  if (e.key === '1' && tabs[0]) showTab('overview', tabs[0]);
+  else if (e.key === '2' && tabs[1]) showTab('services', tabs[1]);
+  else if (e.key === '3' && tabs[2]) showTab('logs', tabs[2]);
+  else if (e.key === '4' && tabs[3]) showTab('host', tabs[3]);
+  else if (e.key === 'r' || e.key === 'R') refreshAll();
+  else if (e.key === '/') {
+    e.preventDefault();
+    if (tabs[1]) showTab('services', tabs[1]);
+    document.getElementById('svcSearch').focus();
+  }
+});
 function stripAnsi(s) { return (s||'').replace(/\u001b\[[0-9;]*[A-Za-z]/g,''); }
 let sseAbort = null;
 async function startSseStream() {
@@ -3527,6 +3673,31 @@ async function refreshAll() {
   const bm = await api('/api/bookmarks').catch(() => ({bookmarks:[]}));
   bookmarks = bm.bookmarks || [];
   renderBookmarks();
+  checkLatestJob();
+}
+async function checkLatestJob() {
+  const j = await api('/api/jobs/latest').catch(() => null);
+  const banner = document.getElementById('jobBanner');
+  if (!j || !j.jobId) { banner.classList.add('hidden'); return; }
+  const st = (j.status || '').toLowerCase();
+  const active = st === 'running' || st === 'queued' || st === 'pending';
+  if (!active && !jobPollTimer) return;
+  banner.classList.remove('hidden');
+  document.getElementById('jobTitle').textContent = j.title || j.serviceId || 'Job';
+  document.getElementById('jobDetail').textContent = j.message || j.step || j.status || '';
+  const badge = document.getElementById('jobBadge');
+  badge.textContent = j.status || 'Running';
+  badge.className = 'pill ' + (st === 'completed' || st === 'done' || st === 'success' ? 'run' : (st === 'failed' || st === 'error' ? 'stop' : 'upd'));
+  const pct = typeof j.progress === 'number' ? Math.max(8, Math.min(100, j.progress)) : (active ? 45 : 100);
+  const bar = document.getElementById('jobBar');
+  bar.style.width = pct + '%';
+  bar.style.background = st === 'failed' || st === 'error' ? 'var(--red)' : (st === 'completed' || st === 'done' || st === 'success' ? 'var(--green)' : 'var(--cyan)');
+  if (active && !jobPollTimer) {
+    jobPollTimer = setInterval(checkLatestJob, 2500);
+  } else if (!active && jobPollTimer) {
+    clearInterval(jobPollTimer);
+    jobPollTimer = null;
+  }
 }
 function applySnapshot(data) {
   snap = data;
@@ -3634,16 +3805,29 @@ async function delBookmark(id) {
   bookmarks = res.bookmarks || next;
   renderBookmarks();
 }
+function setSvcFilter(f, el) {
+  svcFilter = f;
+  document.querySelectorAll('#tab-services .chip').forEach(c => c.classList.remove('active'));
+  if (el) el.classList.add('active');
+  renderServices();
+}
 function renderServices() {
   if (!snap) return;
   const q = (document.getElementById('svcSearch').value || '').toLowerCase();
   const host = window.location.hostname;
-  const svcs = snap.services.filter(s => s.name.toLowerCase().includes(q) || s.image.toLowerCase().includes(q));
+  const svcs = snap.services.filter(s => {
+    if (q && !(s.name.toLowerCase().includes(q) || s.image.toLowerCase().includes(q))) return false;
+    if (svcFilter === 'running') return s.status === 'RUNNING';
+    if (svcFilter === 'stopped') return s.status !== 'RUNNING';
+    if (svcFilter === 'updates') return Boolean(s.availableUpdateVersion);
+    return true;
+  });
   document.getElementById('svcList').innerHTML = svcs.map(s => {
     const run = s.status === 'RUNNING';
-    const webUrl = (run && s.port) ? `http://${host}:${s.port}` : '';
+    const webUrl = s.customWebUrl || ((run && s.port) ? `http://${host}:${s.port}` : '');
     const initials = esc((s.name || '?').slice(0,2).toUpperCase());
     const cpuBar = Math.min(100, Math.round(s.cpuPercent * 2));
+    const memLimit = Number(s.memoryLimitMb || 0);
     return `<div class="glass svc">
       <div class="row">
         <div class="row" style="gap:10px;min-width:0;">
@@ -3653,21 +3837,25 @@ function renderServices() {
         <span class="pill ${run?'run':'stop'}">${s.status}</span>
       </div>
       <div>
-        <div class="row"><span class="sub">CPU ${s.cpuPercent.toFixed(1)}%</span><span class="sub">${s.memoryMb} MB</span></div>
+        <div class="row"><span class="sub">CPU ${s.cpuPercent.toFixed(1)}%</span><span class="sub">${s.memoryMb} MB${memLimit > 0 ? ` / ${memLimit} MB` : ''}</span></div>
         <div class="bar-track" style="height:5px;"><div class="bar-fill" style="width:${cpuBar}%;background:${run?'#10B981':'#EF4444'};"></div></div>
       </div>
-      ${s.availableUpdateVersion ? `<div><span class="pill upd">↑ Update ${esc(s.availableUpdateVersion)}</span></div>` : ''}
-      ${s.oomKilled ? `<div><span class="pill stop">⚠ OOMKilled (Exit 137)</span></div>` : ''}
+      <div class="row" style="justify-content:flex-start;flex-wrap:wrap;gap:6px;">
+        ${s.availableUpdateVersion ? `<span class="pill upd">↑ Update ${esc(s.availableUpdateVersion)}</span>` : ''}
+        ${s.oomKilled ? `<span class="pill stop">⚠ OOMKilled (Exit 137)</span>` : ''}
+        ${run && memLimit === 0 ? `<span class="pill warn">⚠ Unlimited RAM</span>` : ''}
+      </div>
       <div class="row" style="flex-wrap:wrap;justify-content:flex-start;">
         ${run ? `<button class="btn ghost" onclick="svcAct('${esc(s.id)}','pause')">Pause</button><button class="btn red" onclick="svcAct('${esc(s.id)}','stop')">Stop</button>` : `<button class="btn green" onclick="svcAct('${esc(s.id)}','start')">Start</button>`}
         <button class="btn ghost" onclick="svcAct('${esc(s.id)}','restart')">Restart</button>
+        <button class="btn ghost" onclick="openLimitsModal('${esc(s.id)}','${esc(s.name)}',${memLimit},'${esc(s.restartPolicy||'unless-stopped')}')">Limits</button>
         ${!run ? `<button class="btn" onclick="svcAct('${esc(s.id)}','rollback')">Rollback</button>` : ''}
         ${s.availableUpdateVersion ? `<button class="btn green" onclick="svcAct('${esc(s.id)}','update/start')">Update</button>` : ''}
         ${s.composeProject ? `<button class="btn" onclick="viewYaml('${esc(s.composeProject)}')">YAML</button>` : ''}
-        ${webUrl ? `<a class="btn green" href="${webUrl}" target="_blank" rel="noopener">UI ↗</a>` : ''}
+        ${webUrl ? `<a class="btn green" href="${esc(webUrl)}" target="_blank" rel="noopener">UI ↗</a>` : ''}
       </div>
     </div>`;
-  }).join('');
+  }).join('') || '<div class="sub">No matching containers.</div>';
 }
 async function svcAct(id, act) { await api(`/api/services/${encodeURIComponent(id)}/${act}`, {method:'POST'}); await refreshAll(); }
 async function checkUpdates() { await api('/api/docker/check-updates', {method:'POST'}); await refreshAll(); }
@@ -3693,6 +3881,34 @@ async function fetchMultiLogs() {
   results.forEach(r => r.lines.forEach(l => logLines.push(`[${r.id}] ${stripAnsi(l)}`)));
   renderMultiLogs();
 }
+function syncLogTail() {
+  if (logTailTimer) { clearInterval(logTailTimer); logTailTimer = null; }
+  const btn = document.getElementById('logTailBtn');
+  if (logTailOn) {
+    btn.textContent = '● Live';
+    btn.className = 'btn green';
+    if (!document.getElementById('tab-logs').classList.contains('hidden')) {
+      logTailTimer = setInterval(fetchMultiLogs, 3500);
+    }
+  } else {
+    btn.textContent = '❚❚ Paused';
+    btn.className = 'btn ghost';
+  }
+}
+function toggleLogTail() { logTailOn = !logTailOn; syncLogTail(); }
+function toggleLogWrap() {
+  logWrapOn = !logWrapOn;
+  document.getElementById('logWrapBtn').textContent = logWrapOn ? 'Wrap: On' : 'Wrap: Off';
+  document.getElementById('multiLogsBox').classList.toggle('nowrap', !logWrapOn);
+}
+function downloadMultiLogs() {
+  const blob = new Blob([(lastFilteredLogs || []).join('\n')], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `nodevigil-logs-${new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')}.txt`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
 function renderMultiLogs() {
   const q = (document.getElementById('logSearch').value || '').toLowerCase();
   const lvl = document.getElementById('logLevel').value;
@@ -3703,6 +3919,7 @@ function renderMultiLogs() {
     if (lvl === 'warn') return low.includes('warn') || low.includes('err') || low.includes('fail');
     return true;
   });
+  lastFilteredLogs = filtered;
   const box = document.getElementById('multiLogsBox');
   box.innerHTML = filtered.map(l => {
     const low = l.toLowerCase();
@@ -3771,6 +3988,126 @@ async function fetchHost() {
     ? (`<div class="sub" style="margin-bottom:8px;">This node: <strong>${esc(ts.selfIp||'?')}</strong> (${esc(ts.selfDns||'')})</div>` + ((ts.peers||[]).map(p => `<div style="margin:5px 0;"><span style="color:${p.online?'var(--green)':'var(--muted)'}">●</span> <strong>${esc(p.name)}</strong> (${esc(p.ip)}) • ${esc(p.os)} ${p.relay?`• DERP ${esc(p.relay)}`:'• Direct'}</div>`).join('') || 'No peers.'))
     : 'Tailscale not installed or not running.';
 }
+async function scanTopDisk() {
+  const btn = document.getElementById('diskScanBtn');
+  btn.textContent = 'Scanning...'; btn.disabled = true;
+  try {
+    const res = await api('/api/host/disk-usage');
+    const folders = res.folders || [];
+    const maxMb = Math.max(1, ...folders.map(f => Number(f.sizeMb || 0)));
+    document.getElementById('diskUsageList').innerHTML = folders.map(f => {
+      const mb = Number(f.sizeMb || 0);
+      const label = mb >= 1024 ? (mb / 1024).toFixed(1) + ' GB' : mb + ' MB';
+      const pct = Math.round((mb / maxMb) * 100);
+      return `<div style="margin:7px 0;"><div class="row"><strong style="color:var(--text);">${esc(f.path)}</strong><span>${label}</span></div><div class="bar-track" style="height:6px;"><div class="bar-fill" style="width:${pct}%;background:var(--cyan);"></div></div></div>`;
+    }).join('') || 'No readable folders found.';
+  } catch (e) {
+    document.getElementById('diskUsageList').textContent = 'Error: ' + e.message;
+  } finally {
+    btn.textContent = 'Scan Folders'; btn.disabled = false;
+  }
+}
+async function openBackupsModal() {
+  document.getElementById('backupsModal').classList.remove('hidden');
+  document.getElementById('backupsMeta').textContent = 'Loading snapshots...';
+  try {
+    const res = await api('/api/backups');
+    const list = res.backups || [];
+    document.getElementById('backupsMeta').textContent = `${list.length} snapshot(s) • Total ${Number(res.totalSizeMb || 0).toFixed(2)} MB`;
+    document.getElementById('backupsList').innerHTML = list.map(b => `
+      <div class="subcard row">
+        <div style="min-width:0;">
+          <strong style="font-size:13px;">${esc(b.serviceId)}</strong>
+          <div class="sub">${esc(b.filename)} • ${Number(b.sizeMb||0).toFixed(2)} MB</div>
+        </div>
+        <button class="btn red" onclick="deleteBackupFile('${esc(b.filename)}')">Delete</button>
+      </div>`).join('') || '<div class="sub">No backup archives found yet.</div>';
+  } catch (e) {
+    document.getElementById('backupsMeta').textContent = 'Error: ' + e.message;
+  }
+}
+async function runPinnedBackups() {
+  try {
+    const res = await api('/api/backups/run-pinned', { method:'POST' });
+    document.getElementById('backupsMeta').textContent = res.message || 'Backup started.';
+    setTimeout(openBackupsModal, 2500);
+  } catch (e) {
+    document.getElementById('backupsMeta').textContent = 'Error: ' + e.message;
+  }
+}
+async function deleteBackupFile(filename) {
+  if (!confirm(`Delete backup ${filename}?`)) return;
+  try {
+    await api('/api/backups/delete', { method:'POST', body:JSON.stringify({ filename }) });
+    openBackupsModal();
+  } catch (e) {
+    document.getElementById('backupsMeta').textContent = 'Error: ' + e.message;
+  }
+}
+async function openWebhookModal() {
+  document.getElementById('webhookModal').classList.remove('hidden');
+  document.getElementById('whMsg').textContent = 'Loading...';
+  try {
+    const cfg = await api('/api/webhooks/config');
+    document.getElementById('whUrl').value = cfg.webhookUrl || '';
+    document.getElementById('whCpu').value = cfg.cpuThreshold ?? 92;
+    document.getElementById('whMem').value = cfg.memThreshold ?? 92;
+    document.getElementById('whDisk').value = cfg.diskThreshold ?? 90;
+    document.getElementById('whUpd').checked = Boolean(cfg.notifyUpdates);
+    document.getElementById('whBak').checked = cfg.notifyBackupFailure !== false;
+    document.getElementById('whMsg').textContent = '';
+  } catch (e) {
+    document.getElementById('whMsg').textContent = 'Error: ' + e.message;
+  }
+}
+async function saveWebhookCfg() {
+  document.getElementById('whMsg').textContent = 'Saving...';
+  try {
+    await api('/api/webhooks/config', { method:'POST', body:JSON.stringify({
+      webhookUrl: document.getElementById('whUrl').value.trim(),
+      cpuThreshold: parseInt(document.getElementById('whCpu').value || '92', 10),
+      memThreshold: parseInt(document.getElementById('whMem').value || '92', 10),
+      diskThreshold: parseInt(document.getElementById('whDisk').value || '90', 10),
+      notifyUpdates: document.getElementById('whUpd').checked,
+      notifyBackupFailure: document.getElementById('whBak').checked
+    })});
+    document.getElementById('whMsg').textContent = 'Saved!';
+  } catch (e) {
+    document.getElementById('whMsg').textContent = 'Error: ' + e.message;
+  }
+}
+async function testWebhookCfg() {
+  document.getElementById('whMsg').textContent = 'Sending test...';
+  try {
+    const res = await api('/api/webhooks/test', { method:'POST', body:JSON.stringify({ webhookUrl: document.getElementById('whUrl').value.trim() }) });
+    document.getElementById('whMsg').textContent = res.message || 'Test sent!';
+  } catch (e) {
+    document.getElementById('whMsg').textContent = 'Error: ' + e.message;
+  }
+}
+function openLimitsModal(id, name, memMb, rp) {
+  curLimitsSvcId = id;
+  document.getElementById('limTitle').textContent = `Limits • ${name}`;
+  document.getElementById('limMem').value = memMb > 0 ? memMb : '';
+  document.getElementById('limRestart').value = rp || 'unless-stopped';
+  document.getElementById('limMsg').textContent = '';
+  document.getElementById('limitsModal').classList.remove('hidden');
+}
+async function saveLimits() {
+  document.getElementById('limMsg').textContent = 'Applying...';
+  const memRaw = document.getElementById('limMem').value.trim();
+  const memMb = memRaw === '' ? null : parseInt(memRaw, 10);
+  try {
+    const res = await api(`/api/services/${encodeURIComponent(curLimitsSvcId)}/limits`, {
+      method:'POST',
+      body:JSON.stringify({ memoryLimitMb: memMb, restartPolicy: document.getElementById('limRestart').value })
+    });
+    document.getElementById('limMsg').textContent = res.message || 'Updated!';
+    await refreshAll();
+  } catch (e) {
+    document.getElementById('limMsg').textContent = 'Error: ' + e.message;
+  }
+}
 function esc(s) { return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 if (token) boot();
 </script>
@@ -3835,6 +4172,17 @@ class AgentHandler(BaseHTTPRequestHandler):
         path = parsed.path
         if path in ("/", "/web"):
             return self._send_html(200, _WEB_DASHBOARD_HTML)
+        if path == "/manifest.json":
+            return self._send_json(200, _WEB_MANIFEST_JSON)
+        if path == "/icon.svg":
+            body = _WEB_ICON_SVG.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "image/svg+xml")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if path == "/api/health":
             return self._send_json(200, {"ok": True, "agentVersion": AGENT_VERSION})
         if not self._require_auth():
