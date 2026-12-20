@@ -2,6 +2,14 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [4.2.3] - 2026-12-20
+### Added & Improved
+- **Android App Shortcuts**: Long-press the **NodeVigil** launcher icon to jump straight to **Services**, **Host & S.M.A.R.T.**, or **All Servers Grid**.
+- **Wake-on-LAN in All Servers Grid**: Added a 1-tap **Wake** button directly on offline server cards that have a saved `wolMac`.
+- **Container Resource Limits & Restart Policy (`POST /api/services/<id>/limits`)**: View and update memory limits and restart policies (`unless-stopped`, `always`, `on-failure`, `no`) in **Service Detail**, with an `⚠ Unlimited RAM` warning badge.
+- **Top Disk Consumers (`GET /api/host/disk-usage`)**: On-demand folder size breakdown (`/var/lib/docker`, `/var/log`, `/opt`, `/home`, `/DATA`, `/mnt`, `/tmp`) in **Host → System**.
+- **Severity Filters & Search in `systemd` Logs**: Shared `ALL / WARN+ / ERR` filtering, search, and share support in `systemd` unit logs.
+
 ## [4.2.2] - 2026-12-18
 ### Added & Improved
 - **Central Backup Manager (`GET /api/backups`, `POST /api/backups/delete`, `POST /api/backups/run-pinned`)**: View all `/config` `.tar.gz` snapshots across services, total disk size, and run **Backup All Pinned**, **Restore**, or **Delete** from **Server Settings → Manage All Backups**.

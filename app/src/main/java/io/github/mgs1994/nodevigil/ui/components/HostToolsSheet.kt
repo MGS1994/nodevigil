@@ -96,7 +96,10 @@ fun HostToolsContent(
     onRunQuickCommand: (String) -> Unit = {},
     selectedTabOverride: Int? = null,
     onSelectTabOverride: ((Int) -> Unit)? = null,
-    tailscaleStatus: io.github.mgs1994.nodevigil.data.model.TailscaleStatusInfo? = null
+    tailscaleStatus: io.github.mgs1994.nodevigil.data.model.TailscaleStatusInfo? = null,
+    topDiskFolders: List<io.github.mgs1994.nodevigil.data.model.DiskFolderUsage> = emptyList(),
+    isLoadingTopDisk: Boolean = false,
+    onScanTopDisk: () -> Unit = {}
 ) {
     var localSelectedTab by remember { mutableIntStateOf(0) }
     val selectedTab = selectedTabOverride ?: localSelectedTab
@@ -395,6 +398,54 @@ fun HostToolsContent(
                                             text = if (peer.relay.isNotBlank()) "DERP ${peer.relay}" else "Direct",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ElevatedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Top Disk Consumers",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = onScanTopDisk,
+                                    enabled = !isLoadingTopDisk
+                                ) {
+                                    Text(if (isLoadingTopDisk) "Scanning..." else "Scan")
+                                }
+                            }
+                            if (topDiskFolders.isEmpty()) {
+                                Text(
+                                    text = "Tap Scan to measure /var/lib/docker, /var/log, /DATA, /opt, and /home.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                topDiskFolders.forEach { f ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(f.path, style = MaterialTheme.typography.bodySmall)
+                                        Text(
+                                            text = if (f.sizeMb >= 1024) String.format(Locale.US, "%.1f GB", f.sizeMb / 1024f) else "${f.sizeMb} MB",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                 }

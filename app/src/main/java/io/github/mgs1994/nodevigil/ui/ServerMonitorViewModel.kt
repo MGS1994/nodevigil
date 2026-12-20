@@ -148,7 +148,9 @@ data class ServerMonitorUiState(
     val tailscaleStatus: io.github.mgs1994.nodevigil.data.model.TailscaleStatusInfo? = null,
     val showBackupsManager: Boolean = false,
     val allBackupsInfo: io.github.mgs1994.nodevigil.data.model.AllBackupsInfo = io.github.mgs1994.nodevigil.data.model.AllBackupsInfo(),
-    val isLoadingBackups: Boolean = false
+    val isLoadingBackups: Boolean = false,
+    val topDiskFolders: List<io.github.mgs1994.nodevigil.data.model.DiskFolderUsage> = emptyList(),
+    val isLoadingTopDisk: Boolean = false
 ) {
     val selectedService: ServiceInfo?
         get() = selectedServiceId?.let { id -> services.find { it.id == id } }
@@ -2137,6 +2139,50 @@ class ServerMonitorViewModel(
                 }
                 .onFailure { err ->
                     _uiState.update { it.copy(isWakingServer = false, snackbarMessage = err.message ?: "Wake-on-LAN failed") }
+                }
+        }
+    }
+
+    fun wakeProfile(profile: io.github.mgs1994.nodevigil.data.repository.ServerProfile) {
+        val mac = profile.wolMac.trim()
+        if (mac.isBlank()) {
+            _uiState.update { it.copy(snackbarMessage = "No WoL MAC saved for ${profile.name}") }
+            return
+        }
+        viewModelScope.launch {
+            io.github.mgs1994.nodevigil.data.repository.WakeOnLanHelper
+                .sendMagicPacket(mac, profile.wolBroadcast.ifBlank { "255.255.255.255" })
+                .onSuccess { msg -> _uiState.update { it.copy(snackbarMessage = "Sent Wake packet to ${profile.name}: $msg") } }
+                .onFailure { err -> _uiState.update { it.copy(snackbarMessage = "Wake failed: ${err.message}") } }
+        }
+    }
+
+    fun scanTopDiskFolders() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingTopDisk = true) }
+            repository.fetchTopDiskFolders()
+                .onSuccess { list -> _uiState.update { it.copy(topDiskFolders = list, isLoadingTopDisk = false) } }
+                .onFailure { err ->
+                    _uiState.update { it.copy(isLoadingTopDisk = false, snackbarMessage = "Disk scan failed: ${err.message}") }
+                }
+        }
+    }
+
+    fun updateServiceLimits(serviceId: String, memoryLimitMb: Int?, restartPolicy: String?) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(busyServiceIds = it.busyServiceIds + serviceId) }
+            repository.updateServiceLimits(serviceId, memoryLimitMb, restartPolicy)
+                .onSuccess { msg ->
+                    _uiState.update { it.copy(busyServiceIds = it.busyServiceIds - serviceId, snackbarMessage = msg) }
+                    refresh()
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            busyServiceIds = it.busyServiceIds - serviceId,
+                            snackbarMessage = "Limits update failed: ${err.message}"
+                        )
+                    }
                 }
         }
     }

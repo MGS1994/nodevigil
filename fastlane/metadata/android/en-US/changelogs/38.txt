@@ -1,0 +1,5 @@
+- Android App Shortcuts (long-press launcher icon -> Services, Host & SMART, All Servers Grid)
+- 1-tap Wake-on-LAN button inside All Servers Grid on offline cards with a saved MAC address
+- Container Resource Limits & Restart Policy editor (docker update) in Service Detail with Unlimited RAM warning
+- On-demand Top Disk Consumers folder breakdown in Host -> System
+- Severity filters (ALL/WARN+/ERR) and search in systemd logs

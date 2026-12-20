@@ -82,7 +82,8 @@ fun ServiceDetailSheet(
     onOpenWebUi: (String) -> Unit,
     customUrl: String? = null,
     onSaveCustomUrl: (String) -> Unit = {},
-    onRollback: () -> Unit = {}
+    onRollback: () -> Unit = {},
+    onUpdateLimits: (memoryLimitMb: Int?, restartPolicy: String?) -> Unit = { _, _ -> }
 ) {
     var cmdText by remember(service.id) { mutableStateOf("") }
     var showRemoveConfirm by remember(service.id) { mutableStateOf(false) }
@@ -90,6 +91,9 @@ fun ServiceDetailSheet(
     var showMajorUpgradeConfirm by remember(service.id) { mutableStateOf(false) }
     var showCustomUrlDialog by remember(service.id) { mutableStateOf(false) }
     var customUrlInput by remember(service.id, customUrl) { mutableStateOf(customUrl.orEmpty()) }
+    var showLimitsDialog by remember(service.id) { mutableStateOf(false) }
+    var limitMemInput by remember(service.id, service.memoryLimitMb) { mutableStateOf(if (service.memoryLimitMb > 0) service.memoryLimitMb.toString() else "") }
+    var limitRestart by remember(service.id) { mutableStateOf("unless-stopped") }
     val cmdHistory = remember(service.id) { mutableStateListOf<String>() }
     val clipboard = LocalClipboardManager.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -280,6 +284,18 @@ fun ServiceDetailSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(if (customUrl.isNullOrBlank()) "Set Custom UI ↗ URL" else "Edit Custom UI ↗ URL")
+            }
+
+            if (!readOnly) {
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { showLimitsDialog = true },
+                    enabled = !isBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val memLabel = if (service.memoryLimitMb > 0) "${service.memoryLimitMb} MB" else "⚠ Unlimited RAM"
+                    Text("Resource Limits & Restart ($memLabel)")
+                }
             }
 
             if (!service.majorUpdateTag.isNullOrBlank() && !readOnly) {
@@ -743,6 +759,52 @@ fun ServiceDetailSheet(
             },
             dismissButton = {
                 TextButton(onClick = { showCustomUrlDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showLimitsDialog) {
+        AlertDialog(
+            onDismissRequest = { showLimitsDialog = false },
+            title = { Text("Resource Limits & Restart") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = limitMemInput,
+                        onValueChange = { limitMemInput = it.filter(Char::isDigit).take(6) },
+                        label = { Text("Memory Limit (MB, optional)") },
+                        placeholder = { Text("e.g. 512 or 1024") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("Restart Policy", style = MaterialTheme.typography.labelMedium)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("unless-stopped", "always", "on-failure", "no").forEach { rp ->
+                            FilterChip(
+                                selected = limitRestart == rp,
+                                onClick = { limitRestart = rp },
+                                label = { Text(rp) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val mem = limitMemInput.toIntOrNull()?.takeIf { it >= 16 }
+                    onUpdateLimits(mem, limitRestart)
+                    showLimitsDialog = false
+                }) {
+                    Text("Apply")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLimitsDialog = false }) {
                     Text("Cancel")
                 }
             }

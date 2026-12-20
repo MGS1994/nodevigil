@@ -34,6 +34,10 @@ interface ServerRepository {
         Result.failure(UnsupportedOperationException("Restore not supported"))
     suspend fun rollbackService(serviceId: String): Result<String> =
         Result.failure(UnsupportedOperationException("Rollback requires Server Agent mode"))
+    suspend fun updateServiceLimits(serviceId: String, memoryLimitMb: Int?, restartPolicy: String?): Result<String> =
+        Result.failure(UnsupportedOperationException("Updating container limits requires Server Agent mode"))
+    suspend fun fetchTopDiskFolders(): Result<List<io.github.mgs1994.nodevigil.data.model.DiskFolderUsage>> =
+        Result.success(emptyList())
     suspend fun fetchDockerResources(): Result<io.github.mgs1994.nodevigil.data.model.DockerResourcesInfo> =
         Result.success(io.github.mgs1994.nodevigil.data.model.DockerResourcesInfo())
     suspend fun deleteDockerImage(imageId: String): Result<String> =

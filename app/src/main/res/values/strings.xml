@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">NodeVigil</string>
+    <string name="shortcut_services">Services</string>
+    <string name="shortcut_services_long">Open Services Tab</string>
+    <string name="shortcut_host">Host &amp; SMART</string>
+    <string name="shortcut_host_long">Open Host &amp; SMART</string>
+    <string name="shortcut_servers">All Servers</string>
+    <string name="shortcut_servers_long">Open All Servers Grid</string>
 </resources>

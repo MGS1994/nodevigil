@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="services"
+        android:enabled="true"
+        android:icon="@drawable/ic_nav_services"
+        android:shortcutShortLabel="@string/shortcut_services"
+        android:shortcutLongLabel="@string/shortcut_services_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.mgs1994.nodevigil"
+            android:targetClass="io.github.mgs1994.nodevigil.MainActivity">
+            <extra android:name="extra_open_tab" android:value="1" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="host"
+        android:enabled="true"
+        android:icon="@drawable/ic_nav_host"
+        android:shortcutShortLabel="@string/shortcut_host"
+        android:shortcutLongLabel="@string/shortcut_host_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.mgs1994.nodevigil"
+            android:targetClass="io.github.mgs1994.nodevigil.MainActivity">
+            <extra android:name="extra_open_tab" android:value="3" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="all_servers"
+        android:enabled="true"
+        android:icon="@drawable/ic_dns"
+        android:shortcutShortLabel="@string/shortcut_servers"
+        android:shortcutLongLabel="@string/shortcut_servers_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.mgs1994.nodevigil"
+            android:targetClass="io.github.mgs1994.nodevigil.MainActivity">
+            <extra android:name="extra_open_multi_server" android:value="true" />
+        </intent>
+    </shortcut>
+</shortcuts>

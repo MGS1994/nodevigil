@@ -40,12 +40,17 @@ class MainActivity : FragmentActivity() {
 
         val initialTab = intent?.getIntExtra(
             io.github.mgs1994.nodevigil.widget.NodeVigilWidgetProvider.EXTRA_OPEN_TAB,
-            0
-        ) ?: 0
+            -1
+        )?.takeIf { it >= 0 }
+            ?: intent?.getStringExtra(io.github.mgs1994.nodevigil.widget.NodeVigilWidgetProvider.EXTRA_OPEN_TAB)
+                ?.toIntOrNull()
+            ?: 0
         val openMultiServer = intent?.getBooleanExtra(
             io.github.mgs1994.nodevigil.widget.NodeVigilWidgetProvider.EXTRA_OPEN_MULTI_SERVER,
             false
-        ) == true
+        ) == true || intent?.getStringExtra(
+            io.github.mgs1994.nodevigil.widget.NodeVigilWidgetProvider.EXTRA_OPEN_MULTI_SERVER
+        )?.equals("true", ignoreCase = true) == true
 
         setContent {
             val vm: ServerMonitorViewModel = viewModel(

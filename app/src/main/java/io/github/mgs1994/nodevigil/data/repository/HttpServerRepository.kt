@@ -338,6 +338,37 @@ class HttpServerRepository(
         }
     }
 
+    override suspend fun updateServiceLimits(
+        serviceId: String,
+        memoryLimitMb: Int?,
+        restartPolicy: String?
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                if (memoryLimitMb != null) put("memoryLimitMb", memoryLimitMb)
+                if (!restartPolicy.isNullOrBlank()) put("restartPolicy", restartPolicy)
+            }.toString()
+            val json = requestJson("POST", "$baseUrl/api/services/$serviceId/limits", readTimeoutSec = 30, jsonBody = body)
+            json.optString("message", "Updated limits for $serviceId")
+        }
+    }
+
+    override suspend fun fetchTopDiskFolders(): Result<List<io.github.mgs1994.nodevigil.data.model.DiskFolderUsage>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val json = requestJson("GET", "$baseUrl/api/host/disk-usage", readTimeoutSec = 15)
+            val arr = json.optJSONArray("folders") ?: JSONArray()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val p = obj.optString("path", "").trim()
+                    if (p.isNotEmpty()) {
+                        add(io.github.mgs1994.nodevigil.data.model.DiskFolderUsage(path = p, sizeMb = obj.optInt("sizeMb", 0)))
+                    }
+                }
+            }
+        }
+    }
+
     override suspend fun fetchDockerResources(): Result<io.github.mgs1994.nodevigil.data.model.DockerResourcesInfo> = withContext(Dispatchers.IO) {
         runCatching {
             val json = requestJson("GET", "$baseUrl/api/docker/resources")

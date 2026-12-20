@@ -632,6 +632,42 @@ class SecurityRegressionTests(unittest.TestCase):
                         self.assertTrue(res["rebootRequired"])
                         self.assertEqual(res["osUpdatesCount"], 2)
 
+    def test_update_container_limits_and_top_disk_consumers(self):
+        with self.assertRaises(ValueError):
+            server_agent._update_container_limits("my-svc", restart_policy="invalid-policy")
+        with self.assertRaises(ValueError):
+            server_agent._update_container_limits("my-svc", memory_limit_mb=None, restart_policy=None)
+
+        captured_cmd = []
+
+        def fake_run(cmd, timeout=15):
+            captured_cmd.append(cmd)
+            return (0, "", "")
+
+        with mock.patch.object(server_agent, "run_cmd", side_effect=fake_run):
+            server_agent._update_container_limits("jellyfin", memory_limit_mb=512, restart_policy="unless-stopped")
+        self.assertEqual(
+            captured_cmd[0],
+            ["docker", "update", "--restart=unless-stopped", "--memory=512m", "--memory-swap=512m", "jellyfin"],
+        )
+
+        def fake_du(cmd, timeout=6):
+            target = cmd[-1]
+            if target == "/var/lib/docker":
+                return (0, "4500\t/var/lib/docker\n", "")
+            if target == "/var/log":
+                return (0, "120\t/var/log\n", "")
+            return (1, "", "")
+
+        with mock.patch("os.path.isdir", side_effect=lambda p: p in ("/var/lib/docker", "/var/log")), \
+             mock.patch.object(server_agent, "run_cmd", side_effect=fake_du):
+            res = server_agent.get_top_disk_consumers()
+        folders = res["folders"]
+        self.assertEqual(folders[0]["path"], "/var/lib/docker")
+        self.assertEqual(folders[0]["sizeMb"], 4500)
+        self.assertEqual(folders[1]["path"], "/var/log")
+        self.assertEqual(folders[1]["sizeMb"], 120)
+
 
 if __name__ == "__main__":
     unittest.main()

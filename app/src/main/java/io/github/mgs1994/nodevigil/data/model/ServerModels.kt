@@ -308,6 +308,12 @@ data class AllBackupsInfo(
 )
 
 @Immutable
+data class DiskFolderUsage(
+    val path: String,
+    val sizeMb: Int
+)
+
+@Immutable
 data class CustomBookmark(
     val id: String,
     val title: String,

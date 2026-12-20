@@ -621,7 +621,10 @@ fun ServerDashboardScreen(
                                 onRunQuickCommand = viewModel::runQuickHostCommand,
                                 selectedTabOverride = hostSubTab,
                                 onSelectTabOverride = { hostSubTab = it },
-                                tailscaleStatus = uiState.tailscaleStatus
+                                tailscaleStatus = uiState.tailscaleStatus,
+                                topDiskFolders = uiState.topDiskFolders,
+                                isLoadingTopDisk = uiState.isLoadingTopDisk,
+                                onScanTopDisk = viewModel::scanTopDiskFolders
                             )
                         }
                     }
@@ -648,6 +651,7 @@ fun ServerDashboardScreen(
             customUrl = uiState.serverConfig.customServiceUrls[selected.id],
             onSaveCustomUrl = { url -> viewModel.setCustomServiceUrl(selected.id, url) },
             onRollback = { viewModel.rollbackService(selected.id) },
+            onUpdateLimits = { mem, rp -> viewModel.updateServiceLimits(selected.id, mem, rp) },
             isBusy = selected.id in uiState.busyServiceIds,
             readOnly = readOnly,
             execDisabled = execDisabled,
@@ -953,6 +957,7 @@ fun ServerDashboardScreen(
             summaries = uiState.multiServerSummaries,
             isLoading = uiState.isLoadingMultiServer,
             onRefresh = viewModel::refreshMultiServerGrid,
+            onWakeProfile = viewModel::wakeProfile,
             onSelectProfile = { profile ->
                 viewModel.dismissMultiServerGrid()
                 viewModel.saveServerConfig(

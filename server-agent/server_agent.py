@@ -34,7 +34,7 @@ import time
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "4.2.2"
+AGENT_VERSION = "4.2.3"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -453,6 +453,51 @@ def get_host_metrics():
 
 _OS_UPD_CACHE_LOCK = threading.Lock()
 _OS_UPD_CACHE = (0.0, {"osUpdatesCount": 0, "rebootRequired": False})
+
+
+def get_top_disk_consumers():
+    candidates = ["/var/lib/docker", "/var/log", "/opt", "/home", "/DATA", "/mnt", "/tmp"]
+    existing = [p for p in candidates if os.path.isdir(p)]
+    results = []
+    for path in existing:
+        rc, out, _ = run_cmd(["du", "-sm", path], timeout=6)
+        if rc == 0 and out:
+            first_line = out.strip().splitlines()[0]
+            parts = first_line.split(None, 1)
+            if parts and parts[0].isdigit():
+                results.append({"path": path, "sizeMb": int(parts[0])})
+    results.sort(key=lambda x: x["sizeMb"], reverse=True)
+    return {"folders": results}
+
+
+_ALLOWED_RESTART_POLICIES = {"no", "always", "unless-stopped", "on-failure"}
+
+
+def _update_container_limits(service_id, memory_limit_mb=None, restart_policy=None):
+    cmd = ["docker", "update"]
+    applied = []
+    if restart_policy is not None and str(restart_policy).strip():
+        rp = str(restart_policy).strip().lower()
+        if rp not in _ALLOWED_RESTART_POLICIES:
+            raise ValueError(f"Unsupported restart policy: {rp}")
+        cmd.append(f"--restart={rp}")
+        applied.append(f"restart={rp}")
+    if memory_limit_mb is not None:
+        mem = int(memory_limit_mb)
+        if mem == 0:
+            pass
+        elif mem < 16 or mem > 1_048_576:
+            raise ValueError("Memory limit must be 0 (unchanged) or between 16 and 1048576 MB")
+        else:
+            cmd.extend([f"--memory={mem}m", f"--memory-swap={mem}m"])
+            applied.append(f"memory={mem}MB")
+    if not applied:
+        raise ValueError("Specify memoryLimitMb or restartPolicy to update")
+    cmd.append(service_id)
+    rc, _, err = run_cmd(cmd, timeout=20)
+    if rc != 0:
+        raise RuntimeError(err or "docker update failed")
+    return f"Updated {service_id} ({', '.join(applied)})"
 
 
 def get_os_update_status():
@@ -3807,6 +3852,9 @@ class AgentHandler(BaseHTTPRequestHandler):
         if path == "/api/tailscale":
             return self._send_json(200, get_tailscale_status())
 
+        if path == "/api/host/disk-usage":
+            return self._send_json(200, get_top_disk_consumers())
+
         if path == "/api/status":
             try:
                 return self._send_json(200, get_cached_snapshot())
@@ -4737,6 +4785,33 @@ class AgentHandler(BaseHTTPRequestHandler):
                 return self._send_json(200, match or {"message": f"Upgraded {service_id} to :{target_tag}"})
             except PermissionError as e:
                 return self._send_json(403, {"error": str(e)})
+            except ValueError as e:
+                return self._send_json(400, {"error": str(e)})
+            except LookupError as e:
+                return self._send_json(404, {"error": str(e)})
+            except Exception as e:
+                return self._send_json(500, {"error": str(e)})
+
+        m_limits = re.match(r"^/api/services/([^/]+)/limits$", path)
+        if m_limits:
+            if READ_ONLY:
+                return self._send_json(403, {"error": "Agent is running in READ_ONLY mode"})
+            service_id = m_limits.group(1)
+            try:
+                validate_service_id(service_id)
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                raw_body = self.rfile.read(min(length, 8192)).decode("utf-8", errors="replace") if length > 0 else "{}"
+                payload = json.loads(raw_body or "{}")
+                if not isinstance(payload, dict):
+                    raise ValueError("Invalid JSON body")
+                msg = _update_container_limits(
+                    service_id,
+                    memory_limit_mb=payload.get("memoryLimitMb"),
+                    restart_policy=payload.get("restartPolicy"),
+                )
+                self._audit("service_limits_update", f"{service_id} {msg}")
+                refresh_snapshot_cache()
+                return self._send_json(200, {"message": msg})
             except ValueError as e:
                 return self._send_json(400, {"error": str(e)})
             except LookupError as e:

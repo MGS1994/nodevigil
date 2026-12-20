@@ -60,6 +60,7 @@ fun MultiServerGridDialog(
     isLoading: Boolean,
     onRefresh: () -> Unit,
     onSelectProfile: (ServerProfile) -> Unit,
+    onWakeProfile: ((ServerProfile) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     Dialog(
@@ -200,13 +201,28 @@ fun MultiServerGridDialog(
                                             )
                                         }
                                         !summary.online -> {
-                                            Text(
-                                                text = "Offline: ${summary.error ?: "Unreachable"}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = StatusColors.stopped,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Offline: ${summary.error ?: "Unreachable"}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = StatusColors.stopped,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                if (onWakeProfile != null && profile.wolMac.isNotBlank()) {
+                                                    androidx.compose.material3.OutlinedButton(
+                                                        onClick = { onWakeProfile(profile) },
+                                                        modifier = Modifier.padding(start = 8.dp)
+                                                    ) {
+                                                        Text("Wake", style = MaterialTheme.typography.labelSmall)
+                                                    }
+                                                }
+                                            }
                                         }
                                         else -> {
                                             Row(
