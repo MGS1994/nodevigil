@@ -138,6 +138,7 @@ data class ServerMonitorUiState(
     val multiServerSummaries: Map<String, io.github.mgs1994.nodevigil.ui.components.MultiServerSummary> = emptyMap(),
     val isLoadingMultiServer: Boolean = false,
     val bookmarks: List<io.github.mgs1994.nodevigil.data.model.CustomBookmark> = emptyList(),
+    val bookmarkProbes: Map<String, io.github.mgs1994.nodevigil.data.model.BookmarkProbe> = emptyMap(),
     val showMultiLogsDialog: Boolean = false,
     val multiLogsSelectedIds: Set<String> = emptySet(),
     val multiLogsLines: List<String> = emptyList(),
@@ -1279,6 +1280,9 @@ class ServerMonitorViewModel(
         viewModelScope.launch {
             repository.fetchBookmarks().onSuccess { list ->
                 _uiState.update { it.copy(bookmarks = list) }
+            }
+            repository.fetchBookmarkProbes().onSuccess { probes ->
+                _uiState.update { it.copy(bookmarkProbes = probes) }
             }
         }
     }

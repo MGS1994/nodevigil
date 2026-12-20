@@ -810,6 +810,33 @@ class HttpServerRepository(
         }
     }
 
+    override suspend fun fetchBookmarkProbes(): Result<Map<String, io.github.mgs1994.nodevigil.data.model.BookmarkProbe>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val json = requestJson("GET", "$baseUrl/api/probes", readTimeoutSec = 8)
+            val arr = json.optJSONArray("probes") ?: JSONArray()
+            buildMap {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id", "").trim()
+                    if (id.isEmpty()) continue
+                    val okVal = if (o.isNull("ok")) null else o.optBoolean("ok")
+                    val upVal = if (o.isNull("uptime24h")) null else o.optDouble("uptime24h")
+                    put(
+                        id,
+                        io.github.mgs1994.nodevigil.data.model.BookmarkProbe(
+                            id = id,
+                            ok = okVal,
+                            latencyMs = o.optInt("latencyMs", 0),
+                            statusCode = o.optInt("statusCode", 0),
+                            uptime24h = upVal,
+                            error = o.optString("error", "")
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     override suspend fun fetchAllBackups(): Result<io.github.mgs1994.nodevigil.data.model.AllBackupsInfo> = withContext(Dispatchers.IO) {
         runCatching { parseAllBackups(requestJson("GET", "$baseUrl/api/backups", readTimeoutSec = 10)) }
     }

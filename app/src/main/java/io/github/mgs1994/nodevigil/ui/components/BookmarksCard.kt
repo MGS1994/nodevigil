@@ -31,8 +31,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.mgs1994.nodevigil.data.model.BookmarkProbe
 import io.github.mgs1994.nodevigil.data.model.CustomBookmark
 import io.github.mgs1994.nodevigil.ui.theme.StatusColors
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
 
 @Composable
 fun BookmarksCard(
@@ -40,7 +44,8 @@ fun BookmarksCard(
     readOnly: Boolean,
     onOpenUrl: (String) -> Unit,
     onAddBookmark: (title: String, url: String, tag: String) -> Unit,
-    onDeleteBookmark: (String) -> Unit
+    onDeleteBookmark: (String) -> Unit,
+    probesById: Map<String, BookmarkProbe> = emptyMap()
 ) {
     var showAdd by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
@@ -105,7 +110,18 @@ fun BookmarksCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
+                                val probe = probesById[bm.id]
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (probe?.ok != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .background(
+                                                    if (probe.ok) StatusColors.running else StatusColors.stopped,
+                                                    CircleShape
+                                                )
+                                        )
+                                    }
                                     Text(
                                         text = bm.title,
                                         style = MaterialTheme.typography.bodyMedium,
@@ -118,6 +134,22 @@ fun BookmarksCard(
                                             text = bm.tag,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    if (probe?.ok != null) {
+                                        val statusText = buildString {
+                                            if (probe.ok) append("${probe.latencyMs}ms")
+                                            else append(probe.error.ifBlank { "Down" })
+                                            if (probe.uptime24h != null) {
+                                                append(" • ${"%.1f".format(probe.uptime24h)}%")
+                                            }
+                                        }
+                                        Text(
+                                            text = statusText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (probe.ok) StatusColors.running else StatusColors.stopped,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }

@@ -321,7 +321,8 @@ internal fun LazyListScope.overviewTabItems(
                 readOnly = readOnly || uiState.serverConfig.connectionMode != ConnectionMode.AGENT,
                 onOpenUrl = openUrl,
                 onAddBookmark = viewModel::addBookmark,
-                onDeleteBookmark = viewModel::deleteBookmark
+                onDeleteBookmark = viewModel::deleteBookmark,
+                probesById = uiState.bookmarkProbes
             )
         }
 

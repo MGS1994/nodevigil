@@ -1,0 +1,4 @@
+- Built-in uptime probes in server_agent.py (no Uptime Kuma required): checks saved Homelab Bookmarks every 60s
+- Tracks latency (ms), status code, and 24h uptime % in SQLite (probe_history, 7-day retention)
+- Sends webhook alerts (ntfy/Discord/Gotify/Telegram) after 2 consecutive failures and on recovery
+- Live green/red status dots, latency, and 24h uptime % on Android and Desktop Web UI (:8085) Bookmarks cards

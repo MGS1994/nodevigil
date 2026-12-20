@@ -685,6 +685,37 @@ class SecurityRegressionTests(unittest.TestCase):
         ):
             self.assertIn(marker, html)
 
+    def test_builtin_bookmark_probes_and_alerts(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = os.path.join(tmpdir, "history.db")
+            bms = [{"id": "bm_router", "title": "Router", "url": "http://192.168.1.1", "tag": "net"}]
+            sent = []
+            with mock.patch.object(server_agent, "_HISTORY_DB_PATH", db_path), \
+                 mock.patch.object(server_agent, "_get_bookmarks", return_value=bms), \
+                 mock.patch.object(server_agent, "send_push_webhook", side_effect=lambda t, m: sent.append((t, m))):
+                server_agent._init_history_db()
+                server_agent._PROBE_FAIL_COUNTS.clear()
+                server_agent._PROBE_DOWN_ALERTED.clear()
+                server_agent._PROBE_LAST_RESULTS.clear()
+
+                with mock.patch.object(server_agent, "_probe_http_target", return_value=(False, 250, 0, "timed out")):
+                    server_agent._run_bookmark_probes_once()
+                    self.assertEqual(len(sent), 0)  # waits for 2 consecutive failures
+                    server_agent._run_bookmark_probes_once()
+                    self.assertEqual(len(sent), 1)
+                    self.assertIn("Down", sent[0][0])
+
+                with mock.patch.object(server_agent, "_probe_http_target", return_value=(True, 12, 200, "")):
+                    server_agent._run_bookmark_probes_once()
+                    self.assertEqual(len(sent), 2)
+                    self.assertIn("Recovered", sent[1][0])
+
+                summary = server_agent._get_probes_summary()["probes"]
+                self.assertEqual(len(summary), 1)
+                self.assertTrue(summary[0]["ok"])
+                self.assertEqual(summary[0]["latencyMs"], 12)
+                self.assertEqual(summary[0]["uptime24h"], 33.3)
+
 
 if __name__ == "__main__":
     unittest.main()

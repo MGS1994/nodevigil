@@ -31,10 +31,11 @@ import tarfile
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "4.2.4"
+AGENT_VERSION = "4.2.5"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -901,6 +902,19 @@ def _init_history_db():
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS probe_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                bookmark_id TEXT NOT NULL,
+                ts_ms INTEGER NOT NULL,
+                ok INTEGER NOT NULL,
+                latency_ms INTEGER NOT NULL,
+                status_code INTEGER NOT NULL
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_probe_bm_ts ON probe_history (bookmark_id, ts_ms)")
         conn.commit()
 
 
@@ -3089,6 +3103,134 @@ def _save_bookmarks(items):
     return cleaned
 
 
+_PROBE_LOCK = threading.Lock()
+_PROBE_FAIL_COUNTS = {}
+_PROBE_DOWN_ALERTED = set()
+_PROBE_LAST_RESULTS = {}
+
+
+def _probe_http_target(url, timeout=5):
+    t0 = time.monotonic()
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    req = urllib.request.Request(url, method="GET", headers={"User-Agent": f"NodeVigil-Probe/{AGENT_VERSION}"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+            code = int(getattr(resp, "status", resp.getcode()) or 200)
+            ms = int((time.monotonic() - t0) * 1000)
+            ok = 200 <= code < 400 or code in (401, 403)
+            return ok, ms, code, ""
+    except urllib.error.HTTPError as e:
+        ms = int((time.monotonic() - t0) * 1000)
+        code = int(e.code or 0)
+        ok = code in (401, 403)
+        return ok, ms, code, ("" if ok else f"HTTP {code}")
+    except Exception as e:
+        ms = int((time.monotonic() - t0) * 1000)
+        return False, ms, 0, str(e)[:120]
+
+
+def _record_probe_result(bookmark_id, ok, latency_ms, status_code, ts_ms=None):
+    now_ms = int(time.time() * 1000) if ts_ms is None else int(ts_ms)
+    cutoff_ms = now_ms - (7 * 24 * 3600 * 1000)
+    try:
+        with sqlite3.connect(_HISTORY_DB_PATH) as conn:
+            conn.execute(
+                "INSERT INTO probe_history (bookmark_id, ts_ms, ok, latency_ms, status_code) VALUES (?, ?, ?, ?, ?)",
+                (str(bookmark_id), now_ms, 1 if ok else 0, max(0, int(latency_ms)), int(status_code)),
+            )
+            conn.execute("DELETE FROM probe_history WHERE ts_ms < ?", (cutoff_ms,))
+            conn.commit()
+    except Exception as e:
+        logger.debug("probe_history write failed: %s", e)
+
+
+def _get_probes_summary():
+    bookmarks = _get_bookmarks()
+    since_24h = int(time.time() * 1000) - (24 * 3600 * 1000)
+    stats = {}
+    try:
+        with sqlite3.connect(_HISTORY_DB_PATH) as conn:
+            rows = conn.execute(
+                "SELECT bookmark_id, COUNT(*), SUM(ok) FROM probe_history WHERE ts_ms >= ? GROUP BY bookmark_id",
+                (since_24h,),
+            ).fetchall()
+            for bm_id, total, ok_sum in rows:
+                if total and total > 0:
+                    stats[bm_id] = round((float(ok_sum or 0) / float(total)) * 100.0, 1)
+    except Exception:
+        pass
+    out = []
+    with _PROBE_LOCK:
+        for bm in bookmarks:
+            bid = str(bm.get("id") or "")
+            last = _PROBE_LAST_RESULTS.get(bid, {})
+            out.append({
+                "id": bid,
+                "title": bm.get("title", ""),
+                "url": bm.get("url", ""),
+                "ok": bool(last.get("ok")) if last else None,
+                "latencyMs": int(last.get("latencyMs", 0)) if last else 0,
+                "statusCode": int(last.get("statusCode", 0)) if last else 0,
+                "lastCheckMs": int(last.get("lastCheckMs", 0)) if last else 0,
+                "error": str(last.get("error", "")) if last else "",
+                "uptime24h": stats.get(bid),
+            })
+    return {"probes": out}
+
+
+def _run_bookmark_probes_once():
+    bookmarks = _get_bookmarks()
+    if not bookmarks:
+        return
+    for bm in bookmarks:
+        bid = str(bm.get("id") or "")
+        url = str(bm.get("url") or "").strip()
+        title = str(bm.get("title") or url)
+        if not bid or not url:
+            continue
+        ok, ms, code, err = _probe_http_target(url, timeout=5)
+        now_ms = int(time.time() * 1000)
+        _record_probe_result(bid, ok, ms, code, ts_ms=now_ms)
+        notify = None
+        with _PROBE_LOCK:
+            _PROBE_LAST_RESULTS[bid] = {
+                "ok": ok,
+                "latencyMs": ms,
+                "statusCode": code,
+                "lastCheckMs": now_ms,
+                "error": err,
+            }
+            if ok:
+                _PROBE_FAIL_COUNTS[bid] = 0
+                if bid in _PROBE_DOWN_ALERTED:
+                    _PROBE_DOWN_ALERTED.discard(bid)
+                    notify = (f"NodeVigil: {title} Recovered", f"{url} is back UP ({ms}ms)")
+            else:
+                fails = _PROBE_FAIL_COUNTS.get(bid, 0) + 1
+                _PROBE_FAIL_COUNTS[bid] = fails
+                if fails >= 2 and bid not in _PROBE_DOWN_ALERTED:
+                    _PROBE_DOWN_ALERTED.add(bid)
+                    reason = err or (f"HTTP {code}" if code else "Unreachable")
+                    notify = (f"NodeVigil: {title} Down", f"{url} failed {fails} checks ({reason})")
+        if notify:
+            try:
+                send_push_webhook(notify[0], notify[1])
+            except Exception:
+                pass
+
+
+def _background_probe_loop():
+    time.sleep(8)
+    while True:
+        try:
+            _run_bookmark_probes_once()
+        except Exception as e:
+            logger.debug("bookmark probe loop error: %s", e)
+        time.sleep(60)
+
+
 _WEB_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
   <rect width="192" height="192" rx="44" fill="#07090F"/>
   <circle cx="96" cy="96" r="66" fill="none" stroke="#1E293B" stroke-width="12"/>
@@ -3529,7 +3671,7 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
 <script>
 const LS_KEY = 'nodevigil_api_token';
 let token = localStorage.getItem(LS_KEY) || '';
-let snap = null, bookmarks = [], selectedLogSvcs = new Set(), logLines = [], pollTimer = null;
+let snap = null, bookmarks = [], probesById = {}, selectedLogSvcs = new Set(), logLines = [], pollTimer = null;
 let histRange = 'live', cpuHist = [], memHist = [], rxHist = [], txHist = [];
 let curComposeProj = '', curComposeMode = 'yaml';
 let svcFilter = 'all', logTailOn = true, logTailTimer = null, logWrapOn = true, lastFilteredLogs = [];
@@ -3672,6 +3814,9 @@ async function refreshAll() {
   applySnapshot(data);
   const bm = await api('/api/bookmarks').catch(() => ({bookmarks:[]}));
   bookmarks = bm.bookmarks || [];
+  const pr = await api('/api/probes').catch(() => ({probes:[]}));
+  probesById = {};
+  (pr.probes || []).forEach(p => { probesById[p.id] = p; });
   renderBookmarks();
   checkLatestJob();
 }
@@ -3775,16 +3920,20 @@ function applySnapshot(data) {
 function renderBookmarks() {
   const el = document.getElementById('bmList');
   if (!bookmarks.length) { el.innerHTML = '<div class="sub">No custom bookmarks yet. Click "+ Add Bookmark" to pin your Router, Proxmox, NAS, or CasaOS.</div>'; return; }
-  el.innerHTML = bookmarks.map(b => `
-    <div class="subcard">
+  el.innerHTML = bookmarks.map(b => {
+    const p = probesById[b.id];
+    const dot = !p || p.ok === null ? '' : `<span style="color:${p.ok?'var(--green)':'var(--red)'};margin-right:5px;" title="${p.ok?'Online':'Offline'}">●</span>`;
+    const meta = !p || p.ok === null ? '' : `<span class="sub" style="margin-left:6px;color:${p.ok?'var(--green)':'var(--red)'};">${p.ok ? p.latencyMs + 'ms' : (esc(p.error)||'Down')}${p.uptime24h!=null ? ' • ' + p.uptime24h.toFixed(1) + '%' : ''}</span>`;
+    return `<div class="subcard">
       <div class="row">
-        <div style="min-width:0;"><strong style="font-size:14px;">${esc(b.title)}</strong> ${b.tag?`<span class="pill upd">${esc(b.tag)}</span>`:''}<div class="sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(b.url)}</div></div>
+        <div style="min-width:0;">${dot}<strong style="font-size:14px;">${esc(b.title)}</strong> ${b.tag?`<span class="pill upd">${esc(b.tag)}</span>`:''}${meta}<div class="sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(b.url)}</div></div>
         <div class="row">
           <a class="btn" href="${esc(b.url)}" target="_blank" rel="noopener">Open ↗</a>
           <button class="btn red" onclick="delBookmark('${esc(b.id)}')">✕</button>
         </div>
       </div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }
 function toggleBmForm() { document.getElementById('bmForm').classList.toggle('hidden'); }
 async function addBookmark() {
@@ -4190,6 +4339,9 @@ class AgentHandler(BaseHTTPRequestHandler):
 
         if path == "/api/bookmarks":
             return self._send_json(200, {"bookmarks": _get_bookmarks()})
+
+        if path == "/api/probes":
+            return self._send_json(200, _get_probes_summary())
 
         if path == "/api/backups":
             return self._send_json(200, _list_all_backups())
@@ -5342,6 +5494,7 @@ if __name__ == "__main__":
     _validate_startup_config()
     _init_history_db()
     threading.Thread(target=_background_collector, daemon=True).start()
+    threading.Thread(target=_background_probe_loop, daemon=True).start()
     server = ThreadingHTTPServer((HOST, PORT), AgentHandler)
     scheme = "http"
     if TLS_CERT and TLS_KEY:

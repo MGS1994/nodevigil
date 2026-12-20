@@ -322,6 +322,16 @@ data class CustomBookmark(
 )
 
 @Immutable
+data class BookmarkProbe(
+    val id: String,
+    val ok: Boolean?,
+    val latencyMs: Int = 0,
+    val statusCode: Int = 0,
+    val uptime24h: Double? = null,
+    val error: String = ""
+)
+
+@Immutable
 data class WebhookConfigInfo(
     val webhookUrl: String = "",
     val cpuThreshold: Int = 92,
