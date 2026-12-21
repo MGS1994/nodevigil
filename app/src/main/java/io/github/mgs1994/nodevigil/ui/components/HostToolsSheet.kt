@@ -507,13 +507,13 @@ fun HostToolsContent(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    OutlinedButton(
+                                    androidx.compose.material3.OutlinedButton(
                                         onClick = { pendingPowerAction = "reboot" },
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Text("↻ Reboot")
                                     }
-                                    OutlinedButton(
+                                    androidx.compose.material3.OutlinedButton(
                                         onClick = { pendingPowerAction = "shutdown" },
                                         modifier = Modifier.weight(1f)
                                     ) {
