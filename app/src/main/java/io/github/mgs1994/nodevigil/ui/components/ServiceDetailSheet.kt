@@ -789,15 +789,15 @@ fun ServiceDetailSheet(
         val knownInstalled = remember(showAppPickerDialog) {
             KNOWN_HOMELAB_APPS.filter { (_, pkg) -> pm.getLaunchIntentForPackage(pkg) != null }
         }
-        val allInstalled = remember(showAllInstalledApps) {
+        val allInstalled: List<Pair<String, String>> = remember(showAllInstalledApps) {
             if (!showAllInstalledApps) emptyList()
-            else runCatching {
+            else runCatching<List<Pair<String, String>>> {
                 val intent = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
                 pm.queryIntentActivities(intent, 0)
                     .mapNotNull { ri ->
                         val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
                         val label = ri.loadLabel(pm).toString()
-                        label to pkg
+                        Pair(label, pkg)
                     }
                     .distinctBy { it.second }
                     .sortedBy { it.first.lowercase() }
