@@ -785,6 +785,7 @@ fun ServiceDetailSheet(
     }
 
     if (showAppPickerDialog) {
+        val context = androidx.compose.ui.platform.LocalContext.current
         val pm = context.packageManager
         val knownInstalled = remember(showAppPickerDialog) {
             KNOWN_HOMELAB_APPS.filter { (_, pkg) -> pm.getLaunchIntentForPackage(pkg) != null }
@@ -794,13 +795,13 @@ fun ServiceDetailSheet(
             else runCatching<List<Pair<String, String>>> {
                 val intent = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
                 pm.queryIntentActivities(intent, 0)
-                    .mapNotNull { ri ->
+                    .mapNotNull { ri: android.content.pm.ResolveInfo ->
                         val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
                         val label = ri.loadLabel(pm).toString()
                         Pair(label, pkg)
                     }
-                    .distinctBy { it.second }
-                    .sortedBy { it.first.lowercase() }
+                    .distinctBy { pair -> pair.second }
+                    .sortedBy { pair -> pair.first.lowercase() }
             }.getOrDefault(emptyList())
         }
         AlertDialog(
