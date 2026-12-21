@@ -55,6 +55,7 @@ data class ServerStatus(
     val execDisabled: Boolean = false,
     val execEnabled: Boolean = false,
     val stackDeployEnabled: Boolean = false,
+    val powerEnabled: Boolean = false,
     val tlsEnabled: Boolean = false,
     val usedHostPorts: List<Int> = emptyList(),
     val osUpdatesCount: Int = 0,

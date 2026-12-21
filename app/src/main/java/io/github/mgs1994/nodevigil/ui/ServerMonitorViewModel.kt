@@ -956,6 +956,33 @@ class ServerMonitorViewModel(
         }
     }
 
+    fun setCustomServiceApp(serviceId: String, packageName: String) {
+        val clean = packageName.trim()
+        val nextMap = currentConfig.customServiceApps.toMutableMap()
+        if (clean.isEmpty()) nextMap.remove(serviceId) else nextMap[serviceId] = clean
+        val updated = currentConfig.copy(customServiceApps = nextMap)
+        currentConfig = updated
+        configStore?.save(updated)
+        _uiState.update {
+            it.copy(
+                serverConfig = updated,
+                snackbarMessage = if (clean.isEmpty()) "Reset to Browser URL" else "Linked native app"
+            )
+        }
+    }
+
+    fun triggerHostPower(action: String) {
+        viewModelScope.launch {
+            repository.triggerHostPower(action)
+                .onSuccess { msg ->
+                    _uiState.update { it.copy(snackbarMessage = msg) }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(snackbarMessage = err.message ?: "Power action failed") }
+                }
+        }
+    }
+
     fun majorUpgradeService(serviceId: String, targetTag: String) {
         performServiceAction(
             serviceId = serviceId,

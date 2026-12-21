@@ -716,6 +716,15 @@ class SecurityRegressionTests(unittest.TestCase):
                 self.assertEqual(summary[0]["latencyMs"], 12)
                 self.assertEqual(summary[0]["uptime24h"], 33.3)
 
+    def test_host_power_is_opt_in_and_validates_action(self):
+        self.assertFalse(server_agent.ALLOW_POWER)
+        with self.assertRaises(ValueError):
+            server_agent._execute_host_power("hibernate")
+        with mock.patch.object(server_agent, "run_cmd", return_value=(0, "", "")) as m_run:
+            used = server_agent._execute_host_power("reboot")
+            self.assertEqual(used, ["systemctl", "reboot"])
+            m_run.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,2 @@
+- Per-Service "Open In App" picker in Service Detail (auto-detects NotJustFin, ArrDock, Jellyfin, Findroid, Streamyfin, Audiobookshelf, Immich, Home Assistant, Nextcloud, Bitwarden/Vaultwarden + any installed app picker with URL fallback)
+- Opt-in Server Reboot & Shutdown (ALLOW_POWER=false by default) via POST /api/host/power with audit log, webhook alert, 1.5s delay, and confirmation dialogs on Android Host -> System and Desktop Web UI (:8085)

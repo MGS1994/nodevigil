@@ -55,6 +55,7 @@ data class ServerConfig(
     val dynamicColorsEnabled: Boolean = false,
     val hasCompletedOnboarding: Boolean = false,
     val customServiceUrls: Map<String, String> = emptyMap(),
+    val customServiceApps: Map<String, String> = emptyMap(),
     val quietHoursEnabled: Boolean = false,
     val quietHoursStartHour: Int = 23,
     val quietHoursEndHour: Int = 7,
@@ -206,6 +207,15 @@ class SharedPrefsServerConfigStore(context: Context) : ServerConfigStore {
                     }
                 }
             }.getOrDefault(emptyMap()),
+            customServiceApps = runCatching {
+                val obj = JSONObject(source.getString(KEY_CUSTOM_SERVICE_APPS, "{}") ?: "{}")
+                buildMap {
+                    obj.keys().forEach { k ->
+                        val v = obj.optString(k, "").trim()
+                        if (v.isNotEmpty()) put(k, v)
+                    }
+                }
+            }.getOrDefault(emptyMap()),
             quietHoursEnabled = source.getBoolean(KEY_QUIET_HOURS_ENABLED, false),
             quietHoursStartHour = source.getInt(KEY_QUIET_HOURS_START, 23).coerceIn(0, 23),
             quietHoursEndHour = source.getInt(KEY_QUIET_HOURS_END, 7).coerceIn(0, 23),
@@ -260,6 +270,14 @@ class SharedPrefsServerConfigStore(context: Context) : ServerConfigStore {
                     }
                 }.toString()
             )
+            .putString(
+                KEY_CUSTOM_SERVICE_APPS,
+                JSONObject().apply {
+                    config.customServiceApps.forEach { (k, v) ->
+                        if (v.isNotBlank()) put(k, v.trim())
+                    }
+                }.toString()
+            )
             .putBoolean(KEY_QUIET_HOURS_ENABLED, config.quietHoursEnabled)
             .putInt(KEY_QUIET_HOURS_START, config.quietHoursStartHour.coerceIn(0, 23))
             .putInt(KEY_QUIET_HOURS_END, config.quietHoursEndHour.coerceIn(0, 23))
@@ -293,6 +311,7 @@ class SharedPrefsServerConfigStore(context: Context) : ServerConfigStore {
         const val KEY_DYNAMIC_COLORS = "dynamic_colors_enabled"
         const val KEY_ONBOARDING_DONE = "has_completed_onboarding"
         const val KEY_CUSTOM_SERVICE_URLS = "custom_service_urls"
+        const val KEY_CUSTOM_SERVICE_APPS = "custom_service_apps"
         const val KEY_QUIET_HOURS_ENABLED = "quiet_hours_enabled"
         const val KEY_QUIET_HOURS_START = "quiet_hours_start"
         const val KEY_QUIET_HOURS_END = "quiet_hours_end"

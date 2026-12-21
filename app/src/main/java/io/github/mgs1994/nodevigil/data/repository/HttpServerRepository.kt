@@ -837,6 +837,14 @@ class HttpServerRepository(
         }
     }
 
+    override suspend fun triggerHostPower(action: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().put("action", action).toString()
+            val json = requestJson("POST", "$baseUrl/api/host/power", readTimeoutSec = 10, jsonBody = body)
+            json.optString("message", "Server $action scheduled")
+        }
+    }
+
     override suspend fun fetchAllBackups(): Result<io.github.mgs1994.nodevigil.data.model.AllBackupsInfo> = withContext(Dispatchers.IO) {
         runCatching { parseAllBackups(requestJson("GET", "$baseUrl/api/backups", readTimeoutSec = 10)) }
     }

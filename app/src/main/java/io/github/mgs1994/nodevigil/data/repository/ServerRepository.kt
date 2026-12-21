@@ -109,6 +109,9 @@ interface ServerRepository {
 
     suspend fun fetchBookmarkProbes(): Result<Map<String, io.github.mgs1994.nodevigil.data.model.BookmarkProbe>> =
         Result.success(emptyMap())
+
+    suspend fun triggerHostPower(action: String): Result<String> =
+        Result.failure(UnsupportedOperationException("Server power controls require Agent mode with ALLOW_POWER=true"))
     suspend fun fetchWebhookConfig(): Result<io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo> =
         Result.failure(UnsupportedOperationException("Webhook config requires Server Agent mode"))
     suspend fun saveWebhookConfig(config: io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo): Result<io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo> =

@@ -74,7 +74,8 @@ internal fun LazyListScope.servicesTabItems(
     collapsedStacks: SnapshotStateMap<String, Boolean>,
     openUrl: (String) -> Unit,
     onRequestUpdateAll: () -> Unit,
-    isWideScreen: Boolean = false
+    isWideScreen: Boolean = false,
+    onOpenServiceTarget: (String, String?) -> Unit = { _, url -> if (!url.isNullOrBlank()) openUrl(url) }
 ) {
         item(key = "services_header") {
             var showSortMenu by remember { mutableStateOf(false) }
@@ -467,7 +468,7 @@ internal fun LazyListScope.servicesTabItems(
                             onStopClick = { viewModel.stopService(service.id) },
                             onRestartClick = { viewModel.requestRestartService(service.id) },
                             onUpdateClick = { viewModel.requestUpdateService(service.id) },
-                            onOpenWebUiClick = openUrl
+                            onOpenWebUiClick = { url -> onOpenServiceTarget(service.id, url) }
                         )
                     }
                 }
@@ -506,7 +507,7 @@ internal fun LazyListScope.servicesTabItems(
                                 onStopClick = { viewModel.stopService(service.id) },
                                 onRestartClick = { viewModel.requestRestartService(service.id) },
                                 onUpdateClick = { viewModel.requestUpdateService(service.id) },
-                                onOpenWebUiClick = openUrl
+                                onOpenWebUiClick = { url -> onOpenServiceTarget(service.id, url) }
                             )
                         }
                     }
@@ -554,7 +555,7 @@ internal fun LazyListScope.servicesTabItems(
                     onStopClick = onStop,
                     onRestartClick = onRestart,
                     onUpdateClick = onUpdate,
-                    onOpenWebUiClick = openUrl
+                    onOpenWebUiClick = { url -> onOpenServiceTarget(service.id, url) }
                 )
             }
         }

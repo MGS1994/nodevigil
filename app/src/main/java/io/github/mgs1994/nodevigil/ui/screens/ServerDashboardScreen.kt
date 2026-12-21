@@ -142,8 +142,27 @@ fun ServerDashboardScreen(
     }
 
     val openUrl: (String) -> Unit = { url ->
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        if (url.isNotBlank()) {
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            }
+        }
+    }
+
+    val openServiceTarget: (String, String?) -> Unit = { serviceId, fallbackUrl ->
+        val pkg = uiState.serverConfig.customServiceApps[serviceId]?.trim().orEmpty()
+        val launched = if (pkg.isNotEmpty()) {
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)
+            if (launchIntent != null) {
+                runCatching { context.startActivity(launchIntent) }.isSuccess
+            } else {
+                false
+            }
+        } else {
+            false
+        }
+        if (!launched && !fallbackUrl.isNullOrBlank()) {
+            openUrl(fallbackUrl)
         }
     }
 
@@ -567,6 +586,7 @@ fun ServerDashboardScreen(
                             readOnly = readOnly,
                             collapsedStacks = collapsedStacks,
                             openUrl = openUrl,
+                            onOpenServiceTarget = openServiceTarget,
                             onRequestUpdateAll = { showUpdateAllConfirm = true },
                             isWideScreen = isWideScreen
                         )
@@ -624,7 +644,8 @@ fun ServerDashboardScreen(
                                 tailscaleStatus = uiState.tailscaleStatus,
                                 topDiskFolders = uiState.topDiskFolders,
                                 isLoadingTopDisk = uiState.isLoadingTopDisk,
-                                onScanTopDisk = viewModel::scanTopDiskFolders
+                                onScanTopDisk = viewModel::scanTopDiskFolders,
+                                onHostPower = viewModel::triggerHostPower
                             )
                         }
                     }
@@ -650,6 +671,8 @@ fun ServerDashboardScreen(
             ),
             customUrl = uiState.serverConfig.customServiceUrls[selected.id],
             onSaveCustomUrl = { url -> viewModel.setCustomServiceUrl(selected.id, url) },
+            customAppPackage = uiState.serverConfig.customServiceApps[selected.id],
+            onSaveCustomApp = { pkg -> viewModel.setCustomServiceApp(selected.id, pkg) },
             onRollback = { viewModel.rollbackService(selected.id) },
             onUpdateLimits = { mem, rp -> viewModel.updateServiceLimits(selected.id, mem, rp) },
             isBusy = selected.id in uiState.busyServiceIds,
@@ -668,7 +691,7 @@ fun ServerDashboardScreen(
             isExecutingCommand = uiState.isExecutingCommand,
             onExecCommand = { cmd -> viewModel.execInService(selected.id, cmd) },
             onViewFullLogs = { viewModel.openFullLogs(selected.id) },
-            onOpenWebUi = openUrl
+            onOpenWebUi = { url -> openServiceTarget(selected.id, url) }
         )
     }
 

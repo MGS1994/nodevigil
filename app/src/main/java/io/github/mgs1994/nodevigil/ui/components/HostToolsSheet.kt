@@ -99,12 +99,14 @@ fun HostToolsContent(
     tailscaleStatus: io.github.mgs1994.nodevigil.data.model.TailscaleStatusInfo? = null,
     topDiskFolders: List<io.github.mgs1994.nodevigil.data.model.DiskFolderUsage> = emptyList(),
     isLoadingTopDisk: Boolean = false,
-    onScanTopDisk: () -> Unit = {}
+    onScanTopDisk: () -> Unit = {},
+    onHostPower: (String) -> Unit = {}
 ) {
     var localSelectedTab by remember { mutableIntStateOf(0) }
     val selectedTab = selectedTabOverride ?: localSelectedTab
     val setSelectedTab: (Int) -> Unit = onSelectTabOverride ?: { localSelectedTab = it }
     var customCmd by remember { mutableStateOf("") }
+    var pendingPowerAction by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -481,6 +483,74 @@ fun HostToolsContent(
                                 }
                             }
                         }
+                    }
+                    ElevatedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("Server Power", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = if (srv.powerEnabled) {
+                                    "Reboot or shut down ${srv.name}. Shutdown requires Wake-on-LAN or physical power to turn back on."
+                                } else {
+                                    "Disabled by default. Set ALLOW_POWER=true in agent.env and add a narrow sudoers rule for systemctl reboot/poweroff if running non-root."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (!readOnly && srv.powerEnabled) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { pendingPowerAction = "reboot" },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("↻ Reboot")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { pendingPowerAction = "shutdown" },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("⏻ Shutdown", color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (pendingPowerAction != null) {
+                        val act = pendingPowerAction!!
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { pendingPowerAction = null },
+                            title = { Text(if (act == "shutdown") "Shut Down Server?" else "Reboot Server?") },
+                            text = {
+                                Text(
+                                    if (act == "shutdown") {
+                                        "Are you sure you want to shut down ${srv.name}? You will need Wake-on-LAN or physical power to turn it back on."
+                                    } else {
+                                        "Are you sure you want to reboot ${srv.name}? All containers and services will briefly go offline."
+                                    }
+                                )
+                            },
+                            confirmButton = {
+                                androidx.compose.material3.Button(onClick = {
+                                    onHostPower(act)
+                                    pendingPowerAction = null
+                                }) {
+                                    Text(if (act == "shutdown") "Shut Down" else "Reboot")
+                                }
+                            },
+                            dismissButton = {
+                                androidx.compose.material3.TextButton(onClick = { pendingPowerAction = null }) {
+                                    Text("Cancel")
+                                }
+                            }
+                        )
                     }
                     if (srv.cpuModel.isNotBlank() || srv.cpuCores > 0 || srv.cpuTempC != null) {
                         ElevatedCard(

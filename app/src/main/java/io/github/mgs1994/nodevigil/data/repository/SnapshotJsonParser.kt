@@ -62,6 +62,7 @@ internal object SnapshotJsonParser {
             execDisabled = srv.optBoolean("execDisabled", false),
             execEnabled = srv.optBoolean("execEnabled", !srv.optBoolean("execDisabled", false)),
             stackDeployEnabled = srv.optBoolean("stackDeployEnabled", false),
+            powerEnabled = srv.optBoolean("powerEnabled", false),
             tlsEnabled = srv.optBoolean("tlsEnabled", activeBaseUrl.startsWith("https://", ignoreCase = true)),
             osUpdatesCount = srv.optInt("osUpdatesCount", 0),
             rebootRequired = srv.optBoolean("rebootRequired", false),

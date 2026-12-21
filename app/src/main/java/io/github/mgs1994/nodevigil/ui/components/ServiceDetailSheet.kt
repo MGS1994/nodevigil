@@ -82,6 +82,8 @@ fun ServiceDetailSheet(
     onOpenWebUi: (String) -> Unit,
     customUrl: String? = null,
     onSaveCustomUrl: (String) -> Unit = {},
+    customAppPackage: String? = null,
+    onSaveCustomApp: (String) -> Unit = {},
     onRollback: () -> Unit = {},
     onUpdateLimits: (memoryLimitMb: Int?, restartPolicy: String?) -> Unit = { _, _ -> }
 ) {
@@ -91,6 +93,8 @@ fun ServiceDetailSheet(
     var showMajorUpgradeConfirm by remember(service.id) { mutableStateOf(false) }
     var showCustomUrlDialog by remember(service.id) { mutableStateOf(false) }
     var customUrlInput by remember(service.id, customUrl) { mutableStateOf(customUrl.orEmpty()) }
+    var showAppPickerDialog by remember(service.id) { mutableStateOf(false) }
+    var showAllInstalledApps by remember(service.id) { mutableStateOf(false) }
     var showLimitsDialog by remember(service.id) { mutableStateOf(false) }
     var limitMemInput by remember(service.id, service.memoryLimitMb) { mutableStateOf(if (service.memoryLimitMb > 0) service.memoryLimitMb.toString() else "") }
     var limitRestart by remember(service.id) { mutableStateOf("unless-stopped") }
@@ -243,12 +247,12 @@ fun ServiceDetailSheet(
                     Text(if (service.hasUpdate) "Update" else "Up to date")
                 }
 
-                if (webUiUrl != null) {
+                if (webUiUrl != null || !customAppPackage.isNullOrBlank()) {
                     FilledTonalButton(
-                        onClick = { onOpenWebUi(webUiUrl) },
+                        onClick = { onOpenWebUi(webUiUrl.orEmpty()) },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Open Web UI")
+                        Text(if (!customAppPackage.isNullOrBlank()) "Open App ↗" else "Open Web UI")
                     }
                 }
             }
@@ -284,6 +288,21 @@ fun ServiceDetailSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(if (customUrl.isNullOrBlank()) "Set Custom UI ↗ URL" else "Edit Custom UI ↗ URL")
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { showAppPickerDialog = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                val appLabel = if (customAppPackage.isNullOrBlank()) {
+                    "Open In App (Browser)"
+                } else {
+                    val friendly = KNOWN_HOMELAB_APPS.firstOrNull { it.second == customAppPackage }?.first
+                        ?: customAppPackage.substringAfterLast('.')
+                    "Open In App ($friendly)"
+                }
+                Text(appLabel)
             }
 
             if (!readOnly) {
@@ -765,6 +784,87 @@ fun ServiceDetailSheet(
         )
     }
 
+    if (showAppPickerDialog) {
+        val pm = context.packageManager
+        val knownInstalled = remember(showAppPickerDialog) {
+            KNOWN_HOMELAB_APPS.filter { (_, pkg) -> pm.getLaunchIntentForPackage(pkg) != null }
+        }
+        val allInstalled = remember(showAllInstalledApps) {
+            if (!showAllInstalledApps) emptyList()
+            else runCatching {
+                val intent = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+                pm.queryIntentActivities(intent, 0)
+                    .mapNotNull { ri ->
+                        val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
+                        val label = ri.loadLabel(pm).toString()
+                        label to pkg
+                    }
+                    .distinctBy { it.second }
+                    .sortedBy { it.first.lowercase() }
+            }.getOrDefault(emptyList())
+        }
+        AlertDialog(
+            onDismissRequest = { showAppPickerDialog = false },
+            title = { Text("Open In App") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TextButton(
+                        onClick = {
+                            onSaveCustomApp("")
+                            showAppPickerDialog = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (customAppPackage.isNullOrBlank()) "✓ Browser (Default URL)" else "Browser (Default URL)")
+                    }
+                    if (knownInstalled.isNotEmpty()) {
+                        Text(
+                            "Detected Homelab Clients",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        knownInstalled.forEach { (label, pkg) ->
+                            TextButton(
+                                onClick = {
+                                    onSaveCustomApp(pkg)
+                                    showAppPickerDialog = false
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (customAppPackage == pkg) "✓ $label" else label)
+                            }
+                        }
+                    }
+                    TextButton(
+                        onClick = { showAllInstalledApps = !showAllInstalledApps },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (showAllInstalledApps) "Hide All Installed Apps" else "Choose Any Installed App…")
+                    }
+                    if (showAllInstalledApps) {
+                        allInstalled.forEach { (label, pkg) ->
+                            TextButton(
+                                onClick = {
+                                    onSaveCustomApp(pkg)
+                                    showAppPickerDialog = false
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (customAppPackage == pkg) "✓ $label" else label, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAppPickerDialog = false }) { Text("Close") }
+            }
+        )
+    }
+
     if (showLimitsDialog) {
         AlertDialog(
             onDismissRequest = { showLimitsDialog = false },
@@ -833,3 +933,16 @@ private fun DetailRow(label: String, value: String) {
         )
     }
 }
+
+private val KNOWN_HOMELAB_APPS: List<Pair<String, String>> = listOf(
+    "NotJustFin" to "com.notjustfin.android",
+    "ArrDock" to "io.github.arrdock",
+    "Jellyfin" to "org.jellyfin.mobile",
+    "Findroid" to "dev.jdtech.jellyfin",
+    "Streamyfin" to "com.fredrikburmester.streamyfin",
+    "Audiobookshelf" to "com.audiobookshelf.app",
+    "Immich" to "app.alextran.immich",
+    "Home Assistant" to "io.homeassistant.companion.android",
+    "Nextcloud" to "com.nextcloud.client",
+    "Bitwarden / Vaultwarden" to "com.x8bit.bitwarden"
+)

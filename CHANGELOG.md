@@ -2,6 +2,11 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [4.2.6] - 2026-12-21
+### Added
+- **Per-Service "Open In App" (Native Homelab Clients)**: Choose between **Browser (URL)** or a native Android app per service in **Service Detail** — auto-detecting **NotJustFin** (`com.notjustfin.android`), **ArrDock** (`io.github.arrdock`), **Jellyfin**, **Findroid**, **Streamyfin**, **Audiobookshelf**, **Immich**, **Home Assistant**, **Nextcloud**, and **Bitwarden/Vaultwarden**, plus a **Choose Any Installed App** picker with automatic URL fallback.
+- **Server Reboot & Shutdown (`ALLOW_POWER=false` by default)**: Added `POST /api/host/power` (`reboot` / `shutdown`) with `READ_ONLY` block, audit log, push webhook alert, 1.5s delay after `202 Accepted`, narrow `sudoers` setup hint, and two-step confirmation dialogs on Android **Host → System** and Desktop Web UI (`:8085`).
+
 ## [4.2.5] - 2026-12-20
 ### Added
 - **Built-In Uptime Probes (No Uptime Kuma Required)**: `server_agent.py` now checks all saved **Homelab Bookmarks** every 60 seconds in the background using stdlib HTTP/HTTPS probes, storing latency (`ms`), status code, and up/down state in SQLite (`probe_history`, 7-day retention).

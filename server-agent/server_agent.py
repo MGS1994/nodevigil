@@ -35,7 +35,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "4.2.5"
+AGENT_VERSION = "4.2.6"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -45,6 +45,8 @@ READ_ONLY = os.environ.get("READ_ONLY", "false").strip().lower() in ("1", "true"
 DISABLE_EXEC = os.environ.get("DISABLE_EXEC", "false").strip().lower() in ("1", "true", "yes")
 ALLOW_EXEC = os.environ.get("ALLOW_EXEC", "false").strip().lower() in ("1", "true", "yes")
 EXEC_ENABLED = ALLOW_EXEC and not DISABLE_EXEC and not READ_ONLY
+ALLOW_POWER = os.environ.get("ALLOW_POWER", "false").strip().lower() in ("1", "true", "yes")
+POWER_ENABLED = ALLOW_POWER and not READ_ONLY
 ALLOW_STACK_DEPLOY = os.environ.get("ALLOW_STACK_DEPLOY", "false").strip().lower() in ("1", "true", "yes")
 STACK_DEPLOY_ENABLED = ALLOW_STACK_DEPLOY and not READ_ONLY
 STACKS_DIR = os.environ.get("STACKS_DIR", "").strip()
@@ -429,6 +431,7 @@ def get_host_metrics():
         "execDisabled": not EXEC_ENABLED,
         "execEnabled": EXEC_ENABLED,
         "stackDeployEnabled": STACK_DEPLOY_ENABLED,
+        "powerEnabled": POWER_ENABLED,
         "tlsEnabled": bool(TLS_CERT and TLS_KEY),
         "name": socket.gethostname(),
         "host": socket.gethostname(),
@@ -472,6 +475,34 @@ def get_top_disk_consumers():
 
 
 _ALLOWED_RESTART_POLICIES = {"no", "always", "unless-stopped", "on-failure"}
+
+
+def _execute_host_power(action):
+    act = str(action or "").strip().lower()
+    if act == "reboot":
+        candidates = [
+            ["systemctl", "reboot"],
+            ["sudo", "-n", "systemctl", "reboot"],
+            ["sudo", "-n", "/sbin/reboot"],
+            ["/sbin/reboot"],
+        ]
+    elif act == "shutdown":
+        candidates = [
+            ["systemctl", "poweroff"],
+            ["sudo", "-n", "systemctl", "poweroff"],
+            ["sudo", "-n", "/sbin/shutdown", "-h", "now"],
+            ["/sbin/shutdown", "-h", "now"],
+        ]
+    else:
+        raise ValueError(f"Unsupported power action: {action}")
+    last_err = ""
+    for cmd in candidates:
+        rc, _, err = run_cmd(cmd, timeout=10)
+        if rc == 0:
+            return cmd
+        last_err = (err or "").strip()
+    logger.error("Host power action '%s' failed: %s", act, last_err or "permission denied")
+    return None
 
 
 def _update_container_limits(service_id, memory_limit_mb=None, restart_policy=None):
@@ -3576,6 +3607,18 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
         </div>
         <div id="diskUsageList" class="sub">Click "Scan Folders" to check /var/lib/docker, /var/log, /opt, /home, /DATA, /mnt, and /tmp.</div>
       </div>
+      <div class="glass card" style="margin-top:12px;">
+        <div class="row">
+          <div>
+            <div class="label">Server Power</div>
+            <div class="sub" id="powerHint">Requires ALLOW_POWER=true in agent.env and narrow sudoers rule if non-root.</div>
+          </div>
+          <div class="row">
+            <button class="btn ghost" onclick="hostPower('reboot')">↻ Reboot</button>
+            <button class="btn red" onclick="hostPower('shutdown')">⏻ Shutdown</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div id="yamlModal" class="glass card hidden" style="position:fixed;inset:32px;z-index:50;overflow:auto;box-shadow:0 24px 70px rgba(0,0,0,.82);display:flex;flex-direction:column;gap:10px;background:var(--card-solid);">
@@ -4257,6 +4300,19 @@ async function saveLimits() {
     document.getElementById('limMsg').textContent = 'Error: ' + e.message;
   }
 }
+async function hostPower(action) {
+  const label = action === 'shutdown' ? 'SHUT DOWN' : 'REBOOT';
+  const warn = action === 'shutdown'
+    ? 'Are you sure you want to SHUT DOWN the server? You will need Wake-on-LAN or physical power to turn it back on.'
+    : 'Are you sure you want to REBOOT the server? Services will be briefly unavailable.';
+  if (!confirm(warn)) return;
+  try {
+    const res = await api('/api/host/power', { method:'POST', body:JSON.stringify({ action }) });
+    document.getElementById('powerHint').textContent = res.message || `${label} scheduled.`;
+  } catch (e) {
+    document.getElementById('powerHint').textContent = 'Error: ' + e.message;
+  }
+}
 function esc(s) { return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 if (token) boot();
 </script>
@@ -4810,6 +4866,35 @@ class AgentHandler(BaseHTTPRequestHandler):
                 self._audit("host_wake", mac)
                 send_wol_packet(mac, broadcast, port)
                 return self._send_json(200, {"message": f"Wake-on-LAN magic packet sent to {mac}"})
+            except ValueError as e:
+                return self._send_json(400, {"error": str(e)})
+            except Exception as e:
+                return self._send_json(500, {"error": str(e)})
+
+        if path == "/api/host/power":
+            if READ_ONLY:
+                return self._send_json(403, {"error": "Agent is running in READ_ONLY mode"})
+            if not ALLOW_POWER:
+                return self._send_json(403, {
+                    "error": "Server power controls are disabled (set ALLOW_POWER=true in agent.env and restart nodevigil-agent)."
+                })
+            try:
+                length = int(self.headers.get("Content-Length", "0") or 0)
+                raw_body = self.rfile.read(min(length, 4096)).decode("utf-8", errors="replace") if length > 0 else "{}"
+                payload = json.loads(raw_body or "{}")
+                action = str((payload or {}).get("action", "")).strip().lower()
+                if action not in ("reboot", "shutdown"):
+                    raise ValueError("Action must be 'reboot' or 'shutdown'")
+                self._audit(f"host_{action}", socket.gethostname())
+                try:
+                    send_push_webhook(
+                        f"NodeVigil: Server {action.title()}",
+                        f"{socket.gethostname()} is executing {action} via NodeVigil."
+                    )
+                except Exception:
+                    pass
+                threading.Timer(1.5, _execute_host_power, args=(action,)).start()
+                return self._send_json(202, {"message": f"Server {action} scheduled in ~2 seconds."})
             except ValueError as e:
                 return self._send_json(400, {"error": str(e)})
             except Exception as e:
