@@ -2,6 +2,10 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [4.2.8] - 2026-12-22
+### Fixed
+- **Reliable `:latest` Update Detection (`server_agent.py`)**: Raised `docker manifest inspect -v` timeout (`10s` → `25s`) and `docker image inspect` timeout (`5s` → `10s`), stopped caching failed/timed-out checks for 15 minutes (60s retry backoff instead), and added warning logs when manifest inspection fails.
+
 ## [4.2.7] - 2026-12-22
 ### Fixed
 - **`lscr.io` & 4-Part `*arr` / LinuxServer.io Update Detection (`server_agent.py`)**: Mapped `lscr.io/linuxserver/*` mirrors to Docker Hub (`linuxserver/*`), expanded semver tag matching to 4-part versions with optional `-lsNNN` suffixes (e.g. `3.1.0.5799-ls170` → `3.2.1.5871-ls172`), and increased tag scan depth (`page_size=100`) so pinned CasaOS apps like **Prowlarr**, **Sonarr**, and **Radarr** report updates immediately.

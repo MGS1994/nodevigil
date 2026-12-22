@@ -745,6 +745,24 @@ class SecurityRegressionTests(unittest.TestCase):
             self.assertEqual(upd, "3.2.1.5871-ls172")
             self.assertIn("linuxserver/prowlarr", m_fetch.call_args[0][0])
 
+    def test_failed_manifest_inspect_does_not_long_cache_none(self):
+        img = "linuxserver/prowlarr:latest"
+        server_agent._update_cache.pop(img, None)
+        t_now = server_agent.time.time()
+        with mock.patch.object(server_agent.time, "time", return_value=t_now), \
+             mock.patch.object(server_agent, "run_cmd", side_effect=[
+                 (0, '["linuxserver/prowlarr@sha256:' + 'a' * 64 + '"]', ""),
+                 (1, "", "timeout"),
+             ]):
+            res = server_agent.check_image_update(img, "latest", "sha256:" + "b" * 64)
+            self.assertIsNone(res)
+            cached_ts, cached_val = server_agent._update_cache[img]
+            self.assertIsNone(cached_val)
+            # Should expire in ~60s instead of 900s
+            self.assertLess(t_now - cached_ts, server_agent._UPDATE_CHECK_INTERVAL_SEC)
+            self.assertGreater(t_now - cached_ts, server_agent._UPDATE_CHECK_INTERVAL_SEC - 65.0)
+        server_agent._update_cache.pop(img, None)
+
 
 if __name__ == "__main__":
     unittest.main()

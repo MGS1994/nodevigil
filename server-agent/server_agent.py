@@ -35,7 +35,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "4.2.7"
+AGENT_VERSION = "4.2.8"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -783,15 +783,16 @@ def check_image_update(image, tag, local_image_id):
             return cached[1]
 
     available = None
+    check_ok = False
     try:
         if tag == "latest":
-            rc1, local_digests, _ = run_cmd(
+            rc1, local_digests, err1 = run_cmd(
                 ["docker", "image", "inspect", "-f", "{{json .RepoDigests}}", local_image_id or image],
-                timeout=5,
-            )
-            rc2, manifest_out, _ = run_cmd(
-                ["docker", "manifest", "inspect", "-v", image],
                 timeout=10,
+            )
+            rc2, manifest_out, err2 = run_cmd(
+                ["docker", "manifest", "inspect", "-v", image],
+                timeout=25,
             )
             if rc1 == 0 and rc2 == 0 and manifest_out:
                 remote_digests = set(re.findall(r"sha256:[a-f0-9]{64}", manifest_out))
@@ -799,16 +800,30 @@ def check_image_update(image, tag, local_image_id):
                 local_hashes = {d.split("@")[-1] for d in local_list if "@" in d}
                 if local_image_id and str(local_image_id).strip().startswith("sha256:"):
                     local_hashes.add(str(local_image_id).strip())
-                if remote_digests and local_hashes and local_hashes.isdisjoint(remote_digests):
-                    available = "new-image"
+                if remote_digests and local_hashes:
+                    check_ok = True
+                    if local_hashes.isdisjoint(remote_digests):
+                        available = "new-image"
+            else:
+                logger.warning(
+                    "Update check failed for %s (rc1=%s rc2=%s): %s",
+                    image,
+                    rc1,
+                    rc2,
+                    ((err2 or err1 or "").strip()[:160]),
+                )
         else:
             image_no_tag = image.rsplit(":", 1)[0] if ":" in image else image
             available = _check_dockerhub_newer_tag(image_no_tag, tag)
-    except Exception:
+            check_ok = True
+    except Exception as e:
+        logger.warning("Update check exception for %s: %s", image, e)
         available = None
 
     with _update_check_lock:
-        _update_cache[image] = (now, available)
+        ttl = _UPDATE_CHECK_INTERVAL_SEC if tag == "latest" else 1800.0
+        cache_ts = now if check_ok else (now - ttl + 60.0)
+        _update_cache[image] = (cache_ts, available)
     return available
 
 

@@ -1,0 +1,2 @@
+- Raised docker manifest inspect timeout (10s -> 25s) and image inspect timeout (5s -> 10s) for reliable :latest update detection on low-power servers
+- Stopped caching failed/timed-out update checks for 15 minutes (now retries after 60s with warning logs)
