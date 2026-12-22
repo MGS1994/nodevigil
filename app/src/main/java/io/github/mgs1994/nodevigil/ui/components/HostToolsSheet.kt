@@ -511,13 +511,28 @@ fun HostToolsContent(
                                         onClick = { pendingPowerAction = "reboot" },
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Text("↻ Reboot")
+                                        Icon(
+                                            Icons.Default.Refresh,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Reboot")
                                     }
                                     androidx.compose.material3.OutlinedButton(
                                         onClick = { pendingPowerAction = "shutdown" },
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Text("⏻ Shutdown", color = MaterialTheme.colorScheme.error)
+                                        Icon(
+                                            painter = androidx.compose.ui.res.painterResource(
+                                                io.github.mgs1994.nodevigil.R.drawable.ic_power_settings_new
+                                            ),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Shutdown", color = MaterialTheme.colorScheme.error)
                                     }
                                 }
                             }

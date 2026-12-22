@@ -1,0 +1,2 @@
+- Fixed update detection for CasaOS / lscr.io/linuxserver/* pinned tags and 4-part *arr versions (e.g. Prowlarr 3.1.0.5799-ls170 -> 3.2.1.5871-ls172)
+- Replaced missing-glyph Shutdown/Reboot Unicode symbols with crisp vector icons in Host -> System and inline SVGs on Desktop Web UI (:8085)

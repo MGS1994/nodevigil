@@ -725,6 +725,26 @@ class SecurityRegressionTests(unittest.TestCase):
             self.assertEqual(used, ["systemctl", "reboot"])
             m_run.assert_called_once()
 
+    def test_lscr_and_four_part_linuxserver_tag_updates(self):
+        self.assertEqual(
+            server_agent._resolve_dockerhub_repo("lscr.io/linuxserver/prowlarr"),
+            "linuxserver/prowlarr",
+        )
+        self.assertIsNone(server_agent._resolve_dockerhub_repo("ghcr.io/advplyr/audiobookshelf"))
+        self.assertEqual(server_agent._parse_semver_tuple("3.1.0.5799-ls170"), (3, 1, 0, 5799))
+        self.assertEqual(server_agent._parse_semver_tuple("v3.2.1.5871"), (3, 2, 1, 5871))
+
+        fake_tags = {
+            "results": [
+                {"name": "3.1.0.5799-ls170"},
+                {"name": "3.2.1.5871-ls172"},
+            ]
+        }
+        with mock.patch.object(server_agent, "fetch_json_quick", return_value=fake_tags) as m_fetch:
+            upd = server_agent._check_dockerhub_newer_tag("lscr.io/linuxserver/prowlarr", "3.1.0.5799-ls170")
+            self.assertEqual(upd, "3.2.1.5871-ls172")
+            self.assertIn("linuxserver/prowlarr", m_fetch.call_args[0][0])
+
 
 if __name__ == "__main__":
     unittest.main()

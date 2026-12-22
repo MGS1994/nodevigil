@@ -35,7 +35,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "4.2.6"
+AGENT_VERSION = "4.2.7"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -727,7 +727,7 @@ def get_container_version_and_digest(name, fallback_tag):
     return (clean or fallback_tag), image_id, oom_killed, exit_code, compose_project, network_parent, depends_on
 
 
-_SEMVER_TAG_RE = re.compile(r"^v?(\d+(?:\.\d+){0,2})$")
+_SEMVER_TAG_RE = re.compile(r"^v?(\d+(?:\.\d+){0,3})(?:-ls\d+)?$")
 
 
 def _parse_semver_tuple(tag_str):
@@ -737,16 +737,27 @@ def _parse_semver_tuple(tag_str):
     return tuple(int(x) for x in m.group(1).split("."))
 
 
+def _resolve_dockerhub_repo(image_no_tag):
+    """Map image name to a Docker Hub repository slug, including lscr.io mirrors."""
+    parts = image_no_tag.split("/", 1)
+    if len(parts) == 2:
+        registry, rest = parts
+        if registry == "lscr.io" and "/" in rest:
+            return rest
+        if "." in registry or ":" in registry or registry == "localhost":
+            return None
+        return image_no_tag
+    return f"library/{image_no_tag}"
+
+
 def _check_dockerhub_newer_tag(image_no_tag, current_tag):
     cur_ver = _parse_semver_tuple(current_tag)
     if not cur_ver:
         return None
-    # Skip non-DockerHub registries (e.g. ghcr.io/..., lscr.io/...)
-    first_seg = image_no_tag.split("/", 1)[0]
-    if "/" in image_no_tag and ("." in first_seg or ":" in first_seg or first_seg == "localhost"):
+    repo = _resolve_dockerhub_repo(image_no_tag)
+    if not repo:
         return None
-    repo = image_no_tag if "/" in image_no_tag else f"library/{image_no_tag}"
-    url = f"https://hub.docker.com/v2/repositories/{repo}/tags?page_size=50&ordering=last_updated"
+    url = f"https://hub.docker.com/v2/repositories/{repo}/tags?page_size=100&ordering=last_updated"
     data = fetch_json_quick(url, timeout=4.0)
     if not isinstance(data, dict):
         return None
@@ -805,11 +816,10 @@ def _check_dockerhub_major_tag(image_no_tag, running_version):
     cur_ver = _parse_semver_tuple(running_version)
     if not cur_ver:
         return None, None
-    first_seg = image_no_tag.split("/", 1)[0]
-    if "/" in image_no_tag and ("." in first_seg or ":" in first_seg or first_seg == "localhost"):
+    repo = _resolve_dockerhub_repo(image_no_tag)
+    if not repo:
         return None, None
-    repo = image_no_tag if "/" in image_no_tag else f"library/{image_no_tag}"
-    url = f"https://hub.docker.com/v2/repositories/{repo}/tags?page_size=50&ordering=last_updated"
+    url = f"https://hub.docker.com/v2/repositories/{repo}/tags?page_size=100&ordering=last_updated"
     data = fetch_json_quick(url, timeout=4.0)
     if not isinstance(data, dict):
         return None, None
@@ -3614,8 +3624,8 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
             <div class="sub" id="powerHint">Requires ALLOW_POWER=true in agent.env and narrow sudoers rule if non-root.</div>
           </div>
           <div class="row">
-            <button class="btn ghost" onclick="hostPower('reboot')">↻ Reboot</button>
-            <button class="btn red" onclick="hostPower('shutdown')">⏻ Shutdown</button>
+            <button class="btn ghost" onclick="hostPower('reboot')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg> Reboot</button>
+            <button class="btn red" onclick="hostPower('shutdown')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg> Shutdown</button>
           </div>
         </div>
       </div>

@@ -2,6 +2,11 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [4.2.7] - 2026-12-22
+### Fixed
+- **`lscr.io` & 4-Part `*arr` / LinuxServer.io Update Detection (`server_agent.py`)**: Mapped `lscr.io/linuxserver/*` mirrors to Docker Hub (`linuxserver/*`), expanded semver tag matching to 4-part versions with optional `-lsNNN` suffixes (e.g. `3.1.0.5799-ls170` → `3.2.1.5871-ls172`), and increased tag scan depth (`page_size=100`) so pinned CasaOS apps like **Prowlarr**, **Sonarr**, and **Radarr** report updates immediately.
+- **Crisp Server Power Icons (Android & Desktop Web UI)**: Replaced Unicode `⏻` (missing-glyph box on Android) and `↻` with Material/vector icons (`ic_power_settings_new`, `Icons.Default.Refresh`) in **Host → System** and inline SVGs on the `:8085` Desktop Web UI.
+
 ## [4.2.6] - 2026-12-21
 ### Added
 - **Per-Service "Open In App" (Native Homelab Clients)**: Choose between **Browser (URL)** or a native Android app per service in **Service Detail** — auto-detecting **NotJustFin** (`com.notjustfin.android`), **ArrDock** (`io.github.arrdock`), **Jellyfin**, **Findroid**, **Streamyfin**, **Audiobookshelf**, **Immich**, **Home Assistant**, **Nextcloud**, and **Bitwarden/Vaultwarden**, plus a **Choose Any Installed App** picker with automatic URL fallback.
