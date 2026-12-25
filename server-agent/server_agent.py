@@ -35,7 +35,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "4.2.8"
+AGENT_VERSION = "4.2.9"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -1154,9 +1154,9 @@ _LAST_SMART_DRIVES = []
 
 
 def send_push_webhook(title, body, priority="default", webhook_url=None, webhook_type=None):
-    url = (webhook_url or WEBHOOK_URL or "").strip()
+    url = (webhook_url or _get_webhook_config().get("webhookUrl") or WEBHOOK_URL or "").strip()
     if not url:
-        raise ValueError("WEBHOOK_URL is not configured in agent.env")
+        raise ValueError("WEBHOOK_URL is not configured")
     wtype = (webhook_type or WEBHOOK_TYPE or "auto").strip().lower()
     if wtype == "auto":
         lower = url.lower()
@@ -1302,7 +1302,8 @@ def get_tailscale_status():
 
 
 def _emit_webhook_with_cooldown(key, title, body, priority="default"):
-    if not WEBHOOK_URL:
+    target_url = (_get_webhook_config().get("webhookUrl") or WEBHOOK_URL or "").strip()
+    if not target_url:
         return
     now = time.time()
     with _WEBHOOK_LOCK:
@@ -1311,7 +1312,7 @@ def _emit_webhook_with_cooldown(key, title, body, priority="default"):
             return
         _WEBHOOK_LAST_SENT[key] = now
     try:
-        send_push_webhook(title, body, priority=priority)
+        send_push_webhook(title, body, priority=priority, webhook_url=target_url)
     except Exception as ex:
         logger.warning("Webhook delivery failed (%s): %s", key, ex)
 

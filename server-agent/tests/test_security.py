@@ -763,6 +763,17 @@ class SecurityRegressionTests(unittest.TestCase):
             self.assertGreater(t_now - cached_ts, server_agent._UPDATE_CHECK_INTERVAL_SEC - 65.0)
         server_agent._update_cache.pop(img, None)
 
+    def test_emit_webhook_uses_saved_config_url_without_env_var(self):
+        sent = []
+        server_agent._WEBHOOK_LAST_SENT.pop("high_cpu_test", None)
+        with mock.patch.object(server_agent, "WEBHOOK_URL", ""), \
+             mock.patch.object(server_agent, "_get_webhook_config", return_value={"webhookUrl": "https://ntfy.sh/saved-only"}), \
+             mock.patch.object(server_agent, "send_push_webhook", side_effect=lambda t, b, priority="default", webhook_url=None: sent.append((t, b, webhook_url))):
+            server_agent._emit_webhook_with_cooldown("high_cpu_test", "High CPU", "CPU 95%", "high")
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0][2], "https://ntfy.sh/saved-only")
+        server_agent._WEBHOOK_LAST_SENT.pop("high_cpu_test", None)
+
 
 if __name__ == "__main__":
     unittest.main()

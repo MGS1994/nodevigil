@@ -1,0 +1,1 @@
+- Fixed automatic push webhooks (CPU, RAM, Disk, OOM, Updates, SMART, Bookmark Probes, Power) ignoring webhook URLs saved inside Server Settings (webhook_config.json) when WEBHOOK_URL wasn't set in agent.env

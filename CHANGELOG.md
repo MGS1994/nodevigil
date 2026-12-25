@@ -2,6 +2,10 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [4.2.9] - 2026-12-25
+### Fixed
+- **Automatic Push Webhooks Using In-App Saved URL (`server_agent.py`)**: Fixed `_emit_webhook_with_cooldown` and `send_push_webhook` to read the webhook URL saved in **Server Settings** (`webhook_config.json`) in addition to `WEBHOOK_URL` from `agent.env`. Automatic CPU, Memory, Disk, OOM, Update, S.M.A.R.T., Bookmark Probe, and Power alerts now deliver reliably even when configured only inside the app.
+
 ## [4.2.8] - 2026-12-22
 ### Fixed
 - **Reliable `:latest` Update Detection (`server_agent.py`)**: Raised `docker manifest inspect -v` timeout (`10s` → `25s`) and `docker image inspect` timeout (`5s` → `10s`), stopped caching failed/timed-out checks for 15 minutes (60s retry backoff instead), and added warning logs when manifest inspection fails.
