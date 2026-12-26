@@ -848,15 +848,48 @@ class HttpServerRepository(
     override suspend fun fetchNetworkUsage(): Result<io.github.mgs1994.nodevigil.data.model.NetworkUsageSummary> = withContext(Dispatchers.IO) {
         runCatching {
             val o = requestJson("GET", "$baseUrl/api/network/usage", readTimeoutSec = 8)
+            val dailyArr = o.optJSONArray("daily") ?: JSONArray()
+            val daily = buildList {
+                for (i in 0 until dailyArr.length()) {
+                    val d = dailyArr.optJSONObject(i) ?: continue
+                    add(
+                        io.github.mgs1994.nodevigil.data.model.DailyDataUsage(
+                            day = d.optString("day", ""),
+                            rxGb = d.optDouble("rxGb", 0.0),
+                            txGb = d.optDouble("txGb", 0.0)
+                        )
+                    )
+                }
+            }
+            val svcArr = o.optJSONArray("services") ?: JSONArray()
+            val svcs = buildList {
+                for (i in 0 until svcArr.length()) {
+                    val s = svcArr.optJSONObject(i) ?: continue
+                    add(
+                        io.github.mgs1994.nodevigil.data.model.ServiceDataUsage(
+                            id = s.optString("id", ""),
+                            todayRxGb = s.optDouble("todayRxGb", 0.0),
+                            todayTxGb = s.optDouble("todayTxGb", 0.0),
+                            monthRxGb = s.optDouble("monthRxGb", 0.0),
+                            monthTxGb = s.optDouble("monthTxGb", 0.0),
+                            monthTotalGb = s.optDouble("monthTotalGb", 0.0)
+                        )
+                    )
+                }
+            }
             io.github.mgs1994.nodevigil.data.model.NetworkUsageSummary(
                 todayRxGb = o.optDouble("todayRxGb", 0.0),
                 todayTxGb = o.optDouble("todayTxGb", 0.0),
                 days7RxGb = o.optDouble("days7RxGb", 0.0),
                 days7TxGb = o.optDouble("days7TxGb", 0.0),
+                days30RxGb = o.optDouble("days30RxGb", 0.0),
+                days30TxGb = o.optDouble("days30TxGb", 0.0),
                 monthRxGb = o.optDouble("monthRxGb", 0.0),
                 monthTxGb = o.optDouble("monthTxGb", 0.0),
                 monthTotalGb = o.optDouble("monthTotalGb", 0.0),
-                capGb = o.optDouble("capGb", 0.0)
+                capGb = o.optDouble("capGb", 0.0),
+                daily = daily,
+                services = svcs
             )
         }
     }
@@ -889,6 +922,7 @@ class HttpServerRepository(
             }
             io.github.mgs1994.nodevigil.data.model.KumaStatusInfo(
                 configured = o.optBoolean("configured", false),
+                hasApiKey = o.optBoolean("hasApiKey", false),
                 monitors = list,
                 error = o.optString("error", ""),
                 kumaUrl = o.optString("kumaUrl", ""),
@@ -897,10 +931,11 @@ class HttpServerRepository(
         }
     }
 
-    override suspend fun saveKumaConfig(kumaUrl: String, kumaSlug: String): Result<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun saveKumaConfig(kumaUrl: String, kumaSlug: String, kumaApiKey: String?): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val body = JSONObject().put("kumaUrl", kumaUrl).put("kumaSlug", kumaSlug).toString()
-            requestJson("POST", "$baseUrl/api/kuma/config", readTimeoutSec = 8, jsonBody = body)
+            val obj = JSONObject().put("kumaUrl", kumaUrl).put("kumaSlug", kumaSlug)
+            if (kumaApiKey != null) obj.put("kumaApiKey", kumaApiKey)
+            requestJson("POST", "$baseUrl/api/kuma/config", readTimeoutSec = 8, jsonBody = obj.toString())
             Unit
         }
     }

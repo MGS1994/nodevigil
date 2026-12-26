@@ -568,6 +568,41 @@ fun HostToolsContent(
                             }
                         )
                     }
+                    srv.gpu?.let { g ->
+                        ElevatedCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("GPU • ${g.vendor}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text("${(g.utilPercent ?: 0f).toInt()}%", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                }
+                                Text(g.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                val meta = buildString {
+                                    if (g.memoryTotalMb != null) append("VRAM ${(g.memoryUsedMb ?: 0f).toInt()}/${g.memoryTotalMb.toInt()} MB")
+                                    if (g.tempC != null) {
+                                        if (isNotEmpty()) append(" • ")
+                                        append("${g.tempC.toInt()}°C")
+                                    }
+                                    if (g.powerW != null) {
+                                        if (isNotEmpty()) append(" • ")
+                                        append("${g.powerW.toInt()}W")
+                                    }
+                                }
+                                if (meta.isNotBlank()) {
+                                    Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
                     if (srv.cpuModel.isNotBlank() || srv.cpuCores > 0 || srv.cpuTempC != null) {
                         ElevatedCard(
                             modifier = Modifier.fillMaxWidth(),

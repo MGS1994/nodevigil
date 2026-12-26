@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "4.3.0"
+AGENT_VERSION = "4.3.1"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -444,6 +444,7 @@ def get_host_metrics():
         "agentVersion": AGENT_VERSION,
         "osUpdatesCount": os_upd["osUpdatesCount"],
         "rebootRequired": os_upd["rebootRequired"],
+        "gpu": get_gpu_status(),
         "readOnly": READ_ONLY,
         "execDisabled": not EXEC_ENABLED,
         "execEnabled": EXEC_ENABLED,
@@ -1007,6 +1008,17 @@ def _init_history_db():
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS service_data_usage_daily (
+                day TEXT NOT NULL,
+                service_id TEXT NOT NULL,
+                rx_bytes INTEGER NOT NULL DEFAULT 0,
+                tx_bytes INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (day, service_id)
+            )
+            """
+        )
         conn.commit()
 
 
@@ -1109,16 +1121,18 @@ def refresh_snapshot_cache():
     server_metrics = get_host_metrics()
     server_metrics["usedHostPorts"] = get_used_host_ports()
     _record_history_sample(server_metrics)
+    services = get_services(include_logs=True)
+    _record_service_data_usage(services)
     snapshot = {
         "server": server_metrics,
-        "services": get_services(include_logs=True),
+        "services": services,
     }
     with _snapshot_cond:
         _cached_snapshot = snapshot
         _cached_snapshot_ts = time.time()
         _snapshot_seq += 1
         _snapshot_cond.notify_all()
-    if WEBHOOK_URL:
+    if WEBHOOK_URL or _get_webhook_config().get("webhookUrl"):
         threading.Thread(target=_check_alert_webhooks, args=(snapshot,), daemon=True).start()
     return snapshot
 
@@ -3173,6 +3187,161 @@ _KUMA_CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ku
 _DATA_USAGE_LOCK = threading.Lock()
 
 
+_GPU_CACHE = (0.0, None)
+_SVC_NET_PREV = {}
+_SVC_NET_LAST_TS = 0.0
+
+
+def get_gpu_status():
+    global _GPU_CACHE
+    now = time.time()
+    if now - _GPU_CACHE[0] < 5.0:
+        return _GPU_CACHE[1]
+    gpu = None
+    # 1. NVIDIA (nvidia-smi)
+    if shutil.which("nvidia-smi"):
+        rc, out, _ = run_cmd(
+            [
+                "nvidia-smi",
+                "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw",
+                "--format=csv,noheader,nounits",
+            ],
+            timeout=3,
+        )
+        if rc == 0 and out.strip():
+            parts = [p.strip() for p in out.strip().splitlines()[0].split(",")]
+            if len(parts) >= 4:
+                def _flt(idx):
+                    try:
+                        return float(parts[idx])
+                    except Exception:
+                        return None
+                gpu = {
+                    "vendor": "NVIDIA",
+                    "name": parts[0] or "NVIDIA GPU",
+                    "utilPercent": _flt(1),
+                    "memoryUsedMb": _flt(2),
+                    "memoryTotalMb": _flt(3),
+                    "tempC": _flt(4) if len(parts) > 4 else None,
+                    "powerW": _flt(5) if len(parts) > 5 else None,
+                }
+    # 2. AMD sysfs
+    if gpu is None and os.path.isdir("/sys/class/drm"):
+        try:
+            for entry in sorted(os.listdir("/sys/class/drm")):
+                if not re.match(r"^card\d+$", entry):
+                    continue
+                dev_dir = os.path.join("/sys/class/drm", entry, "device")
+                busy_p = os.path.join(dev_dir, "gpu_busy_percent")
+                if os.path.isfile(busy_p):
+                    util = float(open(busy_p, "r").read().strip())
+                    vram_u = os.path.join(dev_dir, "mem_info_vram_used")
+                    vram_t = os.path.join(dev_dir, "mem_info_vram_total")
+                    mu = round(int(open(vram_u).read().strip()) / (1024 * 1024), 1) if os.path.isfile(vram_u) else None
+                    mt = round(int(open(vram_t).read().strip()) / (1024 * 1024), 1) if os.path.isfile(vram_t) else None
+                    gpu = {
+                        "vendor": "AMD",
+                        "name": f"AMD GPU ({entry})",
+                        "utilPercent": util,
+                        "memoryUsedMb": mu,
+                        "memoryTotalMb": mt,
+                        "tempC": None,
+                        "powerW": None,
+                    }
+                    break
+        except Exception:
+            pass
+    # 3. Intel iGPU sysfs frequency ratio fallback
+    if gpu is None and os.path.isdir("/sys/class/drm"):
+        try:
+            for entry in sorted(os.listdir("/sys/class/drm")):
+                if not re.match(r"^card\d+$", entry):
+                    continue
+                cur_p = os.path.join("/sys/class/drm", entry, "gt_cur_freq_mhz")
+                max_p = os.path.join("/sys/class/drm", entry, "gt_max_freq_mhz")
+                if os.path.isfile(cur_p) and os.path.isfile(max_p):
+                    cur_f = float(open(cur_p).read().strip())
+                    max_f = max(1.0, float(open(max_p).read().strip()))
+                    gpu = {
+                        "vendor": "Intel",
+                        "name": f"Intel iGPU ({int(cur_f)}/{int(max_f)} MHz)",
+                        "utilPercent": round(min(100.0, (cur_f / max_f) * 100.0), 1),
+                        "memoryUsedMb": None,
+                        "memoryTotalMb": None,
+                        "tempC": None,
+                        "powerW": None,
+                    }
+                    break
+        except Exception:
+            pass
+    _GPU_CACHE = (now, gpu)
+    return gpu
+
+
+def _parse_size_to_bytes(val_str):
+    s = str(val_str or "").strip()
+    m = re.match(r"^([0-9]+(?:\.[0-9]+)?)\s*([KMGTP]?i?B)?$", s, re.I)
+    if not m:
+        return 0
+    num = float(m.group(1))
+    unit = (m.group(2) or "B").upper()
+    mult = {
+        "B": 1,
+        "KB": 1000, "KIB": 1024,
+        "MB": 1000 ** 2, "MIB": 1024 ** 2,
+        "GB": 1000 ** 3, "GIB": 1024 ** 3,
+        "TB": 1000 ** 4, "TIB": 1024 ** 4,
+        "PB": 1000 ** 5, "PIB": 1024 ** 5,
+    }.get(unit, 1)
+    return int(num * mult)
+
+
+def _record_service_data_usage(services):
+    global _SVC_NET_LAST_TS
+    now = time.time()
+    if now - _SVC_NET_LAST_TS < 60.0:
+        return
+    _SVC_NET_LAST_TS = now
+    day_str = time.strftime("%Y-%m-%d", time.localtime(now))
+    deltas = []
+    for svc in services or []:
+        sid = str(svc.get("id") or "").strip()
+        net_sum = str(svc.get("netSummary") or "")
+        if not sid or "/" not in net_sum:
+            continue
+        left, right = net_sum.split("/", 1)
+        rx_b = _parse_size_to_bytes(left)
+        tx_b = _parse_size_to_bytes(right)
+        prev = _SVC_NET_PREV.get(sid)
+        _SVC_NET_PREV[sid] = (rx_b, tx_b)
+        if prev is None:
+            continue
+        rx_d = (rx_b - prev[0]) if rx_b >= prev[0] else rx_b
+        tx_d = (tx_b - prev[1]) if tx_b >= prev[1] else tx_b
+        if rx_d > 0 or tx_d > 0:
+            deltas.append((day_str, sid, int(rx_d), int(tx_d)))
+    if not deltas:
+        return
+    try:
+        with _DATA_USAGE_LOCK:
+            with sqlite3.connect(_HISTORY_DB_PATH) as conn:
+                conn.executemany(
+                    """
+                    INSERT INTO service_data_usage_daily (day, service_id, rx_bytes, tx_bytes)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(day, service_id) DO UPDATE SET
+                        rx_bytes = rx_bytes + excluded.rx_bytes,
+                        tx_bytes = tx_bytes + excluded.tx_bytes
+                    """,
+                    deltas,
+                )
+                cutoff_day = time.strftime("%Y-%m-%d", time.localtime(now - 90 * 86400))
+                conn.execute("DELETE FROM service_data_usage_daily WHERE day < ?", (cutoff_day,))
+                conn.commit()
+    except Exception as e:
+        logger.debug("service_data_usage_daily write failed: %s", e)
+
+
 def _record_data_usage_delta(rx_delta, tx_delta, day=None):
     if rx_delta <= 0 and tx_delta <= 0:
         return
@@ -3252,6 +3421,36 @@ def get_network_usage_summary():
         if len(daily) < 14:
             daily.append({"day": day, "rxGb": gb(rx_b), "txGb": gb(tx_b)})
     daily.reverse()
+    svc_rows = []
+    try:
+        with sqlite3.connect(_HISTORY_DB_PATH) as conn:
+            svc_rows = conn.execute(
+                """
+                SELECT service_id,
+                       SUM(CASE WHEN day = ? THEN rx_bytes ELSE 0 END),
+                       SUM(CASE WHEN day = ? THEN tx_bytes ELSE 0 END),
+                       SUM(CASE WHEN day LIKE ? THEN rx_bytes ELSE 0 END),
+                       SUM(CASE WHEN day LIKE ? THEN tx_bytes ELSE 0 END)
+                FROM service_data_usage_daily
+                GROUP BY service_id
+                ORDER BY (SUM(CASE WHEN day LIKE ? THEN rx_bytes + tx_bytes ELSE 0 END)) DESC
+                LIMIT 20
+                """,
+                (today, today, f"{month_prefix}%", f"{month_prefix}%", f"{month_prefix}%"),
+            ).fetchall()
+    except Exception:
+        pass
+    svc_usage = [
+        {
+            "id": str(r[0]),
+            "todayRxGb": gb(r[1]),
+            "todayTxGb": gb(r[2]),
+            "monthRxGb": gb(r[3]),
+            "monthTxGb": gb(r[4]),
+            "monthTotalGb": round(gb(r[3]) + gb(r[4]), 2),
+        }
+        for r in svc_rows
+    ]
     cfg = _get_data_usage_config()
     return {
         "todayRxGb": gb(today_rx),
@@ -3265,52 +3464,120 @@ def get_network_usage_summary():
         "monthTotalGb": round(gb(mon_rx) + gb(mon_tx), 2),
         "capGb": cfg["capGb"],
         "daily": daily,
+        "services": svc_usage,
     }
 
 
-def _get_kuma_config():
+def _get_kuma_config(include_secret=False):
     if os.path.isfile(_KUMA_CONFIG_PATH):
         try:
             with open(_KUMA_CONFIG_PATH, "r", encoding="utf-8") as f:
                 data = json.load(f)
             if isinstance(data, dict):
-                return {
+                key = str(data.get("kumaApiKey") or "").strip()
+                out = {
                     "kumaUrl": str(data.get("kumaUrl") or "").strip().rstrip("/"),
                     "kumaSlug": str(data.get("kumaSlug") or "default").strip(),
+                    "hasApiKey": bool(key),
                 }
+                if include_secret:
+                    out["kumaApiKey"] = key
+                return out
         except Exception:
             pass
-    return {"kumaUrl": "", "kumaSlug": "default"}
+    out = {"kumaUrl": "", "kumaSlug": "default", "hasApiKey": False}
+    if include_secret:
+        out["kumaApiKey"] = ""
+    return out
 
 
-def _save_kuma_config(kuma_url, kuma_slug="default"):
+def _save_kuma_config(kuma_url, kuma_slug="default", kuma_api_key=None):
     url = str(kuma_url or "").strip().rstrip("/")
     slug = str(kuma_slug or "default").strip() or "default"
     if url and not re.match(r"^https?://", url, re.I):
         raise ValueError("Uptime Kuma URL must start with http:// or https://")
     if not re.match(r"^[a-zA-Z0-9._-]+$", slug):
         raise ValueError("Invalid status page slug")
-    cfg = {"kumaUrl": url, "kumaSlug": slug}
+    existing = _get_kuma_config(include_secret=True)
+    if kuma_api_key is None:
+        api_key = existing["kumaApiKey"]
+    else:
+        api_key = str(kuma_api_key).strip()
+    if not url:
+        api_key = ""
+    cfg = {"kumaUrl": url, "kumaSlug": slug, "kumaApiKey": api_key}
     with open(_KUMA_CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
-    return cfg
+    return {"kumaUrl": url, "kumaSlug": slug, "hasApiKey": bool(api_key)}
+
+
+def _parse_kuma_metrics_text(text):
+    monitors = {}
+    status_re = re.compile(r'^monitor_status\{([^}]+)\}\s+([0-9.]+)\s*$', re.M)
+    ping_re = re.compile(r'^monitor_response_time\{([^}]+)\}\s+([0-9.]+)\s*$', re.M)
+    label_re = re.compile(r'(\w+)="((?:[^"\\]|\\.)*)"')
+
+    def _parse_labels(raw):
+        return {k: v.replace('\\"', '"') for k, v in label_re.findall(raw)}
+
+    for raw_lbl, val in status_re.findall(text or ""):
+        lbl = _parse_labels(raw_lbl)
+        name = lbl.get("monitor_name") or lbl.get("monitor_id") or "Monitor"
+        mid = lbl.get("monitor_id") or name
+        code = int(float(val))
+        st = "up" if code == 1 else ("down" if code == 0 else "pending")
+        monitors[mid] = {"id": mid, "name": name, "status": st, "pingMs": None, "uptime24h": None}
+    for raw_lbl, val in ping_re.findall(text or ""):
+        lbl = _parse_labels(raw_lbl)
+        name = lbl.get("monitor_name") or lbl.get("monitor_id") or "Monitor"
+        mid = lbl.get("monitor_id") or name
+        if mid in monitors:
+            p = float(val)
+            if p >= 0:
+                monitors[mid]["pingMs"] = int(round(p))
+    return list(monitors.values())
 
 
 def _fetch_kuma_status():
-    cfg = _get_kuma_config()
+    cfg = _get_kuma_config(include_secret=True)
     url = cfg["kumaUrl"]
     slug = cfg["kumaSlug"]
+    api_key = cfg["kumaApiKey"]
     if not url:
-        return {"configured": False, "monitors": [], "error": ""}
+        return {"configured": False, "hasApiKey": False, "monitors": [], "error": ""}
+    if api_key:
+        try:
+            auth = base64.b64encode(f":{api_key}".encode("utf-8")).decode("ascii")
+            req = urllib.request.Request(f"{url}/metrics", headers={"Authorization": f"Basic {auth}"})
+            ctx = ssl.create_default_context()
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+            with urllib.request.urlopen(req, timeout=6, context=ctx) as resp:
+                txt = resp.read().decode("utf-8", errors="replace")
+            mons = _parse_kuma_metrics_text(txt)
+            return {"configured": True, "hasApiKey": True, "monitors": mons, "error": "", "kumaUrl": url, "kumaSlug": slug}
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                msg = "HTTP 401 — invalid Uptime Kuma API key"
+            else:
+                msg = f"HTTP {e.code} from {url}/metrics"
+            return {"configured": True, "hasApiKey": True, "monitors": [], "error": msg, "kumaUrl": url, "kumaSlug": slug}
+        except Exception as e:
+            return {"configured": True, "hasApiKey": True, "monitors": [], "error": f"Metrics error: {str(e)[:120]}", "kumaUrl": url, "kumaSlug": slug}
     try:
-        meta = fetch_json_quick(f"{url}/api/status-page/{slug}", timeout=5.0)
-        hb = fetch_json_quick(f"{url}/api/status-page/heartbeat/{slug}", timeout=5.0)
-        if not isinstance(meta, dict) or not isinstance(hb, dict):
-            return {"configured": True, "monitors": [], "error": "Unable to reach Uptime Kuma status page API"}
-        hb_map = hb.get("heartbeatList") or {}
-        up_map = hb.get("uptimeList") or {}
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        def _get_json(full_url):
+            req = urllib.request.Request(full_url, headers={"User-Agent": f"NodeVigil/{AGENT_VERSION}"})
+            with urllib.request.urlopen(req, timeout=5, context=ctx) as r:
+                return json.loads(r.read().decode("utf-8", errors="replace"))
+        meta = _get_json(f"{url}/api/status-page/{slug}")
+        hb = _get_json(f"{url}/api/status-page/heartbeat/{slug}")
+        hb_map = (hb or {}).get("heartbeatList") or {}
+        up_map = (hb or {}).get("uptimeList") or {}
         monitors = []
-        for grp in meta.get("publicGroupList") or []:
+        for grp in (meta or {}).get("publicGroupList") or []:
             for m in grp.get("monitorList") or []:
                 mid = str(m.get("id"))
                 beats = hb_map.get(mid) or []
@@ -3326,9 +3593,15 @@ def _fetch_kuma_status():
                     "pingMs": int(ping) if isinstance(ping, (int, float)) else None,
                     "uptime24h": round(float(up24) * 100.0, 1) if isinstance(up24, (int, float)) else None,
                 })
-        return {"configured": True, "monitors": monitors, "error": "", "kumaUrl": url, "kumaSlug": slug}
+        return {"configured": True, "hasApiKey": False, "monitors": monitors, "error": "", "kumaUrl": url, "kumaSlug": slug}
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            msg = f"HTTP 404 — status page slug '{slug}' not found (create one in Kuma or add an API Key)"
+        else:
+            msg = f"HTTP {e.code} from {url}/api/status-page/{slug}"
+        return {"configured": True, "hasApiKey": False, "monitors": [], "error": msg, "kumaUrl": url, "kumaSlug": slug}
     except Exception as e:
-        return {"configured": True, "monitors": [], "error": str(e)[:140]}
+        return {"configured": True, "hasApiKey": False, "monitors": [], "error": f"Unable to reach {url}: {str(e)[:100]}", "kumaUrl": url, "kumaSlug": slug}
 
 
 def _get_diagnostic_logs():
@@ -3652,6 +3925,14 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
     display:flex; flex-direction:column; gap:12px; background:var(--card-solid);
   }
   .dot { width:8px; height:8px; border-radius:50%; display:inline-block; flex-shrink:0; }
+  .edit-mode .ov-tile { outline:1px dashed var(--cyan); cursor:grab; }
+  .edit-mode .ov-tile:active { cursor:grabbing; opacity:.82; }
+  .drv-card { background:var(--subcard); border:1px solid rgba(148,163,184,.10); border-radius:12px; padding:10px 12px; margin-top:8px; }
+  .fs-pill { font-size:10px; padding:1px 7px; border-radius:6px; background:rgba(148,163,184,.14); color:var(--muted); text-transform:uppercase; font-weight:600; }
+  .bar-chart { display:flex; align-items:flex-end; gap:4px; height:52px; margin-top:8px; }
+  .bar-col { flex:1; display:flex; flex-direction:column; justify-content:flex-end; gap:1px; height:100%; min-width:4px; }
+  .bar-rx { background:var(--cyan); border-radius:3px 3px 0 0; min-height:1px; }
+  .bar-tx { background:var(--green); border-radius:0 0 2px 2px; min-height:1px; }
   @media (max-width:980px) { .bento-4 { grid-template-columns:repeat(2,minmax(0,1fr)); } }
   @media (max-width:820px) {
     .shell { grid-template-columns:1fr; }
@@ -3746,6 +4027,8 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
       </div>
       <div class="row-l">
         <span class="pill run" id="healthPill">Online</span>
+        <button class="btn ghost" id="editLayoutBtn" onclick="toggleEditLayout()">Edit Layout</button>
+        <button class="btn ghost hidden" id="resetLayoutBtn" onclick="resetOverviewLayout()">Reset</button>
         <select id="pollSelect" onchange="setPollInterval(this.value)" title="Auto-refresh interval">
           <option value="2000">2s</option>
           <option value="5000" selected>5s</option>
@@ -3770,7 +4053,9 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
 
     <!-- OVERVIEW -->
     <section id="tab-overview">
-      <div class="bento-4">
+      <div id="ovGrid" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="ov-tile" data-tile="metrics">
+      <div class="bento-4" style="margin-bottom:0;">
         <div class="glass card">
           <div class="row"><span class="label">CPU</span><span class="sub" id="cpuTemp">—</span></div>
           <div class="gauge-wrap">
@@ -3808,16 +4093,27 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
           <div class="sub" id="topMeta" style="margin-top:10px;">Top: —</div>
         </div>
 
-        <div class="glass card">
-          <div class="row"><span class="label">Data Usage</span><button class="btn ghost" style="padding:2px 8px;font-size:11px;" onclick="openCapModal()">Cap</button></div>
-          <div class="val" id="usageMonth" style="margin-top:8px;">0.0 GB</div>
-          <div class="sub" id="usageSub">Today 0.0 GB • 7d 0.0 GB</div>
-          <div class="bar-track"><div id="usageBar" class="bar-fill" style="width:0%;background:var(--cyan);"></div></div>
-          <div class="sub" id="usageCapLbl" style="margin-top:5px;">No monthly ISP cap set</div>
+        <div class="glass card" style="cursor:pointer;" onclick="openUsageModal()">
+          <div class="row"><span class="label">Data Usage</span><button class="btn ghost" style="padding:2px 8px;font-size:11px;" onclick="event.stopPropagation();openCapModal()">Cap</button></div>
+          <div class="val" id="usageMonth" style="margin-top:6px;">0.0 GB</div>
+          <div class="sub" id="usageSub">↓ 0.0 • ↑ 0.0 GB this month</div>
+          <div id="usageMiniBars" class="bar-chart" style="height:34px;"></div>
+          <div class="bar-track" style="height:5px;margin-top:6px;"><div id="usageBar" class="bar-fill" style="width:0%;background:var(--cyan);"></div></div>
+          <div class="sub" id="usageCapLbl" style="margin-top:4px;">Tap for daily &amp; per-service breakdown</div>
         </div>
       </div>
+      </div>
 
-      <div class="glass card" style="margin-bottom:12px;">
+      <div id="gpuCard" class="glass card ov-tile hidden" data-tile="gpu">
+        <div class="row">
+          <div><span class="label">GPU</span><div class="sub" id="gpuName">—</div></div>
+          <div class="row-l"><span class="pill upd" id="gpuVendor">—</span><strong id="gpuUtil" style="font-size:20px;color:var(--cyan);">—</strong></div>
+        </div>
+        <div class="bar-track"><div id="gpuBar" class="bar-fill" style="width:0%;background:var(--cyan);"></div></div>
+        <div class="sub" id="gpuMeta" style="margin-top:6px;"></div>
+      </div>
+
+      <div class="glass card ov-tile" data-tile="network">
         <div class="row" style="margin-bottom:10px;flex-wrap:wrap;">
           <div class="row-l"><span class="label">Network Telemetry</span><span class="sub" id="netRangeLabel">Live</span></div>
           <div class="row-l">
@@ -3841,21 +4137,20 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
         </div>
       </div>
 
-      <div class="bento-2">
-        <div class="glass card">
-          <div class="row"><span class="label" id="storageTitle">Storage</span><span class="sub" id="diskPctLabel" style="color:var(--cyan);font-weight:700;">—</span></div>
-          <div id="storageBars" style="margin-top:8px;"></div>
-        </div>
-        <div class="glass card" id="kumaCard">
-          <div class="row" style="margin-bottom:8px;">
-            <span class="label">Uptime Kuma</span>
-            <button class="btn ghost" style="padding:3px 9px;font-size:11px;" onclick="openKumaModal()">Configure</button>
-          </div>
-          <div id="kumaList" class="sub">Optional: connect your Uptime Kuma status page to see external monitors here.</div>
-        </div>
+      <div class="glass card ov-tile" data-tile="storage">
+        <div class="row"><span class="label" id="storageTitle">Storage</span><span class="sub" id="diskPctLabel" style="color:var(--cyan);font-weight:700;">—</span></div>
+        <div id="storageBars" class="bento-auto" style="margin-top:4px;"></div>
       </div>
 
-      <div class="glass card">
+      <div class="glass card ov-tile" data-tile="kuma" id="kumaCard">
+        <div class="row" style="margin-bottom:8px;">
+          <span class="label">Uptime Kuma</span>
+          <button class="btn ghost" style="padding:3px 9px;font-size:11px;" onclick="openKumaModal()">Configure</button>
+        </div>
+        <div id="kumaList" class="sub">Optional: connect your Uptime Kuma status page or API key.</div>
+      </div>
+
+      <div class="glass card ov-tile" data-tile="bookmarks">
         <div class="row" style="margin-bottom:10px;">
           <div><span class="label">Homelab Bookmarks &amp; Built-In Probes</span><div class="sub">Checked every 60s with 24h uptime %</div></div>
           <button class="btn" onclick="toggleBmForm()">+ Add Bookmark</button>
@@ -3867,6 +4162,7 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
           <button class="btn green" onclick="addBookmark()">Save</button>
         </div>
         <div id="bmList" class="bento-auto"></div>
+      </div>
       </div>
     </section>
 
@@ -4003,12 +4299,27 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
   <div class="row"><span id="limMsg" class="sub"></span><button class="btn green" onclick="saveLimits()">Apply</button></div>
 </div>
 
-<div id="kumaModal" class="glass card modal-card hidden" style="max-width:480px;max-height:330px;">
-  <div class="row"><strong>Uptime Kuma Status Page</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
-  <div class="sub">Read-only integration using your public/LAN Uptime Kuma status page slug.</div>
+<div id="kumaModal" class="glass card modal-card hidden" style="max-width:500px;max-height:410px;">
+  <div class="row"><strong>Uptime Kuma Integration</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
+  <div class="sub">Use a Status Page slug (no API key) <strong>or</strong> an API Key (reads <code>/metrics</code> directly).</div>
   <div><div class="sub" style="margin-bottom:4px;">Uptime Kuma URL</div><input id="kumaUrl" placeholder="http://192.168.1.7:3001" style="width:100%;" /></div>
-  <div><div class="sub" style="margin-bottom:4px;">Status Page Slug</div><input id="kumaSlug" placeholder="default" style="width:100%;" /></div>
-  <div class="row"><span id="kumaMsg" class="sub"></span><button class="btn green" onclick="saveKumaCfg()">Save</button></div>
+  <div><div class="sub" style="margin-bottom:4px;">Status Page Slug (if no API key)</div><input id="kumaSlug" placeholder="default" style="width:100%;" /></div>
+  <div><div class="sub" style="margin-bottom:4px;">API Key (optional — leave blank to keep existing)</div><input id="kumaApiKey" type="password" placeholder="uk1_..." style="width:100%;" /></div>
+  <div class="row"><span id="kumaMsg" class="sub"></span><div class="row-l"><button class="btn red" onclick="clearKumaCfg()">Clear</button><button class="btn green" onclick="saveKumaCfg()">Save</button></div></div>
+</div>
+
+<div id="usageModal" class="glass card modal-card hidden" style="max-width:680px;">
+  <div class="row"><strong>Data Usage Breakdown</strong><div class="row-l"><button class="btn ghost" onclick="openCapModal()">Set ISP Cap</button><button class="btn red" onclick="closeAllModals()">Close</button></div></div>
+  <div class="row-l" id="usageSummaryPills"></div>
+  <div>
+    <div class="sub" style="margin-bottom:4px;">14-Day Daily Usage (<span style="color:var(--cyan);">■ Download</span> &nbsp;<span style="color:var(--green);">■ Upload</span>)</div>
+    <div id="usageFullBars" class="bar-chart" style="height:120px;"></div>
+    <div id="usageDayLabels" class="row" style="font-size:10px;color:var(--dim);margin-top:4px;"></div>
+  </div>
+  <div>
+    <div class="label" style="margin-bottom:6px;">Top Services by Data Usage (This Month)</div>
+    <div id="usageSvcList" class="sub">No per-service usage recorded yet (updates every 60s).</div>
+  </div>
 </div>
 
 <div id="capModal" class="glass card modal-card hidden" style="max-width:420px;max-height:250px;">
@@ -4042,8 +4353,42 @@ function login() {
 }
 function logout() { localStorage.removeItem(LS_KEY); token = ''; location.reload(); }
 function closeAllModals() {
-  ['yamlModal','deployModal','backupsModal','webhookModal','limitsModal','kumaModal','capModal'].forEach(id => document.getElementById(id).classList.add('hidden'));
+  ['yamlModal','deployModal','backupsModal','webhookModal','limitsModal','kumaModal','capModal','usageModal'].forEach(id => document.getElementById(id).classList.add('hidden'));
 }
+let lastUsage = null, ovEditMode = false, dragTile = null;
+const OV_LAYOUT_KEY = 'nodevigil_ov_layout';
+function applyOverviewOrder() {
+  const saved = JSON.parse(localStorage.getItem(OV_LAYOUT_KEY) || '[]');
+  const grid = document.getElementById('ovGrid');
+  if (!grid || !Array.isArray(saved) || !saved.length) return;
+  saved.forEach(key => { const el = grid.querySelector(`.ov-tile[data-tile="${key}"]`); if (el) grid.appendChild(el); });
+}
+function saveOverviewOrder() {
+  const order = Array.from(document.querySelectorAll('#ovGrid .ov-tile')).map(el => el.dataset.tile);
+  localStorage.setItem(OV_LAYOUT_KEY, JSON.stringify(order));
+}
+function toggleEditLayout() {
+  ovEditMode = !ovEditMode;
+  document.getElementById('ovGrid').classList.toggle('edit-mode', ovEditMode);
+  document.getElementById('editLayoutBtn').textContent = ovEditMode ? 'Done' : 'Edit Layout';
+  document.getElementById('resetLayoutBtn').classList.toggle('hidden', !ovEditMode);
+  document.querySelectorAll('#ovGrid .ov-tile').forEach(el => { el.draggable = ovEditMode; });
+}
+function resetOverviewLayout() { localStorage.removeItem(OV_LAYOUT_KEY); location.reload(); }
+document.addEventListener('dragstart', e => { if (!ovEditMode) return; const t = e.target.closest('.ov-tile'); if (t) dragTile = t; });
+document.addEventListener('dragover', e => { if (ovEditMode && dragTile) e.preventDefault(); });
+document.addEventListener('drop', e => {
+  if (!ovEditMode || !dragTile) return;
+  const target = e.target.closest('.ov-tile');
+  const grid = document.getElementById('ovGrid');
+  if (target && target !== dragTile && grid.contains(target)) {
+    const kids = Array.from(grid.children);
+    if (kids.indexOf(dragTile) < kids.indexOf(target)) target.after(dragTile);
+    else target.before(dragTile);
+    saveOverviewOrder();
+  }
+  dragTile = null;
+});
 function showTab(name, el) {
   document.querySelectorAll('.nav-btn[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   ['overview','services','logs','host'].forEach(t => document.getElementById('tab-'+t).classList.toggle('hidden', t !== name));
@@ -4157,20 +4502,47 @@ async function refreshAll() {
   if (km) renderKuma(km);
   checkLatestJob();
 }
+function renderBarHtml(daily) {
+  const maxTot = Math.max(0.01, ...daily.map(d => Number(d.rxGb||0) + Number(d.txGb||0)));
+  return daily.map(d => {
+    const rx = Number(d.rxGb||0), tx = Number(d.txGb||0);
+    const rxH = Math.round((rx / maxTot) * 100), txH = Math.round((tx / maxTot) * 100);
+    return `<div class="bar-col" title="${esc(d.day)}: ↓ ${rx.toFixed(2)} GB • ↑ ${tx.toFixed(2)} GB"><div class="bar-rx" style="height:${rxH}%;"></div><div class="bar-tx" style="height:${txH}%;"></div></div>`;
+  }).join('');
+}
 function renderDataUsage(u) {
+  lastUsage = u;
   const tot = Number(u.monthTotalGb || 0), cap = Number(u.capGb || 0);
   document.getElementById('usageMonth').textContent = `${tot.toFixed(1)} GB`;
-  document.getElementById('usageSub').textContent = `Today ${(Number(u.todayRxGb||0)+Number(u.todayTxGb||0)).toFixed(2)} GB • 7d ${(Number(u.days7RxGb||0)+Number(u.days7TxGb||0)).toFixed(1)} GB`;
+  document.getElementById('usageSub').textContent = `↓ ${Number(u.monthRxGb||0).toFixed(1)} • ↑ ${Number(u.monthTxGb||0).toFixed(1)} GB`;
+  document.getElementById('usageMiniBars').innerHTML = renderBarHtml((u.daily||[]).slice(-14));
   if (cap > 0) {
     const pct = Math.min(100, Math.round((tot / cap) * 100));
     const bar = document.getElementById('usageBar');
     bar.style.width = pct + '%';
     bar.style.background = pct >= 90 ? 'var(--red)' : (pct >= 75 ? 'var(--amber)' : 'var(--cyan)');
-    document.getElementById('usageCapLbl').textContent = `${pct}% of ${cap} GB monthly ISP cap`;
+    document.getElementById('usageCapLbl').textContent = `${pct}% of ${cap} GB cap • Tap for details`;
   } else {
     document.getElementById('usageBar').style.width = '0%';
-    document.getElementById('usageCapLbl').textContent = `RX ${Number(u.monthRxGb||0).toFixed(1)} • TX ${Number(u.monthTxGb||0).toFixed(1)} GB this month`;
+    document.getElementById('usageCapLbl').textContent = 'Tap for daily & per-service breakdown';
   }
+}
+function openUsageModal() {
+  if (!lastUsage) return;
+  const u = lastUsage, daily = (u.daily||[]).slice(-14);
+  document.getElementById('usageSummaryPills').innerHTML =
+    `<span class="pill upd">Today ${(Number(u.todayRxGb||0)+Number(u.todayTxGb||0)).toFixed(2)} GB</span>` +
+    `<span class="pill upd">7d ${(Number(u.days7RxGb||0)+Number(u.days7TxGb||0)).toFixed(1)} GB</span>` +
+    `<span class="pill run">Month ${Number(u.monthTotalGb||0).toFixed(2)} GB</span>`;
+  document.getElementById('usageFullBars').innerHTML = renderBarHtml(daily);
+  document.getElementById('usageDayLabels').innerHTML = daily.length ? `<span>${esc(daily[0].day.slice(5))}</span><span>${esc(daily[daily.length-1].day.slice(5))}</span>` : '';
+  const svcs = u.services || [];
+  const maxS = Math.max(0.01, ...svcs.map(x => Number(x.monthTotalGb||0)));
+  document.getElementById('usageSvcList').innerHTML = svcs.map(x => {
+    const pct = Math.round((Number(x.monthTotalGb||0) / maxS) * 100);
+    return `<div style="margin:7px 0;"><div class="row"><strong style="color:var(--text);">${esc(x.id)}</strong><span>↓ ${Number(x.monthRxGb||0).toFixed(2)} • ↑ ${Number(x.monthTxGb||0).toFixed(2)} GB</span></div><div class="bar-track" style="height:5px;"><div class="bar-fill" style="width:${pct}%;background:var(--cyan);"></div></div></div>`;
+  }).join('') || 'No per-service usage recorded yet (updates every 60s).';
+  document.getElementById('usageModal').classList.remove('hidden');
 }
 function renderKuma(km) {
   const el = document.getElementById('kumaList');
@@ -4254,14 +4626,30 @@ function applySnapshot(data) {
   const top = [...snap.services].sort((a,b) => (b.cpuPercent + b.memoryMb/500) - (a.cpuPercent + a.memoryMb/500))[0];
   document.getElementById('topMeta').textContent = top ? `Top: ${top.name} (${top.memoryMb} MB)` : '—';
 
-  const disks = (s.disks && s.disks.length) ? s.disks : [{ mountPoint:'/', usedGb:s.diskUsedGb, totalGb:s.diskTotalGb }];
+  const gpuCard = document.getElementById('gpuCard');
+  if (s.gpu && s.gpu.name) {
+    gpuCard.classList.remove('hidden');
+    const g = s.gpu, u = Number(g.utilPercent || 0);
+    document.getElementById('gpuName').textContent = g.name;
+    document.getElementById('gpuVendor').textContent = g.vendor || 'GPU';
+    document.getElementById('gpuUtil').textContent = `${Math.round(u)}%`;
+    document.getElementById('gpuBar').style.width = `${Math.min(100, Math.round(u))}%`;
+    document.getElementById('gpuMeta').textContent = [
+      g.memoryTotalMb ? `VRAM ${Math.round(g.memoryUsedMb||0)}/${Math.round(g.memoryTotalMb)} MB` : '',
+      g.tempC != null ? `${Math.round(g.tempC)}°C` : '',
+      g.powerW != null ? `${g.powerW.toFixed(0)}W` : ''
+    ].filter(Boolean).join(' • ');
+  } else { gpuCard.classList.add('hidden'); }
+
+  const disks = (s.disks && s.disks.length) ? s.disks : [{ mountPoint:'/', filesystem:'', usedGb:s.diskUsedGb, totalGb:s.diskTotalGb, freeGb:Math.max(0, s.diskTotalGb - s.diskUsedGb) }];
   const rootPct = s.diskTotalGb > 0 ? Math.round((s.diskUsedGb / s.diskTotalGb) * 100) : 0;
   document.getElementById('storageTitle').textContent = `Storage (${disks.length} drive${disks.length>1?'s':''})`;
   document.getElementById('diskPctLabel').textContent = `${rootPct}% used`;
   document.getElementById('storageBars').innerHTML = disks.map(d => {
     const pct = d.totalGb > 0 ? Math.round((d.usedGb / d.totalGb) * 100) : 0;
+    const free = d.freeGb != null ? Number(d.freeGb) : Math.max(0, Number(d.totalGb) - Number(d.usedGb));
     const col = pct >= 88 ? '#EF4444' : (pct >= 75 ? '#F59E0B' : '#38BDF8');
-    return `<div style="margin-top:8px;"><div class="row"><span class="sub" style="color:var(--text);font-weight:600;">${esc(d.mountPoint)}</span><span class="sub">${Number(d.usedGb).toFixed(0)}/${Number(d.totalGb).toFixed(0)} GB (${pct}%)</span></div><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${col};"></div></div></div>`;
+    return `<div class="drv-card"><div class="row"><div class="row-l" style="min-width:0;flex-wrap:nowrap;"><strong style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px;">${esc(d.mountPoint)}</strong>${d.filesystem?`<span class="fs-pill">${esc(d.filesystem)}</span>`:''}</div><span class="sub" style="color:${col};font-weight:700;">${pct}%</span></div><div class="bar-track" style="height:6px;"><div class="bar-fill" style="width:${pct}%;background:${col};"></div></div><div class="row" style="margin-top:5px;"><span class="sub">${Number(d.usedGb).toFixed(0)} / ${Number(d.totalGb).toFixed(0)} GB</span><span class="sub">${free.toFixed(0)} GB free</span></div></div>`;
   }).join('');
 
   document.getElementById('svcCount').textContent = snap.services.length;
@@ -4558,12 +4946,24 @@ async function saveLimits() {
 }
 async function openKumaModal() {
   document.getElementById('kumaModal').classList.remove('hidden'); document.getElementById('kumaMsg').textContent = 'Loading...';
-  try { const cfg = await api('/api/kuma/config'); document.getElementById('kumaUrl').value = cfg.kumaUrl||''; document.getElementById('kumaSlug').value = cfg.kumaSlug||'default'; document.getElementById('kumaMsg').textContent = ''; }
-  catch (e) { document.getElementById('kumaMsg').textContent = 'Error: '+e.message; }
+  try {
+    const cfg = await api('/api/kuma/config');
+    document.getElementById('kumaUrl').value = cfg.kumaUrl||'';
+    document.getElementById('kumaSlug').value = cfg.kumaSlug||'default';
+    document.getElementById('kumaApiKey').value = '';
+    document.getElementById('kumaMsg').textContent = cfg.hasApiKey ? 'API key saved (leave blank to keep)' : '';
+  } catch (e) { document.getElementById('kumaMsg').textContent = 'Error: '+e.message; }
 }
 async function saveKumaCfg() {
   document.getElementById('kumaMsg').textContent = 'Saving...';
-  try { await api('/api/kuma/config', { method:'POST', body:JSON.stringify({ kumaUrl:document.getElementById('kumaUrl').value.trim(), kumaSlug:document.getElementById('kumaSlug').value.trim()||'default' }) }); document.getElementById('kumaMsg').textContent = 'Saved!'; await refreshAll(); }
+  const body = { kumaUrl:document.getElementById('kumaUrl').value.trim(), kumaSlug:document.getElementById('kumaSlug').value.trim()||'default' };
+  const key = document.getElementById('kumaApiKey').value.trim();
+  if (key) body.kumaApiKey = key;
+  try { await api('/api/kuma/config', { method:'POST', body:JSON.stringify(body) }); document.getElementById('kumaMsg').textContent = 'Saved!'; await refreshAll(); }
+  catch (e) { document.getElementById('kumaMsg').textContent = 'Error: '+e.message; }
+}
+async function clearKumaCfg() {
+  try { await api('/api/kuma/config', { method:'POST', body:JSON.stringify({ kumaUrl:'', kumaSlug:'default', kumaApiKey:'' }) }); document.getElementById('kumaMsg').textContent = 'Cleared'; await refreshAll(); }
   catch (e) { document.getElementById('kumaMsg').textContent = 'Error: '+e.message; }
 }
 async function openCapModal() {
@@ -4595,6 +4995,7 @@ async function hostPower(action) {
   catch (e) { document.getElementById('powerHint').textContent = 'Error: '+e.message; }
 }
 function esc(s) { return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+applyOverviewOrder();
 if (token) boot();
 </script>
 </body>
@@ -4711,6 +5112,9 @@ class AgentHandler(BaseHTTPRequestHandler):
 
         if path == "/api/host/disk-usage":
             return self._send_json(200, get_top_disk_consumers())
+
+        if path == "/api/host/gpu":
+            return self._send_json(200, {"gpu": get_gpu_status()})
 
         if path == "/api/status":
             try:
@@ -5451,7 +5855,11 @@ class AgentHandler(BaseHTTPRequestHandler):
                 length = int(self.headers.get("Content-Length", "0") or "0")
                 raw_body = self.rfile.read(min(length, 4096)).decode("utf-8", errors="replace") if length > 0 else "{}"
                 payload = json.loads(raw_body or "{}")
-                saved = _save_kuma_config(payload.get("kumaUrl", ""), payload.get("kumaSlug", "default"))
+                saved = _save_kuma_config(
+                    payload.get("kumaUrl", ""),
+                    payload.get("kumaSlug", "default"),
+                    kuma_api_key=payload.get("kumaApiKey") if "kumaApiKey" in payload else None,
+                )
                 return self._send_json(200, saved)
             except ValueError as e:
                 return self._send_json(400, {"error": str(e)})

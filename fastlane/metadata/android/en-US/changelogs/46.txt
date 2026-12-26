@@ -1,0 +1,6 @@
+- Uptime Kuma API Key mode (/metrics) + in-app Configure button on Android Overview + clearer HTTP 404/401 errors
+- Drag-and-drop editable Overview tiles (long-press drag on Android + HTML5 drag-and-drop on :8085, hide/show & Reset)
+- Redesigned Monthly Data Usage Bento tile with 14-day Download/Upload daily bar graph + tappable Top Services breakdown (SQLite per-container tracking)
+- Modern Storage (Drives) tile redesign with rounded drive sub-cards, filesystem pills, free space & threshold bars
+- Auto-detected GPU utilization (NVIDIA / AMD / Intel iGPU) on Overview, Host -> System & :8085
+- Fixed webhook trigger guard when URL is saved only in webhook_config.json

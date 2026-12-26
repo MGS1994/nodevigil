@@ -1339,18 +1339,30 @@ class ServerMonitorViewModel(
         }
     }
 
-    fun saveKumaConfig(url: String, slug: String) {
+    fun saveKumaConfig(url: String, slug: String, apiKey: String? = null) {
         viewModelScope.launch {
-            repository.saveKumaConfig(url, slug)
+            repository.saveKumaConfig(url, slug, apiKey)
                 .onSuccess {
                     repository.fetchKumaStatus().onSuccess { kuma ->
-                        _uiState.update { it.copy(kumaStatus = kuma, snackbarMessage = "Saved Uptime Kuma settings") }
+                        _uiState.update { it.copy(kumaStatus = kuma, snackbarMessage = if (url.isBlank()) "Cleared Uptime Kuma" else "Saved Uptime Kuma settings") }
                     }
                 }
                 .onFailure { err ->
                     _uiState.update { it.copy(snackbarMessage = err.message ?: "Failed to save Uptime Kuma") }
                 }
         }
+    }
+
+    fun updateOverviewLayout(order: List<String>, hidden: Set<String>) {
+        val updated = currentConfig.copy(overviewTileOrder = order, hiddenOverviewTiles = hidden)
+        currentConfig = updated
+        configStore?.save(updated)
+        _uiState.update { it.copy(serverConfig = updated) }
+    }
+
+    fun resetOverviewLayout() {
+        updateOverviewLayout(ServerConfig.DEFAULT_OVERVIEW_TILE_ORDER, emptySet())
+        _uiState.update { it.copy(snackbarMessage = "Reset Overview layout to default") }
     }
 
     fun exportDiagnosticLogs(onReady: (String) -> Unit) {

@@ -66,6 +66,17 @@ internal object SnapshotJsonParser {
             tlsEnabled = srv.optBoolean("tlsEnabled", activeBaseUrl.startsWith("https://", ignoreCase = true)),
             osUpdatesCount = srv.optInt("osUpdatesCount", 0),
             rebootRequired = srv.optBoolean("rebootRequired", false),
+            gpu = srv.optJSONObject("gpu")?.let { g ->
+                io.github.mgs1994.nodevigil.data.model.GpuInfo(
+                    vendor = g.optString("vendor", ""),
+                    name = g.optString("name", ""),
+                    utilPercent = if (g.isNull("utilPercent")) null else g.optDouble("utilPercent").toFloat(),
+                    memoryUsedMb = if (g.isNull("memoryUsedMb")) null else g.optDouble("memoryUsedMb").toFloat(),
+                    memoryTotalMb = if (g.isNull("memoryTotalMb")) null else g.optDouble("memoryTotalMb").toFloat(),
+                    tempC = if (g.isNull("tempC")) null else g.optDouble("tempC").toFloat(),
+                    powerW = if (g.isNull("powerW")) null else g.optDouble("powerW").toFloat()
+                )
+            },
             usedHostPorts = buildList {
                 val arr = srv.optJSONArray("usedHostPorts")
                 if (arr != null) {

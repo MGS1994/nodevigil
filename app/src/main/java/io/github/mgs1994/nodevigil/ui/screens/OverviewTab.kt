@@ -10,7 +10,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -65,6 +70,7 @@ import io.github.mgs1994.nodevigil.ui.components.ServerOverviewCard
 import io.github.mgs1994.nodevigil.ui.components.ServiceCard
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.overviewTabItems(
     context: Context,
     uiState: ServerMonitorUiState,
@@ -315,123 +321,507 @@ internal fun LazyListScope.overviewTabItems(
             }
         }
 
-        item {
-            io.github.mgs1994.nodevigil.ui.components.BookmarksCard(
-                bookmarks = uiState.bookmarks,
-                readOnly = readOnly || uiState.serverConfig.connectionMode != ConnectionMode.AGENT,
-                onOpenUrl = openUrl,
-                onAddBookmark = viewModel::addBookmark,
-                onDeleteBookmark = viewModel::deleteBookmark,
-                probesById = uiState.bookmarkProbes
+        item(key = "overview_custom_tiles") {
+            var editMode by remember { mutableStateOf(false) }
+            var draggingTile by remember { mutableStateOf<String?>(null) }
+            var dragOffsetY by remember { mutableStateOf(0f) }
+            val knownKeys = listOf("bookmarks", "data_usage", "kuma", "gpu")
+            val orderedKeys = remember(uiState.serverConfig.overviewTileOrder) {
+                val base = uiState.serverConfig.overviewTileOrder.filter { it in knownKeys }
+                base + knownKeys.filter { it !in base }
+            }
+            val hidden = uiState.serverConfig.hiddenOverviewTiles
+            val tileLabels = mapOf(
+                "bookmarks" to "Homelab Bookmarks",
+                "data_usage" to "Monthly Data Usage",
+                "kuma" to "Uptime Kuma",
+                "gpu" to "GPU Utilization"
             )
-        }
 
-        if (uiState.networkUsage.monthTotalGb > 0.0 || uiState.networkUsage.capGb > 0.0) {
-            item(key = "data_usage_card") {
-                val u = uiState.networkUsage
-                var showCapDialog by remember { mutableStateOf(false) }
-                var capInput by remember(u.capGb) { mutableStateOf(if (u.capGb > 0) u.capGb.toInt().toString() else "") }
-                ElevatedCard(
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
+                    if (editMode) {
+                        TextButton(onClick = { viewModel.resetOverviewLayout() }) {
+                            Text("Reset")
+                        }
+                        Button(onClick = {
+                            editMode = false
+                            draggingTile = null
+                            dragOffsetY = 0f
+                        }) {
+                            Text("Done")
+                        }
+                    } else {
+                        TextButton(onClick = { editMode = true }) {
+                            Text("Edit Layout")
+                        }
+                    }
+                }
+
+                if (editMode && hidden.any { it in knownKeys }) {
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Monthly Data Usage", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            TextButton(onClick = { showCapDialog = true }) {
-                                Text("Set Cap")
-                            }
-                        }
-                        Text(
-                            text = "${"%.2f".format(u.monthTotalGb)} GB this month (Today ${"%.2f".format(u.todayRxGb + u.todayTxGb)} GB • 7d ${"%.1f".format(u.days7RxGb + u.days7TxGb)} GB)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (u.capGb > 0.0) {
-                            val frac = (u.monthTotalGb / u.capGb).toFloat().coerceIn(0f, 1f)
-                            androidx.compose.material3.LinearProgressIndicator(
-                                progress = { frac },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Text(
-                                text = "${(frac * 100).toInt()}% of ${u.capGb.toInt()} GB ISP cap",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        hidden.filter { it in knownKeys }.forEach { hk ->
+                            androidx.compose.material3.FilterChip(
+                                selected = false,
+                                onClick = {
+                                    viewModel.updateOverviewLayout(orderedKeys, hidden - hk)
+                                },
+                                label = { Text("+ ${tileLabels[hk] ?: hk}") }
                             )
                         }
                     }
                 }
-                if (showCapDialog) {
-                    androidx.compose.material3.AlertDialog(
-                        onDismissRequest = { showCapDialog = false },
-                        title = { Text("Monthly ISP Data Cap") },
-                        text = {
-                            androidx.compose.material3.OutlinedTextField(
-                                value = capInput,
-                                onValueChange = { capInput = it },
-                                label = { Text("Cap (GB, 0 to clear)") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        },
-                        confirmButton = {
-                            Button(onClick = {
-                                viewModel.saveNetworkUsageCap(capInput.toDoubleOrNull() ?: 0.0)
-                                showCapDialog = false
-                            }) { Text("Save") }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { showCapDialog = false }) { Text("Cancel") }
-                        }
-                    )
-                }
-            }
-        }
 
-        if (uiState.kumaStatus.configured) {
-            item(key = "uptime_kuma_card") {
-                val km = uiState.kumaStatus
-                ElevatedCard(
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text("Uptime Kuma", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        if (km.error.isNotBlank()) {
-                            Text(km.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                        } else if (km.monitors.isEmpty()) {
-                            Text("No monitors returned from status page.", style = MaterialTheme.typography.bodySmall)
-                        } else {
-                            km.monitors.forEach { m ->
-                                val isUp = m.status == "up"
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(m.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                                    val stats = buildString {
-                                        if (m.pingMs != null) append("${m.pingMs}ms")
-                                        if (m.uptime24h != null) {
-                                            if (isNotEmpty()) append(" • ")
-                                            append("${"%.1f".format(m.uptime24h)}%")
+                orderedKeys.forEachIndexed { idx, tileKey ->
+                    if (tileKey in hidden && !editMode) return@forEachIndexed
+                    val shouldRender = when (tileKey) {
+                        "bookmarks" -> true
+                        "data_usage" -> uiState.networkUsage.monthTotalGb > 0.0 || uiState.networkUsage.capGb > 0.0 || editMode
+                        "kuma" -> uiState.kumaStatus.configured || editMode
+                        "gpu" -> uiState.server?.gpu != null
+                        else -> false
+                    }
+                    if (!shouldRender) return@forEachIndexed
+                    if (tileKey in hidden) return@forEachIndexed
+
+                    val isDragging = draggingTile == tileKey
+                    val borderColor = if (editMode) {
+                        androidx.compose.ui.graphics.Color(0xFF38BDF8)
+                    } else {
+                        androidx.compose.ui.graphics.Color.Transparent
+                    }
+
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (editMode) {
+                                    Modifier
+                                        .border(
+                                            width = 1.dp,
+                                            color = borderColor,
+                                            shape = RoundedCornerShape(22.dp)
+                                        )
+                                        .pointerInput(tileKey, orderedKeys) {
+                                            androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress(
+                                                onDragStart = {
+                                                    draggingTile = tileKey
+                                                    dragOffsetY = 0f
+                                                },
+                                                onDragEnd = {
+                                                    draggingTile = null
+                                                    dragOffsetY = 0f
+                                                },
+                                                onDragCancel = {
+                                                    draggingTile = null
+                                                    dragOffsetY = 0f
+                                                },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    dragOffsetY += dragAmount.y
+                                                    val threshold = 160f
+                                                    val curIdx = orderedKeys.indexOf(tileKey)
+                                                    if (dragOffsetY > threshold && curIdx in 0 until orderedKeys.lastIndex) {
+                                                        val next = orderedKeys.toMutableList()
+                                                        val tmp = next[curIdx]
+                                                        next[curIdx] = next[curIdx + 1]
+                                                        next[curIdx + 1] = tmp
+                                                        viewModel.updateOverviewLayout(next, hidden)
+                                                        dragOffsetY = 0f
+                                                    } else if (dragOffsetY < -threshold && curIdx > 0) {
+                                                        val next = orderedKeys.toMutableList()
+                                                        val tmp = next[curIdx]
+                                                        next[curIdx] = next[curIdx - 1]
+                                                        next[curIdx - 1] = tmp
+                                                        viewModel.updateOverviewLayout(next, hidden)
+                                                        dragOffsetY = 0f
+                                                    }
+                                                }
+                                            )
                                         }
-                                        if (isEmpty()) append(m.status.uppercase())
-                                    }
+                                } else {
+                                    Modifier
+                                }
+                            )
+                    ) {
+                        Column {
+                            if (editMode) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Text(
-                                        text = stats,
+                                        text = if (isDragging) "Moving…" else "⋮⋮ Long-press & drag • ${tileLabels[tileKey] ?: tileKey}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (isUp) io.github.mgs1994.nodevigil.ui.theme.StatusColors.running else io.github.mgs1994.nodevigil.ui.theme.StatusColors.stopped
+                                        color = androidx.compose.ui.graphics.Color(0xFF38BDF8)
                                     )
+                                    TextButton(onClick = { viewModel.updateOverviewLayout(orderedKeys, hidden + tileKey) }) {
+                                        Text("Hide")
+                                    }
+                                }
+                            }
+                            when (tileKey) {
+                                "bookmarks" -> {
+                                    io.github.mgs1994.nodevigil.ui.components.BookmarksCard(
+                                        bookmarks = uiState.bookmarks,
+                                        readOnly = readOnly || uiState.serverConfig.connectionMode != ConnectionMode.AGENT,
+                                        onOpenUrl = openUrl,
+                                        onAddBookmark = viewModel::addBookmark,
+                                        onDeleteBookmark = viewModel::deleteBookmark,
+                                        probesById = uiState.bookmarkProbes
+                                    )
+                                }
+                                "data_usage" -> {
+                                    val u = uiState.networkUsage
+                                    var showCapDialog by remember { mutableStateOf(false) }
+                                    var showDetailDialog by remember { mutableStateOf(false) }
+                                    var capInput by remember(u.capGb) { mutableStateOf(if (u.capGb > 0) u.capGb.toInt().toString() else "") }
+                                    androidx.compose.material3.Surface(
+                                        color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedCardBg,
+                                        shape = RoundedCornerShape(20.dp),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedBorder),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { showDetailDialog = true }
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("Monthly Data Usage", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                                TextButton(onClick = { showCapDialog = true }) { Text("Set Cap") }
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.Bottom
+                                            ) {
+                                                Text(
+                                                    text = "${"%.2f".format(u.monthTotalGb)} GB",
+                                                    style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = "↓ ${"%.1f".format(u.monthRxGb)} • ↑ ${"%.1f".format(u.monthTxGb)} GB",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            if (u.daily.isNotEmpty()) {
+                                                val recent = u.daily.takeLast(14)
+                                                val maxDay = recent.maxOf { (it.rxGb + it.txGb) }.coerceAtLeast(0.01)
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(44.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                    verticalAlignment = Alignment.Bottom
+                                                ) {
+                                                    recent.forEach { d ->
+                                                        val rxF = (d.rxGb / maxDay).toFloat().coerceIn(0f, 1f)
+                                                        val txF = (d.txGb / maxDay).toFloat().coerceIn(0f, 1f)
+                                                        Column(
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .fillMaxHeight(),
+                                                            verticalArrangement = Arrangement.Bottom
+                                                        ) {
+                                                            if (rxF > 0f) {
+                                                                androidx.compose.foundation.layout.Box(
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth()
+                                                                        .height((rxF * 42f).coerceAtLeast(2f).dp)
+                                                                        .background(androidx.compose.ui.graphics.Color(0xFF38BDF8), RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
+                                                                )
+                                                            }
+                                                            if (txF > 0f) {
+                                                                androidx.compose.foundation.layout.Box(
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth()
+                                                                        .height((txF * 42f).coerceAtLeast(2f).dp)
+                                                                        .background(androidx.compose.ui.graphics.Color(0xFF10B981), RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp))
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if (u.capGb > 0.0) {
+                                                val frac = (u.monthTotalGb / u.capGb).toFloat().coerceIn(0f, 1f)
+                                                androidx.compose.material3.LinearProgressIndicator(
+                                                    progress = { frac },
+                                                    color = when {
+                                                        frac >= 0.9f -> io.github.mgs1994.nodevigil.ui.theme.StatusColors.stopped
+                                                        frac >= 0.75f -> io.github.mgs1994.nodevigil.ui.theme.StatusColors.paused
+                                                        else -> androidx.compose.ui.graphics.Color(0xFF38BDF8)
+                                                    },
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(7.dp)
+                                                        .clip(RoundedCornerShape(50))
+                                                )
+                                                Text(
+                                                    text = "${(frac * 100).toInt()}% of ${u.capGb.toInt()} GB ISP cap • Tap for breakdown",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = "Tap for 14-day graph & per-service usage",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (showCapDialog) {
+                                        androidx.compose.material3.AlertDialog(
+                                            onDismissRequest = { showCapDialog = false },
+                                            title = { Text("Monthly ISP Data Cap") },
+                                            text = {
+                                                androidx.compose.material3.OutlinedTextField(
+                                                    value = capInput,
+                                                    onValueChange = { capInput = it },
+                                                    label = { Text("Cap (GB, 0 to clear)") },
+                                                    singleLine = true,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            },
+                                            confirmButton = {
+                                                Button(onClick = {
+                                                    viewModel.saveNetworkUsageCap(capInput.toDoubleOrNull() ?: 0.0)
+                                                    showCapDialog = false
+                                                }) { Text("Save") }
+                                            },
+                                            dismissButton = {
+                                                TextButton(onClick = { showCapDialog = false }) { Text("Cancel") }
+                                            }
+                                        )
+                                    }
+                                    if (showDetailDialog) {
+                                        androidx.compose.material3.AlertDialog(
+                                            onDismissRequest = { showDetailDialog = false },
+                                            title = { Text("Data Usage Breakdown") },
+                                            text = {
+                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Text(
+                                                        text = "Today: ${"%.2f".format(u.todayRxGb + u.todayTxGb)} GB • 7d: ${"%.1f".format(u.days7RxGb + u.days7TxGb)} GB • Month: ${"%.2f".format(u.monthTotalGb)} GB",
+                                                        style = MaterialTheme.typography.bodySmall
+                                                    )
+                                                    Text(
+                                                        text = "Download (cyan): ${"%.2f".format(u.monthRxGb)} GB • Upload (green): ${"%.2f".format(u.monthTxGb)} GB",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    if (u.services.isEmpty()) {
+                                                        Text("No per-service usage recorded yet (updates every 60s).", style = MaterialTheme.typography.bodySmall)
+                                                    } else {
+                                                        Text("Top Services (This Month)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                                        u.services.take(8).forEach { s ->
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.SpaceBetween
+                                                            ) {
+                                                                Text(s.id, style = MaterialTheme.typography.bodySmall, maxLines = 1, modifier = Modifier.weight(1f))
+                                                                Text(
+                                                                    "↓ ${"%.2f".format(s.monthRxGb)} • ↑ ${"%.2f".format(s.monthTxGb)} GB",
+                                                                    style = MaterialTheme.typography.labelSmall
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            confirmButton = {
+                                                TextButton(onClick = { showDetailDialog = false }) { Text("Close") }
+                                            }
+                                        )
+                                    }
+                                }
+                                "kuma" -> {
+                                    val km = uiState.kumaStatus
+                                    var showKumaCfg by remember { mutableStateOf(false) }
+                                    var kumaUrlIn by remember(km.kumaUrl) { mutableStateOf(km.kumaUrl) }
+                                    var kumaSlugIn by remember(km.kumaSlug) { mutableStateOf(km.kumaSlug.ifBlank { "default" }) }
+                                    var kumaKeyIn by remember { mutableStateOf("") }
+                                    androidx.compose.material3.Surface(
+                                        color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedCardBg,
+                                        shape = RoundedCornerShape(20.dp),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedBorder),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("Uptime Kuma", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                                TextButton(onClick = { showKumaCfg = true }) { Text("Configure") }
+                                            }
+                                            if (km.error.isNotBlank()) {
+                                                Text(km.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                            } else if (km.monitors.isEmpty()) {
+                                                Text(
+                                                    if (km.configured) "No monitors returned from Uptime Kuma." else "Tap Configure to add a Status Page slug or API key.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            } else {
+                                                km.monitors.forEach { m ->
+                                                    val isUp = m.status == "up"
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween
+                                                    ) {
+                                                        Text(m.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                                                        val stats = buildString {
+                                                            if (m.pingMs != null) append("${m.pingMs}ms")
+                                                            if (m.uptime24h != null) {
+                                                                if (isNotEmpty()) append(" • ")
+                                                                append("${"%.1f".format(m.uptime24h)}%")
+                                                            }
+                                                            if (isEmpty()) append(m.status.uppercase())
+                                                        }
+                                                        Text(
+                                                            text = stats,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = if (isUp) io.github.mgs1994.nodevigil.ui.theme.StatusColors.running else io.github.mgs1994.nodevigil.ui.theme.StatusColors.stopped
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (showKumaCfg) {
+                                        androidx.compose.material3.AlertDialog(
+                                            onDismissRequest = { showKumaCfg = false },
+                                            title = { Text("Uptime Kuma Integration") },
+                                            text = {
+                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Text(
+                                                        "Enter a Status Page slug (no API key) OR an API key (reads /metrics directly).",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    androidx.compose.material3.OutlinedTextField(
+                                                        value = kumaUrlIn,
+                                                        onValueChange = { kumaUrlIn = it },
+                                                        label = { Text("Uptime Kuma URL") },
+                                                        placeholder = { Text("http://192.168.1.7:3001") },
+                                                        singleLine = true,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                    androidx.compose.material3.OutlinedTextField(
+                                                        value = kumaSlugIn,
+                                                        onValueChange = { kumaSlugIn = it },
+                                                        label = { Text("Status Page Slug") },
+                                                        singleLine = true,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                    androidx.compose.material3.OutlinedTextField(
+                                                        value = kumaKeyIn,
+                                                        onValueChange = { kumaKeyIn = it },
+                                                        label = { Text(if (km.hasApiKey) "API Key (saved — blank keeps)" else "API Key (optional)") },
+                                                        singleLine = true,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                }
+                                            },
+                                            confirmButton = {
+                                                Button(onClick = {
+                                                    viewModel.saveKumaConfig(
+                                                        kumaUrlIn.trim(),
+                                                        kumaSlugIn.trim().ifBlank { "default" },
+                                                        kumaKeyIn.trim().ifBlank { null }
+                                                    )
+                                                    showKumaCfg = false
+                                                }) { Text("Save") }
+                                            },
+                                            dismissButton = {
+                                                Row {
+                                                    TextButton(onClick = {
+                                                        viewModel.saveKumaConfig("", "default", "")
+                                                        showKumaCfg = false
+                                                    }) { Text("Clear") }
+                                                    TextButton(onClick = { showKumaCfg = false }) { Text("Cancel") }
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                                "gpu" -> {
+                                    uiState.server?.gpu?.let { g ->
+                                        val util = (g.utilPercent ?: 0f).coerceIn(0f, 100f)
+                                        androidx.compose.material3.Surface(
+                                            color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedCardBg,
+                                            shape = RoundedCornerShape(20.dp),
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedBorder),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(16.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text("GPU • ${g.vendor}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                                        Text(g.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                                    }
+                                                    Text(
+                                                        "${util.toInt()}%",
+                                                        style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                                                        color = androidx.compose.ui.graphics.Color(0xFF38BDF8),
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                                androidx.compose.material3.LinearProgressIndicator(
+                                                    progress = { util / 100f },
+                                                    color = androidx.compose.ui.graphics.Color(0xFF38BDF8),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(7.dp)
+                                                        .clip(RoundedCornerShape(50))
+                                                )
+                                                val meta = buildString {
+                                                    if (g.memoryTotalMb != null) append("VRAM ${(g.memoryUsedMb ?: 0f).toInt()} / ${g.memoryTotalMb.toInt()} MB")
+                                                    if (g.tempC != null) {
+                                                        if (isNotEmpty()) append(" • ")
+                                                        append("${g.tempC.toInt()}°C")
+                                                    }
+                                                    if (g.powerW != null) {
+                                                        if (isNotEmpty()) append(" • ")
+                                                        append("${g.powerW.toInt()}W")
+                                                    }
+                                                }
+                                                if (meta.isNotBlank()) {
+                                                    Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

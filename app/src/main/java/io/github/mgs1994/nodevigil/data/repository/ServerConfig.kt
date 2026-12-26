@@ -59,8 +59,15 @@ data class ServerConfig(
     val quietHoursEnabled: Boolean = false,
     val quietHoursStartHour: Int = 23,
     val quietHoursEndHour: Int = 7,
-    val quietHoursBypassCritical: Boolean = true
+    val quietHoursBypassCritical: Boolean = true,
+    val overviewTileOrder: List<String> = DEFAULT_OVERVIEW_TILE_ORDER,
+    val hiddenOverviewTiles: Set<String> = emptySet()
 ) {
+    companion object {
+        val DEFAULT_OVERVIEW_TILE_ORDER: List<String> = listOf(
+            "storage", "quick_actions", "bookmarks", "data_usage", "kuma", "gpu", "incidents"
+        )
+    }
     fun isInQuietHours(hourOfDay: Int = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)): Boolean {
         if (!quietHoursEnabled) return false
         return if (quietHoursStartHour <= quietHoursEndHour) {
@@ -219,7 +226,16 @@ class SharedPrefsServerConfigStore(context: Context) : ServerConfigStore {
             quietHoursEnabled = source.getBoolean(KEY_QUIET_HOURS_ENABLED, false),
             quietHoursStartHour = source.getInt(KEY_QUIET_HOURS_START, 23).coerceIn(0, 23),
             quietHoursEndHour = source.getInt(KEY_QUIET_HOURS_END, 7).coerceIn(0, 23),
-            quietHoursBypassCritical = source.getBoolean(KEY_QUIET_HOURS_BYPASS, true)
+            quietHoursBypassCritical = source.getBoolean(KEY_QUIET_HOURS_BYPASS, true),
+            overviewTileOrder = runCatching {
+                val raw = source.getString(KEY_OVERVIEW_TILE_ORDER, "") ?: ""
+                if (raw.isBlank()) DEFAULT_OVERVIEW_TILE_ORDER
+                else raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { DEFAULT_OVERVIEW_TILE_ORDER }
+            }.getOrDefault(DEFAULT_OVERVIEW_TILE_ORDER),
+            hiddenOverviewTiles = runCatching {
+                val raw = source.getString(KEY_HIDDEN_OVERVIEW_TILES, "") ?: ""
+                raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            }.getOrDefault(emptySet())
         )
     }
 
@@ -282,6 +298,8 @@ class SharedPrefsServerConfigStore(context: Context) : ServerConfigStore {
             .putInt(KEY_QUIET_HOURS_START, config.quietHoursStartHour.coerceIn(0, 23))
             .putInt(KEY_QUIET_HOURS_END, config.quietHoursEndHour.coerceIn(0, 23))
             .putBoolean(KEY_QUIET_HOURS_BYPASS, config.quietHoursBypassCritical)
+            .putString(KEY_OVERVIEW_TILE_ORDER, config.overviewTileOrder.joinToString(","))
+            .putString(KEY_HIDDEN_OVERVIEW_TILES, config.hiddenOverviewTiles.joinToString(","))
             .apply()
     }
 
@@ -316,6 +334,8 @@ class SharedPrefsServerConfigStore(context: Context) : ServerConfigStore {
         const val KEY_QUIET_HOURS_START = "quiet_hours_start"
         const val KEY_QUIET_HOURS_END = "quiet_hours_end"
         const val KEY_QUIET_HOURS_BYPASS = "quiet_hours_bypass_critical"
+        const val KEY_OVERVIEW_TILE_ORDER = "overview_tile_order"
+        const val KEY_HIDDEN_OVERVIEW_TILES = "hidden_overview_tiles"
     }
 }
 

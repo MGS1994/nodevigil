@@ -2,6 +2,15 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [4.3.1] - 2026-12-26
+### Added & Redesigned
+- **Uptime Kuma API Key Mode (`GET /metrics`) & In-App `Configure` UI**: Paste an optional Uptime Kuma API key (reads `/metrics` via HTTP Basic Auth without needing a public status page) alongside existing Status Page slug mode, with clear HTTP `404`/`401` error messages and an in-app **Configure / Clear** button directly on Android's **Uptime Kuma** card and `:8085` modal.
+- **Drag-and-Drop Editable Overview Tiles (Android + `:8085` Command Deck)**: Tap **Edit Layout** to enter edit mode, long-press & drag tiles directly into any order (native Compose drag gestures on Android + HTML5 drag-and-drop on `:8085`), hide/show tiles, and **Reset** anytime.
+- **Enhanced Data Usage & Redesigned Bento Tile**: Added per-container SQLite tracking (`service_data_usage_daily`) with restart-safe deltas, a redesigned frosted Bento tile with a **14-day Download (cyan) vs. Upload (emerald) daily bar graph** (keeping live `↓/↑` Mbps strictly in the Network tile), and a tappable **Data Usage Breakdown** dialog/modal showing **Top Services**.
+- **Modern Storage (Drives) Tile Redesign (Android + `:8085`)**: Individual rounded drive sub-cards with filesystem / `Cloud` pills, `used / total GB` + `free GB` readouts, and cyan/amber/rose threshold progress bars.
+- **Auto-Detected GPU Utilization (`NVIDIA / AMD / Intel iGPU`)**: Auto-detects `nvidia-smi`, AMD sysfs, and Intel iGPU frequency fallback (auto-hides when no GPU is present) on **Overview**, **Host → System**, and `:8085`.
+- **Bonus Fix**: Ensured `_check_alert_webhooks` runs when a webhook URL is saved only in `webhook_config.json` (even when `WEBHOOK_URL` env var is unset).
+
 ## [4.3.0] - 2026-12-26
 ### Added & Redesigned
 - **Obsidian Command Deck Desktop Web UI (`:8085`)**: Full layout redesign with left sidebar navigation (collapsing cleanly on mobile), sharper frosted Bento cards, crisp inline SVG icons, and **collapsible Compose Stack Groups** with stack-level **Start / Restart / Stop / Update Stack** controls.

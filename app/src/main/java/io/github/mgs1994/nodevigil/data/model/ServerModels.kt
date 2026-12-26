@@ -60,6 +60,7 @@ data class ServerStatus(
     val usedHostPorts: List<Int> = emptyList(),
     val osUpdatesCount: Int = 0,
     val rebootRequired: Boolean = false,
+    val gpu: GpuInfo? = null,
     val lastUpdatedEpochMs: Long
 ) {
     val memoryUsageFraction: Float
@@ -335,15 +336,47 @@ data class BookmarkProbe(
 )
 
 @Immutable
+data class GpuInfo(
+    val vendor: String = "",
+    val name: String = "",
+    val utilPercent: Float? = null,
+    val memoryUsedMb: Float? = null,
+    val memoryTotalMb: Float? = null,
+    val tempC: Float? = null,
+    val powerW: Float? = null
+)
+
+@Immutable
+data class DailyDataUsage(
+    val day: String,
+    val rxGb: Double,
+    val txGb: Double
+)
+
+@Immutable
+data class ServiceDataUsage(
+    val id: String,
+    val todayRxGb: Double = 0.0,
+    val todayTxGb: Double = 0.0,
+    val monthRxGb: Double = 0.0,
+    val monthTxGb: Double = 0.0,
+    val monthTotalGb: Double = 0.0
+)
+
+@Immutable
 data class NetworkUsageSummary(
     val todayRxGb: Double = 0.0,
     val todayTxGb: Double = 0.0,
     val days7RxGb: Double = 0.0,
     val days7TxGb: Double = 0.0,
+    val days30RxGb: Double = 0.0,
+    val days30TxGb: Double = 0.0,
     val monthRxGb: Double = 0.0,
     val monthTxGb: Double = 0.0,
     val monthTotalGb: Double = 0.0,
-    val capGb: Double = 0.0
+    val capGb: Double = 0.0,
+    val daily: List<DailyDataUsage> = emptyList(),
+    val services: List<ServiceDataUsage> = emptyList()
 )
 
 @Immutable
@@ -358,6 +391,7 @@ data class KumaMonitorInfo(
 @Immutable
 data class KumaStatusInfo(
     val configured: Boolean = false,
+    val hasApiKey: Boolean = false,
     val monitors: List<KumaMonitorInfo> = emptyList(),
     val error: String = "",
     val kumaUrl: String = "",

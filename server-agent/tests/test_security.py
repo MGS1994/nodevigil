@@ -802,6 +802,36 @@ class SecurityRegressionTests(unittest.TestCase):
                     self.assertNotIn("super-secret-xyz", diag)
                     self.assertIn("[REDACTED]", diag)
 
+    def test_v431_kuma_metrics_service_usage_and_gpu(self):
+        self.assertEqual(server_agent._parse_size_to_bytes("1.5GiB"), int(1.5 * 1024 ** 3))
+        self.assertEqual(server_agent._parse_size_to_bytes("250MB"), 250 * 1000 ** 2)
+
+        sample_metrics = (
+            'monitor_status{monitor_id="1",monitor_name="Router",monitor_type="ping"} 1\n'
+            'monitor_response_time{monitor_id="1",monitor_name="Router",monitor_type="ping"} 14.2\n'
+            'monitor_status{monitor_id="2",monitor_name="NAS",monitor_type="http"} 0\n'
+        )
+        mons = server_agent._parse_kuma_metrics_text(sample_metrics)
+        self.assertEqual(len(mons), 2)
+        self.assertEqual(mons[0]["status"], "up")
+        self.assertEqual(mons[0]["pingMs"], 14)
+        self.assertEqual(mons[1]["status"], "down")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = os.path.join(tmpdir, "history.db")
+            cap_path = os.path.join(tmpdir, "cap.json")
+            with mock.patch.object(server_agent, "_HISTORY_DB_PATH", db_path), \
+                 mock.patch.object(server_agent, "_DATA_USAGE_CONFIG_PATH", cap_path):
+                server_agent._init_history_db()
+                server_agent._SVC_NET_PREV.clear()
+                server_agent._SVC_NET_LAST_TS = 0.0
+                server_agent._record_service_data_usage([{"id": "jellyfin", "netSummary": "100MB / 20MB"}])
+                server_agent._SVC_NET_LAST_TS = 0.0
+                server_agent._record_service_data_usage([{"id": "jellyfin", "netSummary": "250MB / 70MB"}])
+                summary = server_agent.get_network_usage_summary()
+                self.assertEqual(len(summary["services"]), 1)
+                self.assertEqual(summary["services"][0]["id"], "jellyfin")
+
 
 if __name__ == "__main__":
     unittest.main()

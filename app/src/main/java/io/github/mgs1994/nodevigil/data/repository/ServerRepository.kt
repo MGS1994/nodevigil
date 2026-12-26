@@ -122,7 +122,7 @@ interface ServerRepository {
     suspend fun fetchKumaStatus(): Result<io.github.mgs1994.nodevigil.data.model.KumaStatusInfo> =
         Result.success(io.github.mgs1994.nodevigil.data.model.KumaStatusInfo())
 
-    suspend fun saveKumaConfig(kumaUrl: String, kumaSlug: String): Result<Unit> =
+    suspend fun saveKumaConfig(kumaUrl: String, kumaSlug: String, kumaApiKey: String? = null): Result<Unit> =
         Result.success(Unit)
 
     suspend fun fetchDiagnosticLogs(): Result<String> =
