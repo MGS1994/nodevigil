@@ -774,6 +774,34 @@ class SecurityRegressionTests(unittest.TestCase):
         self.assertEqual(sent[0][2], "https://ntfy.sh/saved-only")
         server_agent._WEBHOOK_LAST_SENT.pop("high_cpu_test", None)
 
+    def test_v430_data_usage_kuma_and_diagnostics_redaction(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = os.path.join(tmpdir, "history.db")
+            cap_path = os.path.join(tmpdir, "cap.json")
+            kuma_path = os.path.join(tmpdir, "kuma.json")
+            today = server_agent.time.strftime("%Y-%m-%d", server_agent.time.localtime())
+            with mock.patch.object(server_agent, "_HISTORY_DB_PATH", db_path), \
+                 mock.patch.object(server_agent, "_DATA_USAGE_CONFIG_PATH", cap_path), \
+                 mock.patch.object(server_agent, "_KUMA_CONFIG_PATH", kuma_path):
+                server_agent._init_history_db()
+                server_agent._record_data_usage_delta(2 * 1024 ** 3, 1024 ** 3, day=today)
+                server_agent._save_data_usage_cap(500)
+                usage = server_agent.get_network_usage_summary()
+                self.assertAlmostEqual(usage["todayRxGb"], 2.0, places=1)
+                self.assertAlmostEqual(usage["todayTxGb"], 1.0, places=1)
+                self.assertEqual(usage["capGb"], 500.0)
+
+                server_agent._save_kuma_config("http://192.168.1.7:3001/", "homelab")
+                cfg = server_agent._get_kuma_config()
+                self.assertEqual(cfg["kumaUrl"], "http://192.168.1.7:3001")
+                self.assertEqual(cfg["kumaSlug"], "homelab")
+
+                with mock.patch.object(server_agent, "API_TOKEN", "super-secret-xyz"):
+                    server_agent.logger.info("Test token Bearer super-secret-xyz")
+                    diag = server_agent._get_diagnostic_logs()
+                    self.assertNotIn("super-secret-xyz", diag)
+                    self.assertIn("[REDACTED]", diag)
+
 
 if __name__ == "__main__":
     unittest.main()

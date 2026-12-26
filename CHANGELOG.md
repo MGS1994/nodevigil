@@ -2,6 +2,15 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [4.3.0] - 2026-12-26
+### Added & Redesigned
+- **Obsidian Command Deck Desktop Web UI (`:8085`)**: Full layout redesign with left sidebar navigation (collapsing cleanly on mobile), sharper frosted Bento cards, crisp inline SVG icons, and **collapsible Compose Stack Groups** with stack-level **Start / Restart / Stop / Update Stack** controls.
+- **Monthly Server Data Usage & ISP Cap Tracker (`GET /api/network/usage`, `POST /api/network/usage/config`)**: Persists cumulative `RX`/`TX` bytes daily in SQLite (`data_usage_daily`) across reboots with **Today / 7d / Monthly** totals and an optional GB cap bar on both Android **Overview** and `:8085` Command Deck.
+- **Crash-Loop Detection (`restartCount` / `crashLoop`)**: Flags containers repeatedly restarting with a **`Crash Loop (N×)`** badge, 1-tap **Rollback**, and webhook alert.
+- **Redacted Diagnostic Log Export (`GET /api/diagnostics/logs`)**: 1-click download of recent agent logs with tokens and passwords automatically masked.
+- **Optional Uptime Kuma Integration (`GET/POST /api/kuma/config`, `GET /api/kuma/status`)**: Read-only `/api/status-page/<slug>` integration displaying external monitors, latency, and 24h uptime % alongside built-in bookmark probes.
+- **CI Hygiene**: Upgraded `actions/setup-java@v4` → `v5`.
+
 ## [4.2.9] - 2026-12-25
 ### Fixed
 - **Automatic Push Webhooks Using In-App Saved URL (`server_agent.py`)**: Fixed `_emit_webhook_with_cooldown` and `send_push_webhook` to read the webhook URL saved in **Server Settings** (`webhook_config.json`) in addition to `WEBHOOK_URL` from `agent.env`. Automatic CPU, Memory, Disk, OOM, Update, S.M.A.R.T., Bookmark Probe, and Power alerts now deliver reliably even when configured only inside the app.

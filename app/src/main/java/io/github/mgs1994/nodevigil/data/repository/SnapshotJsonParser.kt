@@ -132,6 +132,8 @@ internal object SnapshotJsonParser {
             netSummary = obj.optString("netSummary", ""),
             oomKilled = obj.optBoolean("oomKilled", false),
             exitCode = obj.optInt("exitCode", 0),
+            restartCount = obj.optInt("restartCount", 0),
+            crashLoop = obj.optBoolean("crashLoop", false),
             composeProject = obj.optString("composeProject", "").takeIf { it.isNotBlank() && it != "null" },
             networkParent = obj.optString("networkParent", "").takeIf { it.isNotBlank() && it != "null" },
             dependsOn = buildList {

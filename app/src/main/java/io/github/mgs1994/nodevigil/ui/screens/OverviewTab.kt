@@ -326,6 +326,120 @@ internal fun LazyListScope.overviewTabItems(
             )
         }
 
+        if (uiState.networkUsage.monthTotalGb > 0.0 || uiState.networkUsage.capGb > 0.0) {
+            item(key = "data_usage_card") {
+                val u = uiState.networkUsage
+                var showCapDialog by remember { mutableStateOf(false) }
+                var capInput by remember(u.capGb) { mutableStateOf(if (u.capGb > 0) u.capGb.toInt().toString() else "") }
+                ElevatedCard(
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Monthly Data Usage", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            TextButton(onClick = { showCapDialog = true }) {
+                                Text("Set Cap")
+                            }
+                        }
+                        Text(
+                            text = "${"%.2f".format(u.monthTotalGb)} GB this month (Today ${"%.2f".format(u.todayRxGb + u.todayTxGb)} GB • 7d ${"%.1f".format(u.days7RxGb + u.days7TxGb)} GB)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (u.capGb > 0.0) {
+                            val frac = (u.monthTotalGb / u.capGb).toFloat().coerceIn(0f, 1f)
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { frac },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = "${(frac * 100).toInt()}% of ${u.capGb.toInt()} GB ISP cap",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                if (showCapDialog) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { showCapDialog = false },
+                        title = { Text("Monthly ISP Data Cap") },
+                        text = {
+                            androidx.compose.material3.OutlinedTextField(
+                                value = capInput,
+                                onValueChange = { capInput = it },
+                                label = { Text("Cap (GB, 0 to clear)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        },
+                        confirmButton = {
+                            Button(onClick = {
+                                viewModel.saveNetworkUsageCap(capInput.toDoubleOrNull() ?: 0.0)
+                                showCapDialog = false
+                            }) { Text("Save") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showCapDialog = false }) { Text("Cancel") }
+                        }
+                    )
+                }
+            }
+        }
+
+        if (uiState.kumaStatus.configured) {
+            item(key = "uptime_kuma_card") {
+                val km = uiState.kumaStatus
+                ElevatedCard(
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("Uptime Kuma", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        if (km.error.isNotBlank()) {
+                            Text(km.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        } else if (km.monitors.isEmpty()) {
+                            Text("No monitors returned from status page.", style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            km.monitors.forEach { m ->
+                                val isUp = m.status == "up"
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(m.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                                    val stats = buildString {
+                                        if (m.pingMs != null) append("${m.pingMs}ms")
+                                        if (m.uptime24h != null) {
+                                            if (isNotEmpty()) append(" • ")
+                                            append("${"%.1f".format(m.uptime24h)}%")
+                                        }
+                                        if (isEmpty()) append(m.status.uppercase())
+                                    }
+                                    Text(
+                                        text = stats,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isUp) io.github.mgs1994.nodevigil.ui.theme.StatusColors.running else io.github.mgs1994.nodevigil.ui.theme.StatusColors.stopped
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if (uiState.incidents.isNotEmpty()) {
             item(key = "incident_timeline") {
                 var expanded by remember { mutableStateOf(false) }

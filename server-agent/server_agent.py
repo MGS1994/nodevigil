@@ -11,6 +11,7 @@ import base64
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import glob
+from collections import deque
 import hashlib
 import hmac
 import json
@@ -35,7 +36,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "4.2.9"
+AGENT_VERSION = "4.3.0"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -117,6 +118,22 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(message)s",
 )
 logger = logging.getLogger("server_agent")
+
+_DIAG_LOG_RING = deque(maxlen=250)
+
+
+class _RingBufferLogHandler(logging.Handler):
+    def emit(self, record):
+        try:
+            msg = self.format(record)
+            _DIAG_LOG_RING.append(_redact_secrets(msg))
+        except Exception:
+            pass
+
+
+_ring_handler = _RingBufferLogHandler()
+_ring_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s"))
+logger.addHandler(_ring_handler)
 
 
 def validate_service_id(service_id):
@@ -685,13 +702,13 @@ def get_container_version_and_digest(name, fallback_tag):
             "docker",
             "inspect",
             "-f",
-            '{{.Image}}|||{{index .Config.Labels "org.opencontainers.image.version"}}|||{{.State.OOMKilled}}|||{{.State.ExitCode}}|||{{index .Config.Labels "com.docker.compose.project"}}|||{{.HostConfig.NetworkMode}}|||{{index .Config.Labels "com.docker.compose.depends_on"}}',
+            '{{.Image}}|||{{index .Config.Labels "org.opencontainers.image.version"}}|||{{.State.OOMKilled}}|||{{.State.ExitCode}}|||{{index .Config.Labels "com.docker.compose.project"}}|||{{.HostConfig.NetworkMode}}|||{{index .Config.Labels "com.docker.compose.depends_on"}}|||{{.RestartCount}}',
             name,
         ],
         timeout=5,
     )
     if rc != 0 or not out:
-        return fallback_tag, None, False, 0, None, None, []
+        return fallback_tag, None, False, 0, None, None, [], 0
     parts = out.split("|||")
     image_id = parts[0].strip() if parts else ""
     raw_ver = parts[1].strip() if len(parts) > 1 else ""
@@ -719,12 +736,17 @@ def get_container_version_and_digest(name, fallback_tag):
             if svc_name and svc_name not in depends_on:
                 depends_on.append(svc_name)
 
+    try:
+        restart_count = int(parts[7].strip()) if len(parts) > 7 else 0
+    except ValueError:
+        restart_count = 0
+
     if not raw_ver or raw_ver == "<no value>" or raw_ver.startswith("sha256:"):
-        return fallback_tag, image_id, oom_killed, exit_code, compose_project, network_parent, depends_on
+        return fallback_tag, image_id, oom_killed, exit_code, compose_project, network_parent, depends_on, restart_count
     # Strip leading 'v' or 'version-' and LinuxServer '-lsXXX' suffix for clean display
     clean = re.sub(r"^(version-|v)", "", raw_ver, flags=re.I)
     clean = re.sub(r"-ls\d+$", "", clean)
-    return (clean or fallback_tag), image_id, oom_killed, exit_code, compose_project, network_parent, depends_on
+    return (clean or fallback_tag), image_id, oom_killed, exit_code, compose_project, network_parent, depends_on, restart_count
 
 
 _SEMVER_TAG_RE = re.compile(r"^v?(\d+(?:\.\d+){0,3})(?:-ls\d+)?$")
@@ -904,13 +926,16 @@ def get_services(include_logs=True):
     def build_service(row):
         name, image, raw_status, ports = row
         tag = image.split(":")[-1] if ":" in image else "latest"
-        current_ver, local_img_id, oom_killed, exit_code, compose_project, network_parent, depends_on = get_container_version_and_digest(name, tag)
+        current_ver, local_img_id, oom_killed, exit_code, compose_project, network_parent, depends_on, restart_count = get_container_version_and_digest(name, tag)
         available_update = check_image_update(image, tag, local_img_id)
         major_tag, major_ver = check_major_image_update(image, tag, current_ver)
         cpu, mem_mb, mem_limit_mb, net_in_mbps, net_out_mbps, net_summary = stats_map.get(name, (0.0, 0, 0, 0.0, 0.0, ""))
         health_match = re.search(r"\((healthy|unhealthy|health: starting)\)", raw_status)
         health_note = health_match.group(1) if health_match else None
         mapped_status = map_status(raw_status)
+        crash_loop = ("restarting" in raw_status.lower()) or (
+            restart_count >= 3 and (mapped_status != "RUNNING" or "second" in raw_status.lower())
+        )
         return {
             "id": name,
             "name": name,
@@ -922,6 +947,8 @@ def get_services(include_logs=True):
             "status": mapped_status,
             "oomKilled": oom_killed,
             "exitCode": exit_code,
+            "restartCount": restart_count,
+            "crashLoop": crash_loop,
             "composeProject": compose_project,
             "networkParent": network_parent,
             "dependsOn": depends_on,
@@ -971,6 +998,15 @@ def _init_history_db():
             """
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_probe_bm_ts ON probe_history (bookmark_id, ts_ms)")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS data_usage_daily (
+                day TEXT PRIMARY KEY,
+                rx_bytes INTEGER NOT NULL DEFAULT 0,
+                tx_bytes INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
         conn.commit()
 
 
@@ -997,8 +1033,11 @@ def _record_history_sample(server_metrics):
             prev_t, prev_rx, prev_tx = _prev_history_net_bytes
             dt = now - prev_t
             if dt >= 1.0:
-                net_in_avg = round((max(0, rx_now - prev_rx) * 8.0) / (dt * 1_000_000.0), 2)
-                net_out_avg = round((max(0, tx_now - prev_tx) * 8.0) / (dt * 1_000_000.0), 2)
+                rx_delta = max(0, rx_now - prev_rx)
+                tx_delta = max(0, tx_now - prev_tx)
+                net_in_avg = round((rx_delta * 8.0) / (dt * 1_000_000.0), 2)
+                net_out_avg = round((tx_delta * 8.0) / (dt * 1_000_000.0), 2)
+                _record_data_usage_delta(rx_delta, tx_delta)
         _prev_history_net_bytes = (now, rx_now, tx_now)
     except Exception:
         pass
@@ -1343,6 +1382,9 @@ def _check_alert_webhooks(snapshot):
     for svc in snapshot.get("services") or []:
         if svc.get("oomKilled"):
             _emit_webhook_with_cooldown(f"oom_{svc.get('id')}", f"[{host}] OOMKilled: {svc.get('name')}", "Container was killed due to out-of-memory (ExitCode 137).", "high")
+        if svc.get("crashLoop"):
+            rc_n = int(svc.get("restartCount") or 0)
+            _emit_webhook_with_cooldown(f"crashloop_{svc.get('id')}", f"[{host}] Crash Loop: {svc.get('name')}", f"Container is repeatedly restarting ({rc_n} restarts).", "high")
         if svc.get("availableUpdateVersion"):
             updatable.append(svc.get("name") or svc.get("id"))
     if cfg.get("notifyUpdates") and updatable:
@@ -3126,6 +3168,181 @@ def get_container_inspect(service_id):
 
 _BOOKMARKS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bookmarks.json")
 _BOOKMARKS_LOCK = threading.Lock()
+_DATA_USAGE_CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data_usage_config.json")
+_KUMA_CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kuma_config.json")
+_DATA_USAGE_LOCK = threading.Lock()
+
+
+def _record_data_usage_delta(rx_delta, tx_delta, day=None):
+    if rx_delta <= 0 and tx_delta <= 0:
+        return
+    day_str = day or time.strftime("%Y-%m-%d", time.localtime())
+    try:
+        with _DATA_USAGE_LOCK:
+            with sqlite3.connect(_HISTORY_DB_PATH) as conn:
+                conn.execute(
+                    """
+                    INSERT INTO data_usage_daily (day, rx_bytes, tx_bytes)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(day) DO UPDATE SET
+                        rx_bytes = rx_bytes + excluded.rx_bytes,
+                        tx_bytes = tx_bytes + excluded.tx_bytes
+                    """,
+                    (day_str, int(rx_delta), int(tx_delta)),
+                )
+                cutoff_day = time.strftime("%Y-%m-%d", time.localtime(time.time() - 90 * 86400))
+                conn.execute("DELETE FROM data_usage_daily WHERE day < ?", (cutoff_day,))
+                conn.commit()
+    except Exception as e:
+        logger.debug("data_usage_daily write failed: %s", e)
+
+
+def _get_data_usage_config():
+    if os.path.isfile(_DATA_USAGE_CONFIG_PATH):
+        try:
+            with open(_DATA_USAGE_CONFIG_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                return {"capGb": max(0.0, float(data.get("capGb") or 0.0))}
+        except Exception:
+            pass
+    return {"capGb": 0.0}
+
+
+def _save_data_usage_cap(cap_gb):
+    val = max(0.0, float(cap_gb or 0.0))
+    cfg = {"capGb": round(val, 2)}
+    with open(_DATA_USAGE_CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2)
+    return cfg
+
+
+def get_network_usage_summary():
+    now_t = time.time()
+    today = time.strftime("%Y-%m-%d", time.localtime(now_t))
+    d7 = time.strftime("%Y-%m-%d", time.localtime(now_t - 6 * 86400))
+    d30 = time.strftime("%Y-%m-%d", time.localtime(now_t - 29 * 86400))
+    month_prefix = time.strftime("%Y-%m-", time.localtime(now_t))
+    rows = []
+    try:
+        with sqlite3.connect(_HISTORY_DB_PATH) as conn:
+            rows = conn.execute(
+                "SELECT day, rx_bytes, tx_bytes FROM data_usage_daily ORDER BY day DESC LIMIT 90"
+            ).fetchall()
+    except Exception:
+        pass
+    gb = lambda b: round(float(b or 0) / (1024.0 ** 3), 2)
+    today_rx = today_tx = d7_rx = d7_tx = d30_rx = d30_tx = mon_rx = mon_tx = 0
+    daily = []
+    for day, rx_b, tx_b in rows:
+        rx_b = int(rx_b or 0)
+        tx_b = int(tx_b or 0)
+        if day == today:
+            today_rx += rx_b
+            today_tx += tx_b
+        if day >= d7:
+            d7_rx += rx_b
+            d7_tx += tx_b
+        if day >= d30:
+            d30_rx += rx_b
+            d30_tx += tx_b
+        if day.startswith(month_prefix):
+            mon_rx += rx_b
+            mon_tx += tx_b
+        if len(daily) < 14:
+            daily.append({"day": day, "rxGb": gb(rx_b), "txGb": gb(tx_b)})
+    daily.reverse()
+    cfg = _get_data_usage_config()
+    return {
+        "todayRxGb": gb(today_rx),
+        "todayTxGb": gb(today_tx),
+        "days7RxGb": gb(d7_rx),
+        "days7TxGb": gb(d7_tx),
+        "days30RxGb": gb(d30_rx),
+        "days30TxGb": gb(d30_tx),
+        "monthRxGb": gb(mon_rx),
+        "monthTxGb": gb(mon_tx),
+        "monthTotalGb": round(gb(mon_rx) + gb(mon_tx), 2),
+        "capGb": cfg["capGb"],
+        "daily": daily,
+    }
+
+
+def _get_kuma_config():
+    if os.path.isfile(_KUMA_CONFIG_PATH):
+        try:
+            with open(_KUMA_CONFIG_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                return {
+                    "kumaUrl": str(data.get("kumaUrl") or "").strip().rstrip("/"),
+                    "kumaSlug": str(data.get("kumaSlug") or "default").strip(),
+                }
+        except Exception:
+            pass
+    return {"kumaUrl": "", "kumaSlug": "default"}
+
+
+def _save_kuma_config(kuma_url, kuma_slug="default"):
+    url = str(kuma_url or "").strip().rstrip("/")
+    slug = str(kuma_slug or "default").strip() or "default"
+    if url and not re.match(r"^https?://", url, re.I):
+        raise ValueError("Uptime Kuma URL must start with http:// or https://")
+    if not re.match(r"^[a-zA-Z0-9._-]+$", slug):
+        raise ValueError("Invalid status page slug")
+    cfg = {"kumaUrl": url, "kumaSlug": slug}
+    with open(_KUMA_CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2)
+    return cfg
+
+
+def _fetch_kuma_status():
+    cfg = _get_kuma_config()
+    url = cfg["kumaUrl"]
+    slug = cfg["kumaSlug"]
+    if not url:
+        return {"configured": False, "monitors": [], "error": ""}
+    try:
+        meta = fetch_json_quick(f"{url}/api/status-page/{slug}", timeout=5.0)
+        hb = fetch_json_quick(f"{url}/api/status-page/heartbeat/{slug}", timeout=5.0)
+        if not isinstance(meta, dict) or not isinstance(hb, dict):
+            return {"configured": True, "monitors": [], "error": "Unable to reach Uptime Kuma status page API"}
+        hb_map = hb.get("heartbeatList") or {}
+        up_map = hb.get("uptimeList") or {}
+        monitors = []
+        for grp in meta.get("publicGroupList") or []:
+            for m in grp.get("monitorList") or []:
+                mid = str(m.get("id"))
+                beats = hb_map.get(mid) or []
+                latest = beats[-1] if beats else {}
+                st_code = latest.get("status")
+                status = "up" if st_code == 1 else ("down" if st_code == 0 else "pending")
+                ping = latest.get("ping")
+                up24 = up_map.get(f"{mid}_24")
+                monitors.append({
+                    "id": mid,
+                    "name": str(m.get("name") or f"Monitor {mid}"),
+                    "status": status,
+                    "pingMs": int(ping) if isinstance(ping, (int, float)) else None,
+                    "uptime24h": round(float(up24) * 100.0, 1) if isinstance(up24, (int, float)) else None,
+                })
+        return {"configured": True, "monitors": monitors, "error": "", "kumaUrl": url, "kumaSlug": slug}
+    except Exception as e:
+        return {"configured": True, "monitors": [], "error": str(e)[:140]}
+
+
+def _get_diagnostic_logs():
+    header = [
+        f"NodeVigil Agent Diagnostics — v{AGENT_VERSION}",
+        f"Generated: {time.strftime('%Y-%m-%d %H:%M:%S %Z')}",
+        f"Host: {socket.gethostname()} | OS: {platform.system()} {platform.release()} | Python: {platform.python_version()}",
+        f"Flags: READ_ONLY={READ_ONLY} ALLOW_EXEC={ALLOW_EXEC} ALLOW_STACK_DEPLOY={STACK_DEPLOY_ENABLED} ALLOW_POWER={POWER_ENABLED} TLS={bool(TLS_CERT and TLS_KEY)}",
+        f"Webhook Configured: {bool(_get_webhook_config().get('webhookUrl') or WEBHOOK_URL)}",
+        f"Uptime Kuma Configured: {bool(_get_kuma_config().get('kumaUrl'))}",
+        "-" * 60,
+    ]
+    lines = header + [_redact_secrets(line) for line in list(_DIAG_LOG_RING)]
+    return "\n".join(lines) + "\n"
 
 
 def _get_bookmarks():
@@ -3316,130 +3533,219 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
 <meta name="theme-color" content="#07090F" />
 <link rel="manifest" href="/manifest.json" />
 <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-<title>NodeVigil — Obsidian Bento Cockpit</title>
+<title>NodeVigil — Obsidian Command Deck</title>
 <style>
   :root {
-    --bg:#07090F; --card:rgba(16,22,36,.74); --card-solid:#0E1422; --subcard:rgba(10,14,24,.72);
-    --border:rgba(148,163,184,.14); --border-hi:rgba(56,189,248,.35);
-    --text:#F8FAFC; --muted:#94A3B8; --cyan:#38BDF8; --indigo:#818CF8;
-    --green:#10B981; --amber:#F59E0B; --red:#EF4444;
+    --bg:#06080E; --sidebar:#090D16; --card:rgba(15,21,34,.82); --card-solid:#0D1320;
+    --subcard:rgba(9,13,22,.78); --hover:rgba(56,189,248,.08);
+    --border:rgba(148,163,184,.12); --border-hi:rgba(56,189,248,.34);
+    --text:#F8FAFC; --muted:#94A3B8; --dim:#64748B;
+    --cyan:#38BDF8; --indigo:#818CF8; --green:#10B981; --amber:#F59E0B; --red:#EF4444;
   }
   * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; }
   body {
     background:
-      radial-gradient(circle at 12% 8%, rgba(56,189,248,.13), transparent 36%),
-      radial-gradient(circle at 88% 88%, rgba(16,185,129,.10), transparent 38%),
+      radial-gradient(ellipse 60% 45% at 15% 0%, rgba(56,189,248,.11), transparent 60%),
+      radial-gradient(ellipse 50% 40% at 92% 100%, rgba(16,185,129,.09), transparent 60%),
       var(--bg);
     background-attachment:fixed;
-    color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; min-height:100vh;
+    color:var(--text);
+    font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    font-size:13.5px; line-height:1.45;
   }
-  .wrap { max-width:1180px; margin:0 auto; padding:20px 18px 40px; }
-  .glass {
-    background:var(--card); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
-    border:1px solid var(--border); border-radius:20px;
+  .hidden { display:none !important; }
+  .shell { display:grid; grid-template-columns:236px minmax(0,1fr); min-height:100vh; }
+  .sidebar {
+    background:rgba(9,13,22,.92); backdrop-filter:blur(18px);
+    border-right:1px solid var(--border); padding:18px 14px;
+    display:flex; flex-direction:column; gap:6px; position:sticky; top:0; height:100vh;
   }
-  .topbar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 18px; margin-bottom:14px; }
-  .brand { display:flex; align-items:center; gap:12px; }
-  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
-  .tab {
-    background:var(--card); color:var(--muted); border:1px solid var(--border);
-    padding:8px 16px; border-radius:999px; cursor:pointer; font-weight:600; font-size:13px; transition:.15s;
+  .brand { display:flex; align-items:center; gap:10px; padding:4px 8px 16px; border-bottom:1px solid var(--border); margin-bottom:10px; }
+  .brand-title { font-weight:700; font-size:16px; letter-spacing:-.01em; }
+  .brand-sub { color:var(--muted); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:155px; }
+  .nav-lbl { font-size:10px; font-weight:700; letter-spacing:.09em; color:var(--dim); text-transform:uppercase; padding:10px 10px 4px; }
+  .nav-btn {
+    display:flex; align-items:center; gap:10px; width:100%; text-align:left;
+    background:transparent; border:1px solid transparent; color:var(--muted);
+    padding:9px 11px; border-radius:11px; cursor:pointer; font-weight:600; font-size:13px; transition:.15s;
   }
-  .tab:hover { border-color:rgba(148,163,184,.35); color:var(--text); }
-  .tab.active { background:rgba(56,189,248,.16); color:var(--cyan); border-color:var(--cyan); }
-  .bento-2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-bottom:12px; }
-  .bento-auto { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px; margin-bottom:12px; }
-  @media (max-width:720px) { .bento-2 { grid-template-columns:1fr; } }
+  .nav-btn svg { width:16px; height:16px; flex-shrink:0; opacity:.85; }
+  .nav-btn:hover { background:rgba(148,163,184,.07); color:var(--text); }
+  .nav-btn.active { background:rgba(56,189,248,.13); border-color:rgba(56,189,248,.28); color:var(--cyan); }
+  .nav-btn .badge { margin-left:auto; font-size:11px; padding:1px 7px; border-radius:999px; background:rgba(148,163,184,.12); color:var(--text); }
+  .nav-foot { margin-top:auto; padding-top:12px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:6px; }
+  .main { padding:20px 24px 44px; max-width:1280px; width:100%; margin:0 auto; }
+  .topbar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; flex-wrap:wrap; }
+  .page-title { font-size:21px; font-weight:700; letter-spacing:-.02em; }
+  .page-sub { color:var(--muted); font-size:12px; margin-top:2px; }
+  .glass { background:var(--card); backdrop-filter:blur(16px); border:1px solid var(--border); border-radius:16px; }
   .card { padding:16px; }
-  .subcard { background:var(--subcard); border:1px solid rgba(148,163,184,.10); border-radius:14px; padding:12px; }
-  .label { color:var(--muted); font-size:12px; font-weight:600; letter-spacing:.03em; }
-  .val { font-size:24px; font-weight:700; font-variant-numeric:tabular-nums; }
-  .sub { color:var(--muted); font-size:12px; margin-top:3px; }
+  .subcard { background:var(--subcard); border:1px solid rgba(148,163,184,.09); border-radius:12px; padding:12px; }
+  .bento-2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-bottom:12px; }
+  .bento-4 { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:12px; }
+  .bento-auto { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:10px; }
   .row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .row-l { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .label { color:var(--muted); font-size:11.5px; font-weight:600; letter-spacing:.03em; text-transform:uppercase; }
+  .val { font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:-.02em; }
+  .sub { color:var(--muted); font-size:12px; margin-top:2px; }
   .btn {
-    background:rgba(56,189,248,.13); color:var(--cyan); border:1px solid rgba(56,189,248,.32);
-    padding:7px 13px; border-radius:999px; cursor:pointer; font-weight:600; font-size:12px; text-decoration:none; display:inline-flex; align-items:center; gap:5px; transition:.15s;
+    background:rgba(56,189,248,.12); color:var(--cyan); border:1px solid rgba(56,189,248,.28);
+    padding:7px 12px; border-radius:10px; cursor:pointer; font-weight:600; font-size:12px;
+    text-decoration:none; display:inline-flex; align-items:center; gap:6px; transition:.15s;
   }
-  .btn:hover { background:rgba(56,189,248,.24); }
-  .btn.green { background:rgba(16,185,129,.14); color:var(--green); border-color:rgba(16,185,129,.34); }
-  .btn.green:hover { background:rgba(16,185,129,.25); }
-  .btn.red { background:rgba(239,68,68,.14); color:var(--red); border-color:rgba(239,68,68,.34); }
-  .btn.red:hover { background:rgba(239,68,68,.25); }
-  .btn.ghost { background:rgba(148,163,184,.08); color:var(--text); border-color:var(--border); }
+  .btn:hover { background:rgba(56,189,248,.22); }
+  .btn.green { background:rgba(16,185,129,.12); color:var(--green); border-color:rgba(16,185,129,.30); }
+  .btn.green:hover { background:rgba(16,185,129,.22); }
+  .btn.red { background:rgba(239,68,68,.12); color:var(--red); border-color:rgba(239,68,68,.30); }
+  .btn.red:hover { background:rgba(239,68,68,.22); }
+  .btn.ghost { background:rgba(148,163,184,.07); color:var(--text); border-color:var(--border); }
+  .btn.ghost:hover { background:rgba(148,163,184,.14); }
   input, select, textarea {
-    background:#090D16; color:var(--text); border:1px solid var(--border); border-radius:12px; padding:9px 12px; font-size:13px; outline:none;
+    background:#070B13; color:var(--text); border:1px solid var(--border);
+    border-radius:10px; padding:8px 11px; font-size:12.5px; outline:none;
   }
   input:focus, select:focus, textarea:focus { border-color:var(--cyan); }
-  .pill { font-size:11px; padding:3px 10px; border-radius:999px; font-weight:600; display:inline-flex; align-items:center; gap:5px; }
-  .pill.run { background:rgba(16,185,129,.16); color:var(--green); }
-  .pill.stop { background:rgba(239,68,68,.16); color:var(--red); }
-  .pill.upd { background:rgba(56,189,248,.16); color:var(--cyan); cursor:pointer; }
-  .pill.warn { background:rgba(245,158,11,.16); color:var(--amber); }
-  .range-pills { display:flex; gap:6px; margin-top:10px; }
-  .range-pill {
-    background:transparent; color:var(--muted); border:1px solid var(--border); border-radius:999px;
-    padding:4px 12px; font-size:12px; font-weight:600; cursor:pointer;
-  }
-  .range-pill.active { background:rgba(56,189,248,.16); color:var(--cyan); border-color:var(--cyan); }
-  .gauge-wrap { display:flex; flex-direction:column; align-items:center; gap:8px; padding:6px 0 4px; }
-  .gauge-ring { position:relative; width:112px; height:112px; display:flex; align-items:center; justify-content:center; }
-  .gauge-ring svg { position:absolute; inset:0; transform:rotate(-90deg); }
-  .gauge-pct { font-size:24px; font-weight:700; font-variant-numeric:tabular-nums; }
-  .spark { width:100%; height:44px; display:block; margin-top:6px; }
-  .bar-track { width:100%; height:8px; background:rgba(148,163,184,.12); border-radius:999px; overflow:hidden; margin-top:6px; }
-  .bar-fill { height:100%; border-radius:999px; transition:width .35s ease; }
-  .svc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:12px; }
-  .svc { padding:14px; display:flex; flex-direction:column; gap:10px; }
-  .app-badge {
-    width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center;
-    font-weight:700; font-size:14px; flex-shrink:0; border:2px solid var(--green); background:rgba(16,185,129,.12); color:var(--text);
-  }
-  .app-badge.off { border-color:var(--red); background:rgba(239,68,68,.12); }
-  .logs-box { background:#05070C; border:1px solid var(--border); border-radius:14px; padding:14px; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:12px; line-height:1.5; max-height:520px; overflow:auto; white-space:pre-wrap; }
-  .logs-box.nowrap { white-space:pre; }
-  .job-banner { padding:12px 16px; margin-bottom:12px; border-color:var(--border-hi); }
+  .pill { font-size:11px; padding:2px 9px; border-radius:999px; font-weight:600; display:inline-flex; align-items:center; gap:4px; }
+  .pill.run { background:rgba(16,185,129,.15); color:var(--green); }
+  .pill.stop { background:rgba(239,68,68,.15); color:var(--red); }
+  .pill.upd { background:rgba(56,189,248,.15); color:var(--cyan); cursor:pointer; }
+  .pill.warn { background:rgba(245,158,11,.15); color:var(--amber); }
   .chip {
     background:var(--card); color:var(--muted); border:1px solid var(--border);
     padding:6px 12px; border-radius:999px; cursor:pointer; font-weight:600; font-size:12px;
   }
-  .chip.active { background:rgba(56,189,248,.16); color:var(--cyan); border-color:var(--cyan); }
-  .modal-card { position:fixed; inset:32px; max-width:760px; margin:auto; max-height:calc(100vh - 64px); z-index:50; overflow:auto; box-shadow:0 24px 70px rgba(0,0,0,.82); display:flex; flex-direction:column; gap:12px; background:var(--card-solid); }
-  @media (max-width:720px) { .modal-card { inset:14px; max-height:calc(100vh - 28px); } }
+  .chip.active { background:rgba(56,189,248,.14); color:var(--cyan); border-color:var(--cyan); }
+  .gauge-wrap { display:flex; align-items:center; gap:14px; margin-top:8px; }
+  .gauge-ring { position:relative; width:82px; height:82px; flex-shrink:0; display:flex; align-items:center; justify-content:center; }
+  .gauge-ring svg { position:absolute; inset:0; transform:rotate(-90deg); }
+  .gauge-pct { font-size:19px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .spark { width:100%; height:40px; display:block; margin-top:8px; }
+  .bar-track { width:100%; height:7px; background:rgba(148,163,184,.12); border-radius:999px; overflow:hidden; margin-top:6px; }
+  .bar-fill { height:100%; border-radius:999px; transition:width .3s ease; }
+  .stack-group { margin-bottom:14px; }
+  .stack-hdr {
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding:10px 14px; border-radius:12px; background:rgba(15,21,34,.92); border:1px solid var(--border);
+    cursor:pointer; margin-bottom:8px; flex-wrap:wrap;
+  }
+  .stack-hdr:hover { border-color:var(--border-hi); }
+  .svc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(310px,1fr)); gap:10px; }
+  .svc { padding:14px; display:flex; flex-direction:column; gap:10px; }
+  .app-badge {
+    width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center;
+    font-weight:700; font-size:13px; flex-shrink:0; border:1px solid rgba(16,185,129,.4); background:rgba(16,185,129,.12);
+  }
+  .app-badge.off { border-color:rgba(239,68,68,.4); background:rgba(239,68,68,.12); }
+  .logs-box {
+    background:#04060B; border:1px solid var(--border); border-radius:12px; padding:14px;
+    font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:12px; line-height:1.55;
+    max-height:560px; overflow:auto; white-space:pre-wrap;
+  }
+  .logs-box.nowrap { white-space:pre; }
   .err { color:#F87171; } .warn { color:#FBBF24; }
-  .hidden { display:none !important; }
+  .job-banner { padding:12px 16px; margin-bottom:14px; border-color:var(--border-hi); }
+  .modal-card {
+    position:fixed; inset:32px; max-width:740px; margin:auto; max-height:calc(100vh - 64px);
+    z-index:50; overflow:auto; box-shadow:0 24px 70px rgba(0,0,0,.85);
+    display:flex; flex-direction:column; gap:12px; background:var(--card-solid);
+  }
+  .dot { width:8px; height:8px; border-radius:50%; display:inline-block; flex-shrink:0; }
+  @media (max-width:980px) { .bento-4 { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  @media (max-width:820px) {
+    .shell { grid-template-columns:1fr; }
+    .sidebar { position:relative; height:auto; border-right:none; border-bottom:1px solid var(--border); flex-direction:row; flex-wrap:wrap; align-items:center; padding:10px 12px; }
+    .brand { border-bottom:none; margin-bottom:0; padding:0 8px 0 0; }
+    .nav-lbl, .nav-foot { display:none; }
+    .nav-btn { width:auto; padding:7px 10px; }
+    .bento-2, .bento-4 { grid-template-columns:1fr; }
+    .main { padding:14px; }
+    .modal-card { inset:12px; max-height:calc(100vh - 24px); }
+  }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div id="authCard" class="glass card" style="max-width:420px;margin:80px auto;text-align:center;">
-    <svg width="48" height="48" viewBox="0 0 48 48" style="margin-bottom:10px;">
-      <circle cx="24" cy="24" r="20" fill="none" stroke="#1E293B" stroke-width="3.5"/>
-      <circle cx="24" cy="24" r="20" fill="none" stroke="#38BDF8" stroke-width="3.5" stroke-dasharray="95 35" stroke-linecap="round"/>
-      <polyline points="12,25 18,25 21,17 25,31 29,21 32,25 36,25" fill="none" stroke="#10B981" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-    <h2 style="margin-bottom:6px;">NodeVigil</h2>
-    <p class="sub" style="margin-bottom:16px;">Enter your server's Bearer API Token (from <code>agent.env</code> or <code>--qr</code>).</p>
-    <input id="tokIn" type="password" placeholder="Bearer API Token" style="width:100%;margin-bottom:10px;" onkeydown="if(event.key==='Enter')login()" />
-    <button class="btn" style="width:100%;justify-content:center;padding:10px;" onclick="login()">Connect</button>
-    <p id="authErr" class="sub" style="color:var(--red);margin-top:10px;"></p>
-  </div>
+<div id="authCard" class="glass card" style="max-width:420px;margin:90px auto;text-align:center;">
+  <svg width="48" height="48" viewBox="0 0 48 48" style="margin-bottom:10px;">
+    <circle cx="24" cy="24" r="20" fill="none" stroke="#1E293B" stroke-width="3.5"/>
+    <circle cx="24" cy="24" r="20" fill="none" stroke="#38BDF8" stroke-width="3.5" stroke-dasharray="95 35" stroke-linecap="round"/>
+    <polyline points="12,25 18,25 21,17 25,31 29,21 32,25 36,25" fill="none" stroke="#10B981" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <h2 style="margin-bottom:6px;letter-spacing:-.02em;">NodeVigil</h2>
+  <p class="sub" style="margin-bottom:16px;">Obsidian Command Deck — enter your Bearer API Token.</p>
+  <input id="tokIn" type="password" placeholder="Bearer API Token" style="width:100%;margin-bottom:10px;" onkeydown="if(event.key==='Enter')login()" />
+  <button class="btn" style="width:100%;justify-content:center;padding:10px;" onclick="login()">Connect</button>
+  <p id="authErr" class="sub" style="color:var(--red);margin-top:10px;"></p>
+</div>
 
-  <div id="app" class="hidden">
-    <div class="glass topbar">
-      <div class="brand">
-        <svg width="32" height="32" viewBox="0 0 48 48">
-          <circle cx="24" cy="24" r="20" fill="none" stroke="#1E293B" stroke-width="4"/>
-          <circle cx="24" cy="24" r="20" fill="none" stroke="#38BDF8" stroke-width="4" stroke-dasharray="95 35" stroke-linecap="round"/>
-          <polyline points="12,25 18,25 21,17 25,31 29,21 32,25 36,25" fill="none" stroke="#10B981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <div>
-          <div style="font-weight:700;font-size:17px;">NodeVigil <span id="hostName" style="color:var(--cyan);font-weight:600;"></span></div>
-          <div id="hostMeta" class="sub">Connecting...</div>
-        </div>
+<div id="app" class="shell hidden">
+  <aside class="sidebar">
+    <div class="brand">
+      <svg width="28" height="28" viewBox="0 0 48 48">
+        <circle cx="24" cy="24" r="20" fill="none" stroke="#1E293B" stroke-width="4"/>
+        <circle cx="24" cy="24" r="20" fill="none" stroke="#38BDF8" stroke-width="4" stroke-dasharray="95 35" stroke-linecap="round"/>
+        <polyline points="12,25 18,25 21,17 25,31 29,21 32,25 36,25" fill="none" stroke="#10B981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div style="min-width:0;">
+        <div class="brand-title">NodeVigil</div>
+        <div class="brand-sub" id="sideHost">Connecting...</div>
       </div>
-      <div class="row" style="flex-wrap:wrap;">
-        <button class="btn ghost" onclick="openBackupsModal()" title="Backup Manager">Backups</button>
-        <button class="btn ghost" onclick="openWebhookModal()" title="Webhook Settings">Webhooks</button>
+    </div>
+
+    <div class="nav-lbl">Monitor</div>
+    <button class="nav-btn active" data-tab="overview" onclick="showTab('overview',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      Overview
+    </button>
+    <button class="nav-btn" data-tab="services" onclick="showTab('services',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><circle cx="7" cy="7" r="1"/><circle cx="7" cy="17" r="1"/></svg>
+      Services <span class="badge" id="svcCount">0</span>
+    </button>
+    <button class="nav-btn" data-tab="logs" onclick="showTab('logs',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+      Multi-Logs
+    </button>
+    <button class="nav-btn" data-tab="host" onclick="showTab('host',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+      Host &amp; SMART
+    </button>
+
+    <div class="nav-lbl">Tools</div>
+    <button class="nav-btn" onclick="openBackupsModal()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Backups
+    </button>
+    <button class="nav-btn" onclick="openWebhookModal()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+      Webhooks
+    </button>
+    <button class="nav-btn" onclick="openKumaModal()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      Uptime Kuma
+    </button>
+    <button class="nav-btn" onclick="downloadDiagLogs()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      Diagnostics .log
+    </button>
+
+    <div class="nav-foot">
+      <div class="sub" id="sideMeta" style="padding:0 6px;">Agent —</div>
+      <button class="nav-btn" style="color:var(--red);" onclick="logout()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        Sign Out
+      </button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <div class="page-title" id="pageTitle">Command Deck</div>
+        <div class="page-sub" id="hostMeta">Connecting...</div>
+      </div>
+      <div class="row-l">
+        <span class="pill run" id="healthPill">Online</span>
         <select id="pollSelect" onchange="setPollInterval(this.value)" title="Auto-refresh interval">
           <option value="2000">2s</option>
           <option value="5000" selected>5s</option>
@@ -3447,99 +3753,89 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
           <option value="30000">30s</option>
           <option value="0">Off</option>
         </select>
-        <button class="btn ghost" onclick="refreshAll()" title="Refresh (r)">↻ Refresh</button>
-        <button class="btn red" onclick="logout()">Sign Out</button>
+        <button class="btn ghost" onclick="refreshAll()" title="Refresh (r)">Refresh</button>
       </div>
     </div>
 
     <div id="jobBanner" class="glass job-banner hidden">
       <div class="row">
-        <div>
-          <strong id="jobTitle" style="font-size:13px;">Working...</strong>
-          <div id="jobDetail" class="sub">—</div>
-        </div>
-        <div class="row">
+        <div><strong id="jobTitle">Working...</strong><div id="jobDetail" class="sub">—</div></div>
+        <div class="row-l">
           <span id="jobBadge" class="pill upd">Running</span>
-          <button class="btn ghost" style="padding:3px 9px;font-size:11px;" onclick="document.getElementById('jobBanner').classList.add('hidden')">✕</button>
+          <button class="btn ghost" style="padding:3px 8px;" onclick="document.getElementById('jobBanner').classList.add('hidden')">✕</button>
         </div>
       </div>
-      <div class="bar-track" style="height:5px;margin-top:8px;"><div id="jobBar" class="bar-fill" style="width:15%;background:var(--cyan);"></div></div>
+      <div class="bar-track" style="height:5px;margin-top:8px;"><div id="jobBar" class="bar-fill" style="width:20%;background:var(--cyan);"></div></div>
     </div>
 
-    <div class="tabs">
-      <button class="tab active" onclick="showTab('overview',this)">Overview</button>
-      <button class="tab" onclick="showTab('services',this)">Services (<span id="svcCount">0</span>)</button>
-      <button class="tab" onclick="showTab('logs',this)">Multi-Container Logs</button>
-      <button class="tab" onclick="showTab('host',this)">Host &amp; S.M.A.R.T.</button>
-    </div>
-
-    <div id="tab-overview">
-      <div class="glass card" style="margin-bottom:12px;">
-        <div class="row">
-          <div>
-            <div style="font-size:18px;font-weight:700;" id="heroHost">—</div>
-            <div class="sub" id="heroSub">—</div>
-            <div id="osUpdBadge" style="margin-top:6px;"></div>
-          </div>
-          <div style="text-align:right;">
-            <span class="pill run" id="healthPill">Online</span>
-            <div class="sub" id="heroRun" style="color:var(--cyan);margin-top:6px;">—</div>
-          </div>
-        </div>
-        <div class="range-pills">
-          <button class="range-pill active" onclick="setRange('live',this)">Live</button>
-          <button class="range-pill" onclick="setRange('1h',this)">1h</button>
-          <button class="range-pill" onclick="setRange('24h',this)">24h</button>
-          <button class="range-pill" onclick="setRange('7d',this)">7d</button>
-        </div>
-      </div>
-
-      <div class="bento-2">
+    <!-- OVERVIEW -->
+    <section id="tab-overview">
+      <div class="bento-4">
         <div class="glass card">
           <div class="row"><span class="label">CPU</span><span class="sub" id="cpuTemp">—</span></div>
           <div class="gauge-wrap">
             <div class="gauge-ring">
-              <svg viewBox="0 0 100 100">
-                <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(148,163,184,.12)" stroke-width="9"/>
+              <svg width="82" height="82" viewBox="0 0 100 100">
+                <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(148,163,184,.14)" stroke-width="9"/>
                 <circle id="cpuRing" cx="50" cy="50" r="42" fill="none" stroke="#38BDF8" stroke-width="9" stroke-linecap="round" stroke-dasharray="264" stroke-dashoffset="264"/>
               </svg>
               <span class="gauge-pct" id="cpuVal">—</span>
             </div>
-            <div class="sub" id="cpuSub">—</div>
+            <div><div class="sub" id="cpuSub" style="color:var(--text);font-weight:600;">—</div><div class="sub" id="cpuModel">—</div></div>
           </div>
-          <svg id="cpuSpark" class="spark" viewBox="0 0 240 44" preserveAspectRatio="none"></svg>
+          <svg id="cpuSpark" class="spark" viewBox="0 0 240 40" preserveAspectRatio="none"></svg>
         </div>
 
         <div class="glass card">
           <div class="row"><span class="label">Memory</span><span class="sub" id="memSub">—</span></div>
           <div class="gauge-wrap">
             <div class="gauge-ring">
-              <svg viewBox="0 0 100 100">
-                <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(148,163,184,.12)" stroke-width="9"/>
-                <circle id="memRing" cx="50" cy="50" r="42" fill="none" stroke="#F59E0B" stroke-width="9" stroke-linecap="round" stroke-dasharray="264" stroke-dashoffset="264"/>
+              <svg width="82" height="82" viewBox="0 0 100 100">
+                <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(148,163,184,.14)" stroke-width="9"/>
+                <circle id="memRing" cx="50" cy="50" r="42" fill="none" stroke="#818CF8" stroke-width="9" stroke-linecap="round" stroke-dasharray="264" stroke-dashoffset="264"/>
               </svg>
               <span class="gauge-pct" id="memVal">—</span>
             </div>
-            <div class="sub" id="memFoot">—</div>
+            <div><div class="sub" id="memFoot" style="color:var(--text);font-weight:600;">—</div><div class="sub" id="osUpdBadge"></div></div>
           </div>
-          <svg id="memSpark" class="spark" viewBox="0 0 240 44" preserveAspectRatio="none"></svg>
+          <svg id="memSpark" class="spark" viewBox="0 0 240 40" preserveAspectRatio="none"></svg>
+        </div>
+
+        <div class="glass card">
+          <div class="row"><span class="label">Containers</span><span class="sub" id="crashLoopStat"></span></div>
+          <div class="val" id="cntSummary" style="margin-top:8px;">—</div>
+          <div id="cntUpdates" style="margin-top:8px;"></div>
+          <div class="sub" id="topMeta" style="margin-top:10px;">Top: —</div>
+        </div>
+
+        <div class="glass card">
+          <div class="row"><span class="label">Data Usage</span><button class="btn ghost" style="padding:2px 8px;font-size:11px;" onclick="openCapModal()">Cap</button></div>
+          <div class="val" id="usageMonth" style="margin-top:8px;">0.0 GB</div>
+          <div class="sub" id="usageSub">Today 0.0 GB • 7d 0.0 GB</div>
+          <div class="bar-track"><div id="usageBar" class="bar-fill" style="width:0%;background:var(--cyan);"></div></div>
+          <div class="sub" id="usageCapLbl" style="margin-top:5px;">No monthly ISP cap set</div>
         </div>
       </div>
 
       <div class="glass card" style="margin-bottom:12px;">
-        <div class="row" style="margin-bottom:10px;">
-          <span style="font-weight:700;font-size:15px;">Network</span>
-          <span class="sub" id="netRangeLabel">Live telemetry</span>
+        <div class="row" style="margin-bottom:10px;flex-wrap:wrap;">
+          <div class="row-l"><span class="label">Network Telemetry</span><span class="sub" id="netRangeLabel">Live</span></div>
+          <div class="row-l">
+            <button class="chip active" onclick="setRange('live',this)">Live</button>
+            <button class="chip" onclick="setRange('1h',this)">1h</button>
+            <button class="chip" onclick="setRange('24h',this)">24h</button>
+            <button class="chip" onclick="setRange('7d',this)">7d</button>
+          </div>
         </div>
         <div class="bento-2" style="margin-bottom:0;">
           <div class="subcard">
-            <div style="font-weight:700;font-size:16px;color:var(--cyan);" id="rxVal">RX 0.0 Mbps</div>
-            <svg id="rxSpark" class="spark" viewBox="0 0 240 44" preserveAspectRatio="none"></svg>
+            <div style="font-weight:700;color:var(--cyan);" id="rxVal">RX 0.0 Mbps</div>
+            <svg id="rxSpark" class="spark" viewBox="0 0 240 40" preserveAspectRatio="none"></svg>
             <div class="sub" id="rxFoot">Download • Peak 0.0</div>
           </div>
           <div class="subcard">
-            <div style="font-weight:700;font-size:16px;color:var(--green);" id="txVal">TX 0.0 Mbps</div>
-            <svg id="txSpark" class="spark" viewBox="0 0 240 44" preserveAspectRatio="none"></svg>
+            <div style="font-weight:700;color:var(--green);" id="txVal">TX 0.0 Mbps</div>
+            <svg id="txSpark" class="spark" viewBox="0 0 240 40" preserveAspectRatio="none"></svg>
             <div class="sub" id="txFoot">Upload • Peak 0.0</div>
           </div>
         </div>
@@ -3547,77 +3843,73 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
 
       <div class="bento-2">
         <div class="glass card">
-          <div class="label">Containers</div>
-          <div class="val" id="cntSummary" style="margin-top:6px;">—</div>
-          <div style="margin-top:8px;" id="cntUpdates"></div>
+          <div class="row"><span class="label" id="storageTitle">Storage</span><span class="sub" id="diskPctLabel" style="color:var(--cyan);font-weight:700;">—</span></div>
+          <div id="storageBars" style="margin-top:8px;"></div>
         </div>
-        <div class="glass card">
-          <div class="label">Top Consumer</div>
-          <div class="val" id="topName" style="margin-top:6px;font-size:20px;">—</div>
-          <div class="sub" id="topMeta">—</div>
+        <div class="glass card" id="kumaCard">
+          <div class="row" style="margin-bottom:8px;">
+            <span class="label">Uptime Kuma</span>
+            <button class="btn ghost" style="padding:3px 9px;font-size:11px;" onclick="openKumaModal()">Configure</button>
+          </div>
+          <div id="kumaList" class="sub">Optional: connect your Uptime Kuma status page to see external monitors here.</div>
         </div>
-      </div>
-
-      <div class="glass card" style="margin-bottom:12px;">
-        <div class="row">
-          <span style="font-weight:700;font-size:15px;" id="storageTitle">Storage</span>
-          <span style="color:var(--cyan);font-weight:700;font-size:13px;" id="diskPctLabel">—</span>
-        </div>
-        <div id="storageBars" style="margin-top:8px;"></div>
       </div>
 
       <div class="glass card">
-        <div class="row" style="margin-bottom:12px;">
-          <div><strong>Homelab Bookmarks</strong> <span class="sub">(Router, Proxmox, NAS, CasaOS — synced with Android)</span></div>
+        <div class="row" style="margin-bottom:10px;">
+          <div><span class="label">Homelab Bookmarks &amp; Built-In Probes</span><div class="sub">Checked every 60s with 24h uptime %</div></div>
           <button class="btn" onclick="toggleBmForm()">+ Add Bookmark</button>
         </div>
-        <div id="bmForm" class="row hidden" style="margin-bottom:12px;flex-wrap:wrap;">
-          <input id="bmTitle" placeholder="Title (e.g. Proxmox)" style="flex:1;min-width:160px;" />
-          <input id="bmUrl" placeholder="https://192.168.1.2:8006" style="flex:2;min-width:220px;" />
-          <input id="bmTag" placeholder="Tag (optional)" style="width:120px;" />
+        <div id="bmForm" class="row-l hidden" style="margin-bottom:12px;">
+          <input id="bmTitle" placeholder="Title (e.g. Proxmox)" style="flex:1;min-width:150px;" />
+          <input id="bmUrl" placeholder="https://192.168.1.2:8006" style="flex:2;min-width:210px;" />
+          <input id="bmTag" placeholder="Tag" style="width:100px;" />
           <button class="btn green" onclick="addBookmark()">Save</button>
         </div>
-        <div id="bmList" class="bento-auto" style="margin-bottom:0;"></div>
+        <div id="bmList" class="bento-auto"></div>
       </div>
-    </div>
+    </section>
 
-    <div id="tab-services" class="hidden">
-      <div class="row" style="margin-bottom:10px;flex-wrap:wrap;">
-        <input id="svcSearch" placeholder="Search containers... (press /)" oninput="renderServices()" style="flex:1;min-width:220px;max-width:360px;" />
-        <div class="row">
+    <!-- SERVICES -->
+    <section id="tab-services" class="hidden">
+      <div class="row" style="margin-bottom:12px;flex-wrap:wrap;">
+        <div class="row-l" style="flex:1;">
+          <input id="svcSearch" placeholder="Search containers... (/)" oninput="renderServices()" style="flex:1;min-width:210px;max-width:340px;" />
+          <button class="chip active" onclick="setSvcFilter('all',this)">All</button>
+          <button class="chip" onclick="setSvcFilter('running',this)">Running</button>
+          <button class="chip" onclick="setSvcFilter('stopped',this)">Stopped</button>
+          <button class="chip" onclick="setSvcFilter('updates',this)">Updates</button>
+        </div>
+        <div class="row-l">
           <button class="btn green" onclick="openDeployModal()">+ Deploy Stack</button>
           <button class="btn" onclick="checkUpdates()">Check Updates</button>
         </div>
       </div>
-      <div class="row" style="justify-content:flex-start;flex-wrap:wrap;margin-bottom:12px;">
-        <button class="chip active" onclick="setSvcFilter('all',this)">All</button>
-        <button class="chip" onclick="setSvcFilter('running',this)">Running</button>
-        <button class="chip" onclick="setSvcFilter('stopped',this)">Stopped</button>
-        <button class="chip" onclick="setSvcFilter('updates',this)">Updates</button>
-      </div>
-      <div id="svcList" class="svc-grid"></div>
-    </div>
+      <div id="svcList"></div>
+    </section>
 
-    <div id="tab-logs" class="hidden">
+    <!-- MULTI-LOGS -->
+    <section id="tab-logs" class="hidden">
       <div class="glass card" style="margin-bottom:12px;">
-        <div class="row" style="flex-wrap:wrap;margin-bottom:10px;">
+        <div class="row-l" style="margin-bottom:10px;">
           <input id="logSearch" placeholder="Filter logs..." oninput="renderMultiLogs()" style="flex:1;min-width:200px;" />
           <select id="logLevel" onchange="renderMultiLogs()">
             <option value="all">All Levels</option>
             <option value="warn">WARN &amp; ERROR</option>
             <option value="err">ERROR Only</option>
           </select>
-          <button class="btn green" id="logTailBtn" onclick="toggleLogTail()">● Live</button>
+          <button class="btn green" id="logTailBtn" onclick="toggleLogTail()">Live</button>
           <button class="btn ghost" id="logWrapBtn" onclick="toggleLogWrap()">Wrap: On</button>
-          <button class="btn ghost" onclick="downloadMultiLogs()">↓ .txt</button>
-          <button class="btn" onclick="fetchMultiLogs()">↻ Refresh</button>
+          <button class="btn ghost" onclick="downloadMultiLogs()">Download .txt</button>
+          <button class="btn" onclick="fetchMultiLogs()">Refresh</button>
         </div>
-        <div id="logChips" class="row" style="flex-wrap:wrap;justify-content:flex-start;"></div>
+        <div id="logChips" class="row-l"></div>
       </div>
       <div id="multiLogsBox" class="logs-box">Select one or more containers above to tail combined logs...</div>
-    </div>
+    </section>
 
-    <div id="tab-host" class="hidden">
+    <!-- HOST -->
+    <section id="tab-host" class="hidden">
       <div class="bento-2">
         <div class="glass card"><div class="label" style="margin-bottom:8px;">S.M.A.R.T. Drive Health</div><div id="smartList" class="sub">Loading...</div></div>
         <div class="glass card"><div class="label" style="margin-bottom:8px;">Top Host Processes</div><div id="procList" class="sub">Loading...</div></div>
@@ -3626,117 +3918,106 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
         <div class="glass card"><div class="label" style="margin-bottom:8px;">systemd Units</div><div id="systemdList" class="sub">Loading...</div></div>
         <div class="glass card"><div class="label" style="margin-bottom:8px;">Tailscale Mesh</div><div id="tsList" class="sub">Loading...</div></div>
       </div>
-      <div class="glass card">
+      <div class="glass card" style="margin-bottom:12px;">
         <div class="row" style="margin-bottom:8px;">
           <div class="label">Top Disk Consumers</div>
           <button class="btn" onclick="scanTopDisk()" id="diskScanBtn">Scan Folders</button>
         </div>
-        <div id="diskUsageList" class="sub">Click "Scan Folders" to check /var/lib/docker, /var/log, /opt, /home, /DATA, /mnt, and /tmp.</div>
+        <div id="diskUsageList" class="sub">Click "Scan Folders" to measure /var/lib/docker, /var/log, /opt, /home, /DATA, /mnt, and /tmp.</div>
       </div>
-      <div class="glass card" style="margin-top:12px;">
-        <div class="row">
+      <div class="glass card">
+        <div class="row" style="flex-wrap:wrap;">
           <div>
             <div class="label">Server Power</div>
             <div class="sub" id="powerHint">Requires ALLOW_POWER=true in agent.env and narrow sudoers rule if non-root.</div>
           </div>
-          <div class="row">
-            <button class="btn ghost" onclick="hostPower('reboot')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg> Reboot</button>
-            <button class="btn red" onclick="hostPower('shutdown')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg> Shutdown</button>
+          <div class="row-l">
+            <button class="btn ghost" onclick="hostPower('reboot')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg> Reboot</button>
+            <button class="btn red" onclick="hostPower('shutdown')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg> Shutdown</button>
           </div>
         </div>
       </div>
-    </div>
+    </section>
+  </main>
+</div>
 
-    <div id="yamlModal" class="glass card hidden" style="position:fixed;inset:32px;z-index:50;overflow:auto;box-shadow:0 24px 70px rgba(0,0,0,.82);display:flex;flex-direction:column;gap:10px;background:var(--card-solid);">
-      <div class="row"><strong id="yamlTitle">compose.yaml</strong>
-        <div class="row">
-          <button class="btn" onclick="switchComposeMode('yaml')">compose.yaml</button>
-          <button class="btn ghost" onclick="switchComposeMode('env')">.env</button>
-          <button class="btn red" onclick="document.getElementById('yamlModal').classList.add('hidden')">Close</button>
-        </div>
-      </div>
-      <textarea id="yamlEditor" style="flex:1;min-height:320px;font-family:monospace;font-size:12px;"></textarea>
-      <div class="row">
-        <span id="yamlMsg" class="sub"></span>
-        <div class="row">
-          <button class="btn ghost" onclick="saveComposeEdit(false)">Save</button>
-          <button class="btn green" id="yamlApplyBtn" onclick="saveComposeEdit(true)">Save &amp; Apply (up -d)</button>
-        </div>
-      </div>
+<!-- MODALS -->
+<div id="yamlModal" class="glass card modal-card hidden" style="max-width:920px;">
+  <div class="row"><strong id="yamlTitle">compose.yaml</strong>
+    <div class="row-l">
+      <button class="btn" onclick="switchComposeMode('yaml')">compose.yaml</button>
+      <button class="btn ghost" onclick="switchComposeMode('env')">.env</button>
+      <button class="btn red" onclick="closeAllModals()">Close</button>
     </div>
-
-    <div id="deployModal" class="glass card hidden" style="position:fixed;inset:32px;z-index:50;overflow:auto;box-shadow:0 24px 70px rgba(0,0,0,.82);display:flex;flex-direction:column;gap:10px;background:var(--card-solid);">
-      <div class="row"><strong>Deploy New Compose Stack</strong><button class="btn red" onclick="document.getElementById('deployModal').classList.add('hidden')">Close</button></div>
-      <input id="deployProj" placeholder="Stack name (e.g. uptime-kuma)" />
-      <textarea id="deployYaml" style="flex:1;min-height:300px;font-family:monospace;font-size:12px;"></textarea>
-      <div class="row">
-        <span id="deployMsg" class="sub">Requires ALLOW_STACK_DEPLOY=true</span>
-        <button class="btn green" onclick="submitDeployStack()">Validate &amp; Deploy</button>
-      </div>
-    </div>
-
-    <div id="backupsModal" class="glass card modal-card hidden">
-      <div class="row">
-        <strong>Central Backup Manager</strong>
-        <div class="row">
-          <button class="btn green" onclick="runPinnedBackups()">Backup All Pinned</button>
-          <button class="btn red" onclick="document.getElementById('backupsModal').classList.add('hidden')">Close</button>
-        </div>
-      </div>
-      <div id="backupsMeta" class="sub">Loading snapshots...</div>
-      <div id="backupsList" style="display:flex;flex-direction:column;gap:8px;"></div>
-    </div>
-
-    <div id="webhookModal" class="glass card modal-card hidden" style="max-width:560px;max-height:540px;">
-      <div class="row">
-        <strong>Agent Push Webhooks</strong>
-        <button class="btn red" onclick="document.getElementById('webhookModal').classList.add('hidden')">Close</button>
-      </div>
-      <div class="sub">Supports ntfy, Gotify, Discord, and Telegram (<code>https://api.telegram.org/botTOKEN/sendMessage?chat_id=ID</code> — no &lt; &gt; brackets).</div>
-      <input id="whUrl" placeholder="Webhook URL" style="width:100%;" />
-      <div class="bento-2" style="margin-bottom:0;">
-        <div><div class="sub" style="margin-bottom:4px;">CPU Alert %</div><input id="whCpu" type="number" min="50" max="100" style="width:100%;" /></div>
-        <div><div class="sub" style="margin-bottom:4px;">Memory Alert %</div><input id="whMem" type="number" min="50" max="100" style="width:100%;" /></div>
-      </div>
-      <div class="bento-2" style="margin-bottom:0;">
-        <div><div class="sub" style="margin-bottom:4px;">Disk Alert %</div><input id="whDisk" type="number" min="50" max="100" style="width:100%;" /></div>
-        <div style="display:flex;flex-direction:column;justify-content:center;gap:6px;">
-          <label class="sub" style="color:var(--text);display:flex;align-items:center;gap:6px;"><input id="whUpd" type="checkbox" /> Notify on updates</label>
-          <label class="sub" style="color:var(--text);display:flex;align-items:center;gap:6px;"><input id="whBak" type="checkbox" /> Notify on backup failure</label>
-        </div>
-      </div>
-      <div class="row">
-        <span id="whMsg" class="sub"></span>
-        <div class="row">
-          <button class="btn ghost" onclick="testWebhookCfg()">Send Test</button>
-          <button class="btn green" onclick="saveWebhookCfg()">Save</button>
-        </div>
-      </div>
-    </div>
-
-    <div id="limitsModal" class="glass card modal-card hidden" style="max-width:460px;max-height:360px;">
-      <div class="row">
-        <strong id="limTitle">Resource Limits</strong>
-        <button class="btn red" onclick="document.getElementById('limitsModal').classList.add('hidden')">Close</button>
-      </div>
-      <div class="sub">Update container memory limit and restart policy via <code>docker update</code>.</div>
-      <div><div class="sub" style="margin-bottom:4px;">Memory Limit (MB, leave blank or 0 for unlimited)</div><input id="limMem" type="number" min="0" placeholder="e.g. 512" style="width:100%;" /></div>
-      <div>
-        <div class="sub" style="margin-bottom:4px;">Restart Policy</div>
-        <select id="limRestart" style="width:100%;">
-          <option value="unless-stopped">unless-stopped</option>
-          <option value="always">always</option>
-          <option value="on-failure">on-failure</option>
-          <option value="no">no</option>
-        </select>
-      </div>
-      <div class="row">
-        <span id="limMsg" class="sub"></span>
-        <button class="btn green" onclick="saveLimits()">Apply</button>
-      </div>
+  </div>
+  <textarea id="yamlEditor" style="flex:1;min-height:360px;font-family:monospace;font-size:12px;"></textarea>
+  <div class="row">
+    <span id="yamlMsg" class="sub"></span>
+    <div class="row-l">
+      <button class="btn ghost" onclick="saveComposeEdit(false)">Save</button>
+      <button class="btn green" id="yamlApplyBtn" onclick="saveComposeEdit(true)">Save &amp; Apply (up -d)</button>
     </div>
   </div>
 </div>
+
+<div id="deployModal" class="glass card modal-card hidden" style="max-width:860px;">
+  <div class="row"><strong>Deploy New Compose Stack</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
+  <input id="deployProj" placeholder="Stack name (e.g. uptime-kuma)" />
+  <textarea id="deployYaml" style="flex:1;min-height:320px;font-family:monospace;font-size:12px;"></textarea>
+  <div class="row"><span id="deployMsg" class="sub">Requires ALLOW_STACK_DEPLOY=true</span><button class="btn green" onclick="submitDeployStack()">Validate &amp; Deploy</button></div>
+</div>
+
+<div id="backupsModal" class="glass card modal-card hidden">
+  <div class="row"><strong>Central Backup Manager</strong>
+    <div class="row-l"><button class="btn green" onclick="runPinnedBackups()">Backup All Pinned</button><button class="btn red" onclick="closeAllModals()">Close</button></div>
+  </div>
+  <div id="backupsMeta" class="sub">Loading...</div>
+  <div id="backupsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+</div>
+
+<div id="webhookModal" class="glass card modal-card hidden" style="max-width:560px;max-height:520px;">
+  <div class="row"><strong>Agent Push Webhooks</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
+  <div class="sub">Supports ntfy, Gotify, Discord, and Telegram (no &lt; &gt; brackets).</div>
+  <input id="whUrl" placeholder="Webhook URL" style="width:100%;" />
+  <div class="bento-2" style="margin-bottom:0;">
+    <div><div class="sub" style="margin-bottom:4px;">CPU Alert %</div><input id="whCpu" type="number" min="50" max="100" style="width:100%;" /></div>
+    <div><div class="sub" style="margin-bottom:4px;">Memory Alert %</div><input id="whMem" type="number" min="50" max="100" style="width:100%;" /></div>
+  </div>
+  <div class="bento-2" style="margin-bottom:0;">
+    <div><div class="sub" style="margin-bottom:4px;">Disk Alert %</div><input id="whDisk" type="number" min="50" max="100" style="width:100%;" /></div>
+    <div style="display:flex;flex-direction:column;justify-content:center;gap:6px;">
+      <label class="sub" style="color:var(--text);display:flex;align-items:center;gap:6px;"><input id="whUpd" type="checkbox" /> Notify on updates</label>
+      <label class="sub" style="color:var(--text);display:flex;align-items:center;gap:6px;"><input id="whBak" type="checkbox" /> Notify on backup failure</label>
+    </div>
+  </div>
+  <div class="row"><span id="whMsg" class="sub"></span><div class="row-l"><button class="btn ghost" onclick="testWebhookCfg()">Send Test</button><button class="btn green" onclick="saveWebhookCfg()">Save</button></div></div>
+</div>
+
+<div id="limitsModal" class="glass card modal-card hidden" style="max-width:460px;max-height:360px;">
+  <div class="row"><strong id="limTitle">Resource Limits</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
+  <div class="sub">Apply memory limit and restart policy via <code>docker update</code>.</div>
+  <div><div class="sub" style="margin-bottom:4px;">Memory Limit (MB, blank/0 = unlimited)</div><input id="limMem" type="number" min="0" style="width:100%;" /></div>
+  <div><div class="sub" style="margin-bottom:4px;">Restart Policy</div>
+    <select id="limRestart" style="width:100%;"><option value="unless-stopped">unless-stopped</option><option value="always">always</option><option value="on-failure">on-failure</option><option value="no">no</option></select>
+  </div>
+  <div class="row"><span id="limMsg" class="sub"></span><button class="btn green" onclick="saveLimits()">Apply</button></div>
+</div>
+
+<div id="kumaModal" class="glass card modal-card hidden" style="max-width:480px;max-height:330px;">
+  <div class="row"><strong>Uptime Kuma Status Page</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
+  <div class="sub">Read-only integration using your public/LAN Uptime Kuma status page slug.</div>
+  <div><div class="sub" style="margin-bottom:4px;">Uptime Kuma URL</div><input id="kumaUrl" placeholder="http://192.168.1.7:3001" style="width:100%;" /></div>
+  <div><div class="sub" style="margin-bottom:4px;">Status Page Slug</div><input id="kumaSlug" placeholder="default" style="width:100%;" /></div>
+  <div class="row"><span id="kumaMsg" class="sub"></span><button class="btn green" onclick="saveKumaCfg()">Save</button></div>
+</div>
+
+<div id="capModal" class="glass card modal-card hidden" style="max-width:420px;max-height:250px;">
+  <div class="row"><strong>Monthly ISP Data Cap</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
+  <div class="sub">Set a monthly GB target (0 to disable cap bar).</div>
+  <input id="capGbIn" type="number" min="0" step="1" placeholder="e.g. 1000" style="width:100%;" />
+  <div class="row"><span id="capMsg" class="sub"></span><button class="btn green" onclick="saveCapGb()">Save</button></div>
+</div>
+
 <script>
 const LS_KEY = 'nodevigil_api_token';
 let token = localStorage.getItem(LS_KEY) || '';
@@ -3744,12 +4025,13 @@ let snap = null, bookmarks = [], probesById = {}, selectedLogSvcs = new Set(), l
 let histRange = 'live', cpuHist = [], memHist = [], rxHist = [], txHist = [];
 let curComposeProj = '', curComposeMode = 'yaml';
 let svcFilter = 'all', logTailOn = true, logTailTimer = null, logWrapOn = true, lastFilteredLogs = [];
-let curLimitsSvcId = '', jobPollTimer = null;
+let curLimitsSvcId = '', jobPollTimer = null, collapsedStacks = new Set(), sseAbort = null;
+const TITLES = { overview:'Command Deck', services:'Services & Stacks', logs:'Multi-Container Logs', host:'Host & S.M.A.R.T.' };
 
 async function api(path, opts={}) {
-  const res = await fetch(path, { ...opts, headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', ...(opts.headers||{}) } });
+  const res = await fetch(path, { ...opts, headers:{ 'Authorization':'Bearer '+token, 'Content-Type':'application/json', ...(opts.headers||{}) } });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  if (!res.ok) throw new Error(data.error || ('HTTP '+res.status));
   return data;
 }
 function login() {
@@ -3759,61 +4041,50 @@ function login() {
   boot();
 }
 function logout() { localStorage.removeItem(LS_KEY); token = ''; location.reload(); }
+function closeAllModals() {
+  ['yamlModal','deployModal','backupsModal','webhookModal','limitsModal','kumaModal','capModal'].forEach(id => document.getElementById(id).classList.add('hidden'));
+}
 function showTab(name, el) {
-  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-  if (el) el.classList.add('active');
+  document.querySelectorAll('.nav-btn[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   ['overview','services','logs','host'].forEach(t => document.getElementById('tab-'+t).classList.toggle('hidden', t !== name));
+  document.getElementById('pageTitle').textContent = TITLES[name] || 'Command Deck';
   if (name === 'logs') { fetchMultiLogs(); syncLogTail(); } else if (logTailTimer) { clearInterval(logTailTimer); logTailTimer = null; }
   if (name === 'host') fetchHost();
-}
-function closeAllModals() {
-  ['yamlModal','deployModal','backupsModal','webhookModal','limitsModal'].forEach(id => document.getElementById(id).classList.add('hidden'));
 }
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeAllModals(); return; }
   const tag = (e.target && e.target.tagName || '').toLowerCase();
   if (tag === 'input' || tag === 'textarea' || tag === 'select' || !token) return;
-  const tabs = document.querySelectorAll('.tab');
-  if (e.key === '1' && tabs[0]) showTab('overview', tabs[0]);
-  else if (e.key === '2' && tabs[1]) showTab('services', tabs[1]);
-  else if (e.key === '3' && tabs[2]) showTab('logs', tabs[2]);
-  else if (e.key === '4' && tabs[3]) showTab('host', tabs[3]);
+  if (e.key === '1') showTab('overview');
+  else if (e.key === '2') showTab('services');
+  else if (e.key === '3') showTab('logs');
+  else if (e.key === '4') showTab('host');
   else if (e.key === 'r' || e.key === 'R') refreshAll();
-  else if (e.key === '/') {
-    e.preventDefault();
-    if (tabs[1]) showTab('services', tabs[1]);
-    document.getElementById('svcSearch').focus();
-  }
+  else if (e.key === '/') { e.preventDefault(); showTab('services'); document.getElementById('svcSearch').focus(); }
 });
 function stripAnsi(s) { return (s||'').replace(/\u001b\[[0-9;]*[A-Za-z]/g,''); }
-let sseAbort = null;
 async function startSseStream() {
   if (sseAbort) sseAbort.abort();
   sseAbort = new AbortController();
   try {
-    const res = await fetch('/api/events', { headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'text/event-stream' }, signal: sseAbort.signal });
+    const res = await fetch('/api/events', { headers:{ 'Authorization':'Bearer '+token, 'Accept':'text/event-stream' }, signal:sseAbort.signal });
     if (!res.ok || !res.body) throw new Error('SSE unavailable');
     if (histRange === 'live') document.getElementById('netRangeLabel').textContent = 'Live (SSE)';
-    const reader = res.body.getReader();
-    const dec = new TextDecoder();
+    const reader = res.body.getReader(), dec = new TextDecoder();
     let buf = '';
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
-      buf += dec.decode(value, { stream: true });
+      buf += dec.decode(value, { stream:true });
       const parts = buf.split('\n\n');
       buf = parts.pop() || '';
       for (const chunk of parts) {
         const line = chunk.split('\n').find(l => l.startsWith('data:'));
-        if (line) {
-          try { applySnapshot(JSON.parse(line.slice(5).trim())); } catch (_) {}
-        }
+        if (line) try { applySnapshot(JSON.parse(line.slice(5).trim())); } catch (_) {}
       }
     }
   } catch (_) {
-    if (sseAbort && !sseAbort.signal.aborted) {
-      setTimeout(startSseStream, 4000);
-    }
+    if (sseAbort && !sseAbort.signal.aborted) setTimeout(startSseStream, 4000);
   }
 }
 async function boot() {
@@ -3833,8 +4104,7 @@ function setPollInterval(msStr) {
   if (ms > 0) pollTimer = setInterval(refreshAll, ms);
 }
 function setRing(id, pct, color) {
-  const el = document.getElementById(id);
-  const c = 264;
+  const el = document.getElementById(id), c = 264;
   el.style.strokeDashoffset = c - (c * Math.max(0, Math.min(100, pct)) / 100);
   if (color) el.style.stroke = color;
 }
@@ -3842,38 +4112,30 @@ function drawSpark(id, arr, color) {
   const svg = document.getElementById(id);
   if (!arr.length) { svg.innerHTML = ''; return; }
   const pts = arr.length === 1 ? [arr[0], arr[0]] : arr;
-  const max = Math.max(1, ...pts);
-  const step = 240 / (pts.length - 1);
-  const coords = pts.map((v, i) => `${(i * step).toFixed(1)},${(40 - (v / max) * 34).toFixed(1)}`);
-  const area = `0,44 ${coords.join(' ')} 240,44`;
-  svg.innerHTML = `<polygon points="${area}" fill="${color}" fill-opacity="0.14"/><polyline points="${coords.join(' ')}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const max = Math.max(1, ...pts), step = 240 / (pts.length - 1);
+  const coords = pts.map((v, i) => `${(i*step).toFixed(1)},${(36-(v/max)*31).toFixed(1)}`);
+  svg.innerHTML = `<polygon points="0,40 ${coords.join(' ')} 240,40" fill="${color}" fill-opacity="0.14"/><polyline points="${coords.join(' ')}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
 }
 async function setRange(range, el) {
   histRange = range;
-  document.querySelectorAll('.range-pill').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('#tab-overview .chip').forEach(p => p.classList.remove('active'));
   if (el) el.classList.add('active');
   if (range === 'live') {
-    document.getElementById('netRangeLabel').textContent = 'Live telemetry';
-    drawSpark('cpuSpark', cpuHist, '#38BDF8');
-    drawSpark('memSpark', memHist, '#F59E0B');
-    drawSpark('rxSpark', rxHist, '#38BDF8');
-    drawSpark('txSpark', txHist, '#10B981');
+    document.getElementById('netRangeLabel').textContent = 'Live';
+    drawSpark('cpuSpark', cpuHist, '#38BDF8'); drawSpark('memSpark', memHist, '#818CF8');
+    drawSpark('rxSpark', rxHist, '#38BDF8'); drawSpark('txSpark', txHist, '#10B981');
     return;
   }
   document.getElementById('netRangeLabel').textContent = `${range} history`;
   const h = await api(`/api/history?range=${encodeURIComponent(range)}`).catch(() => ({samples:[]}));
   const samples = h.samples || [];
   if (samples.length) {
-    const hCpu = samples.map(x => Number(x.cpuPercent || 0));
-    const hMem = samples.map(x => Number(x.memoryPercent || 0));
-    const hRx = samples.map(x => Number(x.networkInMbps || 0));
-    const hTx = samples.map(x => Number(x.networkOutMbps || 0));
-    drawSpark('cpuSpark', hCpu, '#38BDF8');
-    drawSpark('memSpark', hMem, '#F59E0B');
-    drawSpark('rxSpark', hRx, '#38BDF8');
-    drawSpark('txSpark', hTx, '#10B981');
-    const pkRx = Math.max(0, ...samples.map(x => Number(x.netInPeak || x.networkInMbps || 0)));
-    const pkTx = Math.max(0, ...samples.map(x => Number(x.netOutPeak || x.networkOutMbps || 0)));
+    drawSpark('cpuSpark', samples.map(x => Number(x.cpu||0)), '#38BDF8');
+    drawSpark('memSpark', samples.map(x => Number(x.mem||0)), '#818CF8');
+    drawSpark('rxSpark', samples.map(x => Number(x.netIn||0)), '#38BDF8');
+    drawSpark('txSpark', samples.map(x => Number(x.netOut||0)), '#10B981');
+    const pkRx = Math.max(0, ...samples.map(x => Number(x.netInPeak||x.netIn||0)));
+    const pkTx = Math.max(0, ...samples.map(x => Number(x.netOutPeak||x.netOut||0)));
     document.getElementById('rxFoot').textContent = `Download (${range}) • Peak ${pkRx.toFixed(1)}`;
     document.getElementById('txFoot').textContent = `Upload (${range}) • Peak ${pkTx.toFixed(1)}`;
   }
@@ -3881,13 +4143,45 @@ async function setRange(range, el) {
 async function refreshAll() {
   const data = await api('/api/status');
   applySnapshot(data);
-  const bm = await api('/api/bookmarks').catch(() => ({bookmarks:[]}));
+  const [bm, pr, usg, km] = await Promise.all([
+    api('/api/bookmarks').catch(() => ({bookmarks:[]})),
+    api('/api/probes').catch(() => ({probes:[]})),
+    api('/api/network/usage').catch(() => null),
+    api('/api/kuma/status').catch(() => null)
+  ]);
   bookmarks = bm.bookmarks || [];
-  const pr = await api('/api/probes').catch(() => ({probes:[]}));
   probesById = {};
   (pr.probes || []).forEach(p => { probesById[p.id] = p; });
   renderBookmarks();
+  if (usg) renderDataUsage(usg);
+  if (km) renderKuma(km);
   checkLatestJob();
+}
+function renderDataUsage(u) {
+  const tot = Number(u.monthTotalGb || 0), cap = Number(u.capGb || 0);
+  document.getElementById('usageMonth').textContent = `${tot.toFixed(1)} GB`;
+  document.getElementById('usageSub').textContent = `Today ${(Number(u.todayRxGb||0)+Number(u.todayTxGb||0)).toFixed(2)} GB • 7d ${(Number(u.days7RxGb||0)+Number(u.days7TxGb||0)).toFixed(1)} GB`;
+  if (cap > 0) {
+    const pct = Math.min(100, Math.round((tot / cap) * 100));
+    const bar = document.getElementById('usageBar');
+    bar.style.width = pct + '%';
+    bar.style.background = pct >= 90 ? 'var(--red)' : (pct >= 75 ? 'var(--amber)' : 'var(--cyan)');
+    document.getElementById('usageCapLbl').textContent = `${pct}% of ${cap} GB monthly ISP cap`;
+  } else {
+    document.getElementById('usageBar').style.width = '0%';
+    document.getElementById('usageCapLbl').textContent = `RX ${Number(u.monthRxGb||0).toFixed(1)} • TX ${Number(u.monthTxGb||0).toFixed(1)} GB this month`;
+  }
+}
+function renderKuma(km) {
+  const el = document.getElementById('kumaList');
+  if (!km.configured) { el.innerHTML = 'Optional: click Configure to connect your Uptime Kuma status page.'; return; }
+  if (km.error) { el.innerHTML = `<span style="color:var(--red);">${esc(km.error)}</span>`; return; }
+  const list = km.monitors || [];
+  el.innerHTML = list.map(m => {
+    const col = m.status === 'up' ? 'var(--green)' : (m.status === 'down' ? 'var(--red)' : 'var(--amber)');
+    const right = [m.pingMs != null ? m.pingMs+'ms' : '', m.uptime24h != null ? m.uptime24h.toFixed(1)+'%' : ''].filter(Boolean).join(' • ');
+    return `<div class="row" style="margin:6px 0;"><div class="row-l"><span class="dot" style="background:${col};"></span><strong style="color:var(--text);font-size:13px;">${esc(m.name)}</strong></div><span class="sub" style="color:${col};">${esc(right || m.status)}</span></div>`;
+  }).join('') || 'No monitors on that status page.';
 }
 async function checkLatestJob() {
   const j = await api('/api/jobs/latest').catch(() => null);
@@ -3906,28 +4200,24 @@ async function checkLatestJob() {
   const bar = document.getElementById('jobBar');
   bar.style.width = pct + '%';
   bar.style.background = st === 'failed' || st === 'error' ? 'var(--red)' : (st === 'completed' || st === 'done' || st === 'success' ? 'var(--green)' : 'var(--cyan)');
-  if (active && !jobPollTimer) {
-    jobPollTimer = setInterval(checkLatestJob, 2500);
-  } else if (!active && jobPollTimer) {
-    clearInterval(jobPollTimer);
-    jobPollTimer = null;
-  }
+  if (active && !jobPollTimer) jobPollTimer = setInterval(checkLatestJob, 2500);
+  else if (!active && jobPollTimer) { clearInterval(jobPollTimer); jobPollTimer = null; }
 }
 function applySnapshot(data) {
   snap = data;
   const s = snap.server;
   const running = snap.services.filter(x => x.status === 'RUNNING').length;
   const updCount = snap.services.filter(x => x.availableUpdateVersion).length;
+  const crashCount = snap.services.filter(x => x.crashLoop).length;
 
-  document.getElementById('hostName').textContent = '• ' + s.name;
-  document.getElementById('hostMeta').textContent = `${s.osInfo} • Uptime ${s.uptime} • Agent v${s.agentVersion || '?'}`;
-  document.getElementById('heroHost').textContent = s.name;
-  document.getElementById('heroSub').textContent = `${s.osInfo} • ${s.cpuModel || s.cpuCores + ' cores'} • Uptime ${s.uptime}`;
+  document.getElementById('sideHost').textContent = s.name;
+  document.getElementById('sideMeta').textContent = `Agent v${s.agentVersion || '?'} • ${s.uptime}`;
+  document.getElementById('hostMeta').textContent = `${s.name} • ${s.osInfo} • Uptime ${s.uptime}`;
   let osHtml = '';
-  if (s.rebootRequired) osHtml += `<span class="pill warn" style="margin-right:6px;">↻ Reboot Required</span>`;
-  if (s.osUpdatesCount > 0) osHtml += `<span class="pill upd">${s.osUpdatesCount} OS update${s.osUpdatesCount>1?'s':''}</span>`;
+  if (s.rebootRequired) osHtml += `<span class="pill warn" style="margin-right:4px;">Reboot Req</span>`;
+  if (s.osUpdatesCount > 0) osHtml += `<span class="pill upd">${s.osUpdatesCount} OS upd</span>`;
   document.getElementById('osUpdBadge').innerHTML = osHtml;
-  document.getElementById('heroRun').textContent = `${running} / ${snap.services.length} running`;
+
   const hp = document.getElementById('healthPill');
   hp.textContent = s.health === 'DEGRADED' ? 'Degraded' : (s.health === 'OFFLINE' ? 'Offline' : 'Online');
   hp.className = 'pill ' + (s.health === 'ONLINE' ? 'run' : (s.health === 'DEGRADED' ? 'warn' : 'stop'));
@@ -3936,50 +4226,42 @@ function applySnapshot(data) {
   const memPct = s.memoryTotalGb > 0 ? Math.round((s.memoryUsedGb / s.memoryTotalGb) * 100) : 0;
   document.getElementById('cpuVal').textContent = Math.round(cpuPct) + '%';
   document.getElementById('cpuSub').textContent = `${s.cpuCores} cores`;
+  document.getElementById('cpuModel').textContent = s.cpuArch || '';
   document.getElementById('cpuTemp').textContent = s.cpuTempC ? `${s.cpuTempC.toFixed(0)}°C` : '';
   setRing('cpuRing', cpuPct, cpuPct > 85 ? '#EF4444' : '#38BDF8');
 
   document.getElementById('memVal').textContent = memPct + '%';
-  document.getElementById('memSub').textContent = `${s.memoryUsedGb.toFixed(1)} / ${s.memoryTotalGb.toFixed(1)} GB`;
-  document.getElementById('memFoot').textContent = memPct >= 85 ? 'High pressure' : 'Healthy headroom';
+  document.getElementById('memSub').textContent = `${s.memoryUsedGb.toFixed(1)}/${s.memoryTotalGb.toFixed(1)} GB`;
+  document.getElementById('memFoot').textContent = memPct >= 85 ? 'High pressure' : 'Healthy';
   setRing('memRing', memPct, memPct >= 85 ? '#EF4444' : (memPct >= 70 ? '#F59E0B' : '#818CF8'));
 
   document.getElementById('rxVal').textContent = `RX ${Number(s.networkInMbps||0).toFixed(1)} Mbps`;
   document.getElementById('txVal').textContent = `TX ${Number(s.networkOutMbps||0).toFixed(1)} Mbps`;
-
-  cpuHist = [...cpuHist, cpuPct].slice(-30);
-  memHist = [...memHist, memPct].slice(-30);
-  rxHist = [...rxHist, Number(s.networkInMbps||0)].slice(-30);
-  txHist = [...txHist, Number(s.networkOutMbps||0)].slice(-30);
+  cpuHist = [...cpuHist, cpuPct].slice(-30); memHist = [...memHist, memPct].slice(-30);
+  rxHist = [...rxHist, Number(s.networkInMbps||0)].slice(-30); txHist = [...txHist, Number(s.networkOutMbps||0)].slice(-30);
   if (histRange === 'live') {
-    drawSpark('cpuSpark', cpuHist, '#38BDF8');
-    drawSpark('memSpark', memHist, '#F59E0B');
-    drawSpark('rxSpark', rxHist, '#38BDF8');
-    drawSpark('txSpark', txHist, '#10B981');
+    drawSpark('cpuSpark', cpuHist, '#38BDF8'); drawSpark('memSpark', memHist, '#818CF8');
+    drawSpark('rxSpark', rxHist, '#38BDF8'); drawSpark('txSpark', txHist, '#10B981');
     document.getElementById('rxFoot').textContent = `Download • Peak ${Math.max(...rxHist).toFixed(1)}`;
     document.getElementById('txFoot').textContent = `Upload • Peak ${Math.max(...txHist).toFixed(1)}`;
   }
 
   document.getElementById('cntSummary').textContent = `${running} / ${snap.services.length} up`;
+  document.getElementById('crashLoopStat').innerHTML = crashCount ? `<span class="pill stop">${crashCount} crash loop</span>` : '';
   document.getElementById('cntUpdates').innerHTML = updCount
-    ? `<span class="pill upd" onclick="showTab('services',document.querySelectorAll('.tab')[1])">${updCount} update${updCount>1?'s':''} →</span>`
+    ? `<span class="pill upd" onclick="showTab('services')">${updCount} update${updCount>1?'s':''} ready →</span>`
     : `<span class="sub">All images up to date</span>`;
-
   const top = [...snap.services].sort((a,b) => (b.cpuPercent + b.memoryMb/500) - (a.cpuPercent + a.memoryMb/500))[0];
-  document.getElementById('topName').textContent = top ? top.name : '—';
-  document.getElementById('topMeta').textContent = top ? `CPU ${top.cpuPercent.toFixed(1)}% • ${top.memoryMb} MB` : '—';
+  document.getElementById('topMeta').textContent = top ? `Top: ${top.name} (${top.memoryMb} MB)` : '—';
 
-  const disks = (s.disks && s.disks.length) ? s.disks : [{ mountPoint: '/', usedGb: s.diskUsedGb, totalGb: s.diskTotalGb }];
+  const disks = (s.disks && s.disks.length) ? s.disks : [{ mountPoint:'/', usedGb:s.diskUsedGb, totalGb:s.diskTotalGb }];
   const rootPct = s.diskTotalGb > 0 ? Math.round((s.diskUsedGb / s.diskTotalGb) * 100) : 0;
   document.getElementById('storageTitle').textContent = `Storage (${disks.length} drive${disks.length>1?'s':''})`;
   document.getElementById('diskPctLabel').textContent = `${rootPct}% used`;
   document.getElementById('storageBars').innerHTML = disks.map(d => {
     const pct = d.totalGb > 0 ? Math.round((d.usedGb / d.totalGb) * 100) : 0;
     const col = pct >= 88 ? '#EF4444' : (pct >= 75 ? '#F59E0B' : '#38BDF8');
-    return `<div style="margin-top:8px;">
-      <div class="row"><span class="sub" style="color:var(--text);font-weight:600;">${esc(d.mountPoint)}</span><span class="sub">${Number(d.usedGb).toFixed(0)} / ${Number(d.totalGb).toFixed(0)} GB (${pct}%)</span></div>
-      <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${col};"></div></div>
-    </div>`;
+    return `<div style="margin-top:8px;"><div class="row"><span class="sub" style="color:var(--text);font-weight:600;">${esc(d.mountPoint)}</span><span class="sub">${Number(d.usedGb).toFixed(0)}/${Number(d.totalGb).toFixed(0)} GB (${pct}%)</span></div><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${col};"></div></div></div>`;
   }).join('');
 
   document.getElementById('svcCount').textContent = snap.services.length;
@@ -3988,39 +4270,27 @@ function applySnapshot(data) {
 }
 function renderBookmarks() {
   const el = document.getElementById('bmList');
-  if (!bookmarks.length) { el.innerHTML = '<div class="sub">No custom bookmarks yet. Click "+ Add Bookmark" to pin your Router, Proxmox, NAS, or CasaOS.</div>'; return; }
+  if (!bookmarks.length) { el.innerHTML = '<div class="sub">No bookmarks yet. Click "+ Add Bookmark" to pin your Router, Proxmox, NAS, or CasaOS.</div>'; return; }
   el.innerHTML = bookmarks.map(b => {
     const p = probesById[b.id];
-    const dot = !p || p.ok === null ? '' : `<span style="color:${p.ok?'var(--green)':'var(--red)'};margin-right:5px;" title="${p.ok?'Online':'Offline'}">●</span>`;
-    const meta = !p || p.ok === null ? '' : `<span class="sub" style="margin-left:6px;color:${p.ok?'var(--green)':'var(--red)'};">${p.ok ? p.latencyMs + 'ms' : (esc(p.error)||'Down')}${p.uptime24h!=null ? ' • ' + p.uptime24h.toFixed(1) + '%' : ''}</span>`;
-    return `<div class="subcard">
-      <div class="row">
-        <div style="min-width:0;">${dot}<strong style="font-size:14px;">${esc(b.title)}</strong> ${b.tag?`<span class="pill upd">${esc(b.tag)}</span>`:''}${meta}<div class="sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(b.url)}</div></div>
-        <div class="row">
-          <a class="btn" href="${esc(b.url)}" target="_blank" rel="noopener">Open ↗</a>
-          <button class="btn red" onclick="delBookmark('${esc(b.id)}')">✕</button>
-        </div>
-      </div>
-    </div>`;
+    const dot = !p || p.ok === null ? '' : `<span class="dot" style="background:${p.ok?'var(--green)':'var(--red)'};"></span>`;
+    const meta = !p || p.ok === null ? '' : `<span class="sub" style="color:${p.ok?'var(--green)':'var(--red)'};">${p.ok ? p.latencyMs+'ms' : (esc(p.error)||'Down')}${p.uptime24h!=null ? ' • '+p.uptime24h.toFixed(1)+'%' : ''}</span>`;
+    return `<div class="subcard row"><div style="min-width:0;"><div class="row-l">${dot}<strong style="font-size:13.5px;">${esc(b.title)}</strong>${b.tag?`<span class="pill upd">${esc(b.tag)}</span>`:''}${meta}</div><div class="sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(b.url)}</div></div><div class="row-l"><a class="btn" href="${esc(b.url)}" target="_blank" rel="noopener">Open ↗</a><button class="btn red" onclick="delBookmark('${esc(b.id)}')">✕</button></div></div>`;
   }).join('');
 }
 function toggleBmForm() { document.getElementById('bmForm').classList.toggle('hidden'); }
 async function addBookmark() {
-  const title = document.getElementById('bmTitle').value.trim();
-  const url = document.getElementById('bmUrl').value.trim();
-  const tag = document.getElementById('bmTag').value.trim();
+  const title = document.getElementById('bmTitle').value.trim(), url = document.getElementById('bmUrl').value.trim(), tag = document.getElementById('bmTag').value.trim();
   if (!title || !url) return;
-  const next = [...bookmarks, { id:'bm_'+Date.now(), title, url, tag }];
-  const res = await api('/api/bookmarks', { method:'POST', body:JSON.stringify({bookmarks:next}) });
-  bookmarks = res.bookmarks || next;
+  const res = await api('/api/bookmarks', { method:'POST', body:JSON.stringify({ bookmarks:[...bookmarks, { id:'bm_'+Date.now(), title, url, tag }] }) });
+  bookmarks = res.bookmarks || bookmarks;
   document.getElementById('bmTitle').value=''; document.getElementById('bmUrl').value=''; document.getElementById('bmTag').value='';
   document.getElementById('bmForm').classList.add('hidden');
   renderBookmarks();
 }
 async function delBookmark(id) {
-  const next = bookmarks.filter(b => b.id !== id);
-  const res = await api('/api/bookmarks', { method:'POST', body:JSON.stringify({bookmarks:next}) });
-  bookmarks = res.bookmarks || next;
+  const res = await api('/api/bookmarks', { method:'POST', body:JSON.stringify({ bookmarks:bookmarks.filter(b => b.id !== id) }) });
+  bookmarks = res.bookmarks || [];
   renderBookmarks();
 }
 function setSvcFilter(f, el) {
@@ -4029,68 +4299,102 @@ function setSvcFilter(f, el) {
   if (el) el.classList.add('active');
   renderServices();
 }
+function toggleStack(proj) {
+  if (collapsedStacks.has(proj)) collapsedStacks.delete(proj); else collapsedStacks.add(proj);
+  renderServices();
+}
+async function stackAct(proj, act) {
+  if (!snap) return;
+  const members = snap.services.filter(s => s.composeProject === proj);
+  if (act === 'update') {
+    for (const m of members.filter(x => x.availableUpdateVersion)) await api(`/api/services/${encodeURIComponent(m.id)}/update/start`, { method:'POST' }).catch(()=>{});
+  } else {
+    await Promise.all(members.map(m => api(`/api/services/${encodeURIComponent(m.id)}/${act}`, { method:'POST' }).catch(()=>{})));
+  }
+  await refreshAll();
+}
+function renderSvcCard(s, host) {
+  const run = s.status === 'RUNNING';
+  const webUrl = (run && s.port) ? `http://${host}:${s.port}` : '';
+  const initials = esc((s.name || '?').slice(0,2).toUpperCase());
+  const cpuBar = Math.min(100, Math.round(s.cpuPercent * 2));
+  const memLimit = Number(s.memoryLimitMb || 0);
+  return `<div class="glass svc">
+    <div class="row">
+      <div class="row-l" style="min-width:0;flex-wrap:nowrap;">
+        <div class="app-badge ${run?'':'off'}">${initials}</div>
+        <div style="min-width:0;"><strong style="font-size:14.5px;">${esc(s.name)}</strong><div class="sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px;">${esc(s.currentVersion||'latest')} • ${esc(s.uptime)}</div></div>
+      </div>
+      <span class="pill ${run?'run':'stop'}">${s.status}</span>
+    </div>
+    <div>
+      <div class="row"><span class="sub">CPU ${s.cpuPercent.toFixed(1)}%</span><span class="sub">${s.memoryMb} MB${memLimit>0?' / '+memLimit+' MB':''}</span></div>
+      <div class="bar-track" style="height:5px;"><div class="bar-fill" style="width:${cpuBar}%;background:${run?'#10B981':'#EF4444'};"></div></div>
+    </div>
+    <div class="row-l">
+      ${s.availableUpdateVersion ? `<span class="pill upd">↑ ${esc(s.availableUpdateVersion)}</span>` : ''}
+      ${s.crashLoop ? `<span class="pill stop">Crash Loop (${s.restartCount||0}×)</span>` : ''}
+      ${s.oomKilled ? `<span class="pill stop">OOMKilled</span>` : ''}
+      ${run && memLimit === 0 ? `<span class="pill warn">Unlimited RAM</span>` : ''}
+    </div>
+    <div class="row-l">
+      ${run ? `<button class="btn ghost" onclick="svcAct('${esc(s.id)}','pause')">Pause</button><button class="btn red" onclick="svcAct('${esc(s.id)}','stop')">Stop</button>` : `<button class="btn green" onclick="svcAct('${esc(s.id)}','start')">Start</button>`}
+      <button class="btn ghost" onclick="svcAct('${esc(s.id)}','restart')">Restart</button>
+      <button class="btn ghost" onclick="openLimitsModal('${esc(s.id)}','${esc(s.name)}',${memLimit},'${esc(s.restartPolicy||'unless-stopped')}')">Limits</button>
+      ${!run || s.crashLoop ? `<button class="btn" onclick="svcAct('${esc(s.id)}','rollback')">Rollback</button>` : ''}
+      ${s.availableUpdateVersion ? `<button class="btn green" onclick="svcAct('${esc(s.id)}','update/start')">Update</button>` : ''}
+      ${s.composeProject ? `<button class="btn" onclick="viewYaml('${esc(s.composeProject)}')">YAML</button>` : ''}
+      ${webUrl ? `<a class="btn green" href="${esc(webUrl)}" target="_blank" rel="noopener">UI ↗</a>` : ''}
+    </div>
+  </div>`;
+}
 function renderServices() {
   if (!snap) return;
   const q = (document.getElementById('svcSearch').value || '').toLowerCase();
   const host = window.location.hostname;
   const svcs = snap.services.filter(s => {
-    if (q && !(s.name.toLowerCase().includes(q) || s.image.toLowerCase().includes(q))) return false;
+    if (q && !(s.name.toLowerCase().includes(q) || s.image.toLowerCase().includes(q) || (s.composeProject||'').toLowerCase().includes(q))) return false;
     if (svcFilter === 'running') return s.status === 'RUNNING';
     if (svcFilter === 'stopped') return s.status !== 'RUNNING';
     if (svcFilter === 'updates') return Boolean(s.availableUpdateVersion);
     return true;
   });
-  document.getElementById('svcList').innerHTML = svcs.map(s => {
-    const run = s.status === 'RUNNING';
-    const webUrl = s.customWebUrl || ((run && s.port) ? `http://${host}:${s.port}` : '');
-    const initials = esc((s.name || '?').slice(0,2).toUpperCase());
-    const cpuBar = Math.min(100, Math.round(s.cpuPercent * 2));
-    const memLimit = Number(s.memoryLimitMb || 0);
-    return `<div class="glass svc">
-      <div class="row">
-        <div class="row" style="gap:10px;min-width:0;">
-          <div class="app-badge ${run?'':'off'}">${initials}</div>
-          <div style="min-width:0;"><strong style="font-size:15px;">${esc(s.name)}</strong><div class="sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px;">${esc(s.currentVersion || 'latest')} • ${esc(s.uptime)}</div></div>
+  if (!svcs.length) { document.getElementById('svcList').innerHTML = '<div class="sub">No matching containers.</div>'; return; }
+  const groups = new Map(), standalone = [];
+  svcs.forEach(s => {
+    if (s.composeProject) { if (!groups.has(s.composeProject)) groups.set(s.composeProject, []); groups.get(s.composeProject).push(s); }
+    else standalone.push(s);
+  });
+  let html = '';
+  for (const [proj, members] of groups.entries()) {
+    const collapsed = collapsedStacks.has(proj);
+    const up = members.filter(m => m.status === 'RUNNING').length;
+    const upd = members.filter(m => m.availableUpdateVersion).length;
+    html += `<div class="stack-group">
+      <div class="stack-hdr" onclick="toggleStack('${esc(proj)}')">
+        <div class="row-l"><strong>${collapsed?'▸':'▾'} ${esc(proj)}</strong><span class="pill run">${up}/${members.length} up</span>${upd?`<span class="pill upd">${upd} upd</span>`:''}</div>
+        <div class="row-l" onclick="event.stopPropagation()">
+          <button class="btn ghost" style="padding:4px 9px;font-size:11px;" onclick="viewYaml('${esc(proj)}')">YAML</button>
+          <button class="btn green" style="padding:4px 9px;font-size:11px;" onclick="stackAct('${esc(proj)}','start')">Start</button>
+          <button class="btn ghost" style="padding:4px 9px;font-size:11px;" onclick="stackAct('${esc(proj)}','restart')">Restart</button>
+          <button class="btn red" style="padding:4px 9px;font-size:11px;" onclick="stackAct('${esc(proj)}','stop')">Stop</button>
+          ${upd?`<button class="btn" style="padding:4px 9px;font-size:11px;" onclick="stackAct('${esc(proj)}','update')">Update Stack</button>`:''}
         </div>
-        <span class="pill ${run?'run':'stop'}">${s.status}</span>
       </div>
-      <div>
-        <div class="row"><span class="sub">CPU ${s.cpuPercent.toFixed(1)}%</span><span class="sub">${s.memoryMb} MB${memLimit > 0 ? ` / ${memLimit} MB` : ''}</span></div>
-        <div class="bar-track" style="height:5px;"><div class="bar-fill" style="width:${cpuBar}%;background:${run?'#10B981':'#EF4444'};"></div></div>
-      </div>
-      <div class="row" style="justify-content:flex-start;flex-wrap:wrap;gap:6px;">
-        ${s.availableUpdateVersion ? `<span class="pill upd">↑ Update ${esc(s.availableUpdateVersion)}</span>` : ''}
-        ${s.oomKilled ? `<span class="pill stop">⚠ OOMKilled (Exit 137)</span>` : ''}
-        ${run && memLimit === 0 ? `<span class="pill warn">⚠ Unlimited RAM</span>` : ''}
-      </div>
-      <div class="row" style="flex-wrap:wrap;justify-content:flex-start;">
-        ${run ? `<button class="btn ghost" onclick="svcAct('${esc(s.id)}','pause')">Pause</button><button class="btn red" onclick="svcAct('${esc(s.id)}','stop')">Stop</button>` : `<button class="btn green" onclick="svcAct('${esc(s.id)}','start')">Start</button>`}
-        <button class="btn ghost" onclick="svcAct('${esc(s.id)}','restart')">Restart</button>
-        <button class="btn ghost" onclick="openLimitsModal('${esc(s.id)}','${esc(s.name)}',${memLimit},'${esc(s.restartPolicy||'unless-stopped')}')">Limits</button>
-        ${!run ? `<button class="btn" onclick="svcAct('${esc(s.id)}','rollback')">Rollback</button>` : ''}
-        ${s.availableUpdateVersion ? `<button class="btn green" onclick="svcAct('${esc(s.id)}','update/start')">Update</button>` : ''}
-        ${s.composeProject ? `<button class="btn" onclick="viewYaml('${esc(s.composeProject)}')">YAML</button>` : ''}
-        ${webUrl ? `<a class="btn green" href="${esc(webUrl)}" target="_blank" rel="noopener">UI ↗</a>` : ''}
-      </div>
+      ${collapsed ? '' : `<div class="svc-grid">${members.map(m => renderSvcCard(m, host)).join('')}</div>`}
     </div>`;
-  }).join('') || '<div class="sub">No matching containers.</div>';
+  }
+  if (standalone.length) html += `<div class="svc-grid">${standalone.map(s => renderSvcCard(s, host)).join('')}</div>`;
+  document.getElementById('svcList').innerHTML = html;
 }
-async function svcAct(id, act) { await api(`/api/services/${encodeURIComponent(id)}/${act}`, {method:'POST'}); await refreshAll(); }
-async function checkUpdates() { await api('/api/docker/check-updates', {method:'POST'}); await refreshAll(); }
+async function svcAct(id, act) { await api(`/api/services/${encodeURIComponent(id)}/${act}`, { method:'POST' }); await refreshAll(); }
+async function checkUpdates() { await api('/api/docker/check-updates', { method:'POST' }); await refreshAll(); }
 function renderLogChips() {
   if (!snap) return;
-  if (selectedLogSvcs.size === 0 && snap.services.length) {
-    snap.services.filter(s=>s.status==='RUNNING').slice(0,2).forEach(s=>selectedLogSvcs.add(s.id));
-  }
-  document.getElementById('logChips').innerHTML = snap.services.map(s => {
-    const on = selectedLogSvcs.has(s.id);
-    return `<button class="tab ${on?'active':''}" onclick="toggleLogSvc('${esc(s.id)}')">${esc(s.name)}</button>`;
-  }).join('');
+  if (selectedLogSvcs.size === 0 && snap.services.length) snap.services.filter(s=>s.status==='RUNNING').slice(0,2).forEach(s=>selectedLogSvcs.add(s.id));
+  document.getElementById('logChips').innerHTML = snap.services.map(s => `<button class="chip ${selectedLogSvcs.has(s.id)?'active':''}" onclick="toggleLogSvc('${esc(s.id)}')">${esc(s.name)}</button>`).join('');
 }
-function toggleLogSvc(id) {
-  if (selectedLogSvcs.has(id)) selectedLogSvcs.delete(id); else selectedLogSvcs.add(id);
-  renderLogChips(); fetchMultiLogs();
-}
+function toggleLogSvc(id) { if (selectedLogSvcs.has(id)) selectedLogSvcs.delete(id); else selectedLogSvcs.add(id); renderLogChips(); fetchMultiLogs(); }
 async function fetchMultiLogs() {
   const ids = Array.from(selectedLogSvcs);
   if (!ids.length) { logLines = []; renderMultiLogs(); return; }
@@ -4102,34 +4406,19 @@ async function fetchMultiLogs() {
 function syncLogTail() {
   if (logTailTimer) { clearInterval(logTailTimer); logTailTimer = null; }
   const btn = document.getElementById('logTailBtn');
-  if (logTailOn) {
-    btn.textContent = '● Live';
-    btn.className = 'btn green';
-    if (!document.getElementById('tab-logs').classList.contains('hidden')) {
-      logTailTimer = setInterval(fetchMultiLogs, 3500);
-    }
-  } else {
-    btn.textContent = '❚❚ Paused';
-    btn.className = 'btn ghost';
-  }
+  if (logTailOn) { btn.textContent = 'Live'; btn.className = 'btn green'; if (!document.getElementById('tab-logs').classList.contains('hidden')) logTailTimer = setInterval(fetchMultiLogs, 3500); }
+  else { btn.textContent = 'Paused'; btn.className = 'btn ghost'; }
 }
 function toggleLogTail() { logTailOn = !logTailOn; syncLogTail(); }
-function toggleLogWrap() {
-  logWrapOn = !logWrapOn;
-  document.getElementById('logWrapBtn').textContent = logWrapOn ? 'Wrap: On' : 'Wrap: Off';
-  document.getElementById('multiLogsBox').classList.toggle('nowrap', !logWrapOn);
-}
+function toggleLogWrap() { logWrapOn = !logWrapOn; document.getElementById('logWrapBtn').textContent = logWrapOn ? 'Wrap: On' : 'Wrap: Off'; document.getElementById('multiLogsBox').classList.toggle('nowrap', !logWrapOn); }
 function downloadMultiLogs() {
-  const blob = new Blob([(lastFilteredLogs || []).join('\n')], { type: 'text/plain;charset=utf-8' });
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
+  a.href = URL.createObjectURL(new Blob([(lastFilteredLogs||[]).join('\n')], { type:'text/plain;charset=utf-8' }));
   a.download = `nodevigil-logs-${new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')}.txt`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
 }
 function renderMultiLogs() {
-  const q = (document.getElementById('logSearch').value || '').toLowerCase();
-  const lvl = document.getElementById('logLevel').value;
+  const q = (document.getElementById('logSearch').value || '').toLowerCase(), lvl = document.getElementById('logLevel').value;
   const filtered = logLines.filter(l => {
     const low = l.toLowerCase();
     if (q && !low.includes(q)) return false;
@@ -4138,40 +4427,30 @@ function renderMultiLogs() {
     return true;
   });
   lastFilteredLogs = filtered;
-  const box = document.getElementById('multiLogsBox');
-  box.innerHTML = filtered.map(l => {
+  document.getElementById('multiLogsBox').innerHTML = filtered.map(l => {
     const low = l.toLowerCase();
-    const cls = (low.includes('err')||low.includes('fail')) ? 'err' : (low.includes('warn') ? 'warn' : '');
-    return `<div class="${cls}">${esc(l)}</div>`;
+    return `<div class="${(low.includes('err')||low.includes('fail'))?'err':(low.includes('warn')?'warn':'')}">${esc(l)}</div>`;
   }).join('') || 'No matching log lines.';
 }
-async function viewYaml(proj) {
-  curComposeProj = proj;
-  await switchComposeMode('yaml');
-  document.getElementById('yamlModal').classList.remove('hidden');
-}
+async function viewYaml(proj) { curComposeProj = proj; await switchComposeMode('yaml'); document.getElementById('yamlModal').classList.remove('hidden'); }
 async function switchComposeMode(mode) {
-  curComposeMode = mode;
-  document.getElementById('yamlMsg').textContent = 'Loading...';
-  document.getElementById('yamlApplyBtn').style.display = (mode === 'yaml') ? '' : 'none';
+  curComposeMode = mode; document.getElementById('yamlMsg').textContent = 'Loading...';
+  document.getElementById('yamlApplyBtn').style.display = mode === 'yaml' ? '' : 'none';
   const ep = mode === 'yaml' ? `/api/stacks/${encodeURIComponent(curComposeProj)}/compose` : `/api/stacks/${encodeURIComponent(curComposeProj)}/env`;
-  const res = await api(ep).catch(e => ({error: e.message}));
-  document.getElementById('yamlTitle').textContent = `${curComposeProj} • ${mode === 'yaml' ? 'compose.yaml' : '.env'}`;
+  const res = await api(ep).catch(e => ({error:e.message}));
+  document.getElementById('yamlTitle').textContent = `${curComposeProj} • ${mode==='yaml'?'compose.yaml':'.env'}`;
   document.getElementById('yamlEditor').value = res.content || res.yaml || '';
   document.getElementById('yamlMsg').textContent = res.error || res.path || '';
 }
 async function saveComposeEdit(apply) {
-  const content = document.getElementById('yamlEditor').value;
   document.getElementById('yamlMsg').textContent = 'Saving...';
   try {
     const ep = curComposeMode === 'yaml' ? `/api/stacks/${encodeURIComponent(curComposeProj)}/compose` : `/api/stacks/${encodeURIComponent(curComposeProj)}/env`;
-    const body = curComposeMode === 'yaml' ? { content, apply } : { content };
-    const res = await api(ep, { method: 'POST', body: JSON.stringify(body) });
+    const body = curComposeMode === 'yaml' ? { content:document.getElementById('yamlEditor').value, apply } : { content:document.getElementById('yamlEditor').value };
+    const res = await api(ep, { method:'POST', body:JSON.stringify(body) });
     document.getElementById('yamlMsg').textContent = res.message || 'Saved!';
     if (apply) await refreshAll();
-  } catch (e) {
-    document.getElementById('yamlMsg').textContent = 'Error: ' + e.message;
-  }
+  } catch (e) { document.getElementById('yamlMsg').textContent = 'Error: '+e.message; }
 }
 function openDeployModal() {
   document.getElementById('deployProj').value = '';
@@ -4180,17 +4459,14 @@ function openDeployModal() {
   document.getElementById('deployModal').classList.remove('hidden');
 }
 async function submitDeployStack() {
-  const project = document.getElementById('deployProj').value.trim();
-  const content = document.getElementById('deployYaml').value;
+  const project = document.getElementById('deployProj').value.trim(), content = document.getElementById('deployYaml').value;
   if (!project) return;
   document.getElementById('deployMsg').textContent = 'Deploying...';
   try {
-    const res = await api('/api/stacks/deploy', { method: 'POST', body: JSON.stringify({ project, content }) });
+    const res = await api('/api/stacks/deploy', { method:'POST', body:JSON.stringify({ project, content }) });
     document.getElementById('deployMsg').textContent = res.message || 'Deployed!';
     await refreshAll();
-  } catch (e) {
-    document.getElementById('deployMsg').textContent = 'Error: ' + e.message;
-  }
+  } catch (e) { document.getElementById('deployMsg').textContent = 'Error: '+e.message; }
 }
 async function fetchHost() {
   const [sm, pr, sysd, ts] = await Promise.all([
@@ -4199,72 +4475,44 @@ async function fetchHost() {
     api('/api/host/systemd').catch(()=>({units:[]})),
     api('/api/tailscale').catch(()=>({installed:false,peers:[]}))
   ]);
-  document.getElementById('smartList').innerHTML = (sm.drives||[]).map(d => `<div style="margin:6px 0;"><strong>${esc(d.device)}</strong> (${esc(d.size)}) — <span style="color:${d.health==='PASSED'?'var(--green)':'var(--amber)'}">${esc(d.health)}</span> ${d.temperatureC?`• ${d.temperatureC}°C`:''}</div>`).join('') || 'No SMART drives reported.';
+  document.getElementById('smartList').innerHTML = (sm.drives||[]).map(d => `<div style="margin:6px 0;"><strong>${esc(d.device)}</strong> (${esc(d.size)}) — <span style="color:${d.health==='PASSED'?'var(--green)':'var(--amber)'}">${esc(d.health)}</span> ${d.temperatureC?'• '+d.temperatureC+'°C':''}</div>`).join('') || 'No SMART drives reported.';
   document.getElementById('procList').innerHTML = (pr.processes||[]).slice(0,10).map(p => `<div style="margin:5px 0;"><strong>${esc(p.name)}</strong> (PID ${p.pid}) — CPU ${p.cpuPercent.toFixed(1)}% • MEM ${p.memoryPercent.toFixed(1)}%</div>`).join('') || 'No processes.';
-  document.getElementById('systemdList').innerHTML = (sysd.units||[]).slice(0,14).map(u => `<div class="row" style="margin:5px 0;"><span><strong>${esc(u.unit)}</strong> <span class="sub">(${esc(u.activeState)})</span></span><button class="btn ghost" style="padding:3px 10px;font-size:11px;" onclick="api('/api/host/systemd/${encodeURIComponent(u.unit)}/restart',{method:'POST'}).then(fetchHost)">Restart</button></div>`).join('') || 'No systemd units.';
+  document.getElementById('systemdList').innerHTML = (sysd.units||[]).slice(0,14).map(u => `<div class="row" style="margin:5px 0;"><span><strong>${esc(u.unit)}</strong> <span class="sub">(${esc(u.activeState)})</span></span><button class="btn ghost" style="padding:3px 9px;font-size:11px;" onclick="api('/api/host/systemd/${encodeURIComponent(u.unit)}/restart',{method:'POST'}).then(fetchHost)">Restart</button></div>`).join('') || 'No systemd units.';
   document.getElementById('tsList').innerHTML = ts.installed
-    ? (`<div class="sub" style="margin-bottom:8px;">This node: <strong>${esc(ts.selfIp||'?')}</strong> (${esc(ts.selfDns||'')})</div>` + ((ts.peers||[]).map(p => `<div style="margin:5px 0;"><span style="color:${p.online?'var(--green)':'var(--muted)'}">●</span> <strong>${esc(p.name)}</strong> (${esc(p.ip)}) • ${esc(p.os)} ${p.relay?`• DERP ${esc(p.relay)}`:'• Direct'}</div>`).join('') || 'No peers.'))
+    ? (`<div class="sub" style="margin-bottom:8px;">This node: <strong>${esc(ts.selfIp||'?')}</strong> (${esc(ts.selfDns||'')})</div>` + ((ts.peers||[]).map(p => `<div style="margin:5px 0;"><span class="dot" style="background:${p.online?'var(--green)':'var(--dim)'};margin-right:6px;"></span><strong>${esc(p.name)}</strong> (${esc(p.ip)}) • ${esc(p.os)} ${p.relay?'• DERP '+esc(p.relay):'• Direct'}</div>`).join('') || 'No peers.'))
     : 'Tailscale not installed or not running.';
 }
 async function scanTopDisk() {
-  const btn = document.getElementById('diskScanBtn');
-  btn.textContent = 'Scanning...'; btn.disabled = true;
+  const btn = document.getElementById('diskScanBtn'); btn.textContent = 'Scanning...'; btn.disabled = true;
   try {
-    const res = await api('/api/host/disk-usage');
-    const folders = res.folders || [];
-    const maxMb = Math.max(1, ...folders.map(f => Number(f.sizeMb || 0)));
+    const res = await api('/api/host/disk-usage'); const folders = res.folders || [];
+    const maxMb = Math.max(1, ...folders.map(f => Number(f.sizeMb||0)));
     document.getElementById('diskUsageList').innerHTML = folders.map(f => {
-      const mb = Number(f.sizeMb || 0);
-      const label = mb >= 1024 ? (mb / 1024).toFixed(1) + ' GB' : mb + ' MB';
-      const pct = Math.round((mb / maxMb) * 100);
-      return `<div style="margin:7px 0;"><div class="row"><strong style="color:var(--text);">${esc(f.path)}</strong><span>${label}</span></div><div class="bar-track" style="height:6px;"><div class="bar-fill" style="width:${pct}%;background:var(--cyan);"></div></div></div>`;
+      const mb = Number(f.sizeMb||0), label = mb >= 1024 ? (mb/1024).toFixed(1)+' GB' : mb+' MB';
+      return `<div style="margin:7px 0;"><div class="row"><strong style="color:var(--text);">${esc(f.path)}</strong><span>${label}</span></div><div class="bar-track" style="height:6px;"><div class="bar-fill" style="width:${Math.round((mb/maxMb)*100)}%;background:var(--cyan);"></div></div></div>`;
     }).join('') || 'No readable folders found.';
-  } catch (e) {
-    document.getElementById('diskUsageList').textContent = 'Error: ' + e.message;
-  } finally {
-    btn.textContent = 'Scan Folders'; btn.disabled = false;
-  }
+  } catch (e) { document.getElementById('diskUsageList').textContent = 'Error: '+e.message; }
+  finally { btn.textContent = 'Scan Folders'; btn.disabled = false; }
 }
 async function openBackupsModal() {
-  document.getElementById('backupsModal').classList.remove('hidden');
-  document.getElementById('backupsMeta').textContent = 'Loading snapshots...';
+  document.getElementById('backupsModal').classList.remove('hidden'); document.getElementById('backupsMeta').textContent = 'Loading...';
   try {
-    const res = await api('/api/backups');
-    const list = res.backups || [];
-    document.getElementById('backupsMeta').textContent = `${list.length} snapshot(s) • Total ${Number(res.totalSizeMb || 0).toFixed(2)} MB`;
-    document.getElementById('backupsList').innerHTML = list.map(b => `
-      <div class="subcard row">
-        <div style="min-width:0;">
-          <strong style="font-size:13px;">${esc(b.serviceId)}</strong>
-          <div class="sub">${esc(b.filename)} • ${Number(b.sizeMb||0).toFixed(2)} MB</div>
-        </div>
-        <button class="btn red" onclick="deleteBackupFile('${esc(b.filename)}')">Delete</button>
-      </div>`).join('') || '<div class="sub">No backup archives found yet.</div>';
-  } catch (e) {
-    document.getElementById('backupsMeta').textContent = 'Error: ' + e.message;
-  }
+    const res = await api('/api/backups'); const list = res.backups || [];
+    document.getElementById('backupsMeta').textContent = `${list.length} snapshot(s) • Total ${Number(res.totalSizeMb||0).toFixed(2)} MB`;
+    document.getElementById('backupsList').innerHTML = list.map(b => `<div class="subcard row"><div style="min-width:0;"><strong>${esc(b.serviceId)}</strong><div class="sub">${esc(b.filename)} • ${Number(b.sizeMb||0).toFixed(2)} MB</div></div><button class="btn red" onclick="deleteBackupFile('${esc(b.filename)}')">Delete</button></div>`).join('') || '<div class="sub">No backups yet.</div>';
+  } catch (e) { document.getElementById('backupsMeta').textContent = 'Error: '+e.message; }
 }
 async function runPinnedBackups() {
-  try {
-    const res = await api('/api/backups/run-pinned', { method:'POST' });
-    document.getElementById('backupsMeta').textContent = res.message || 'Backup started.';
-    setTimeout(openBackupsModal, 2500);
-  } catch (e) {
-    document.getElementById('backupsMeta').textContent = 'Error: ' + e.message;
-  }
+  try { const res = await api('/api/backups/run-pinned', { method:'POST' }); document.getElementById('backupsMeta').textContent = res.message || 'Started.'; setTimeout(openBackupsModal, 2500); }
+  catch (e) { document.getElementById('backupsMeta').textContent = 'Error: '+e.message; }
 }
 async function deleteBackupFile(filename) {
   if (!confirm(`Delete backup ${filename}?`)) return;
-  try {
-    await api('/api/backups/delete', { method:'POST', body:JSON.stringify({ filename }) });
-    openBackupsModal();
-  } catch (e) {
-    document.getElementById('backupsMeta').textContent = 'Error: ' + e.message;
-  }
+  try { await api('/api/backups/delete', { method:'POST', body:JSON.stringify({ filename }) }); openBackupsModal(); }
+  catch (e) { document.getElementById('backupsMeta').textContent = 'Error: '+e.message; }
 }
 async function openWebhookModal() {
-  document.getElementById('webhookModal').classList.remove('hidden');
-  document.getElementById('whMsg').textContent = 'Loading...';
+  document.getElementById('webhookModal').classList.remove('hidden'); document.getElementById('whMsg').textContent = 'Loading...';
   try {
     const cfg = await api('/api/webhooks/config');
     document.getElementById('whUrl').value = cfg.webhookUrl || '';
@@ -4274,38 +4522,29 @@ async function openWebhookModal() {
     document.getElementById('whUpd').checked = Boolean(cfg.notifyUpdates);
     document.getElementById('whBak').checked = cfg.notifyBackupFailure !== false;
     document.getElementById('whMsg').textContent = '';
-  } catch (e) {
-    document.getElementById('whMsg').textContent = 'Error: ' + e.message;
-  }
+  } catch (e) { document.getElementById('whMsg').textContent = 'Error: '+e.message; }
 }
 async function saveWebhookCfg() {
   document.getElementById('whMsg').textContent = 'Saving...';
   try {
     await api('/api/webhooks/config', { method:'POST', body:JSON.stringify({
-      webhookUrl: document.getElementById('whUrl').value.trim(),
-      cpuThreshold: parseInt(document.getElementById('whCpu').value || '92', 10),
-      memThreshold: parseInt(document.getElementById('whMem').value || '92', 10),
-      diskThreshold: parseInt(document.getElementById('whDisk').value || '90', 10),
-      notifyUpdates: document.getElementById('whUpd').checked,
-      notifyBackupFailure: document.getElementById('whBak').checked
+      webhookUrl:document.getElementById('whUrl').value.trim(),
+      cpuThreshold:parseInt(document.getElementById('whCpu').value||'92',10),
+      memThreshold:parseInt(document.getElementById('whMem').value||'92',10),
+      diskThreshold:parseInt(document.getElementById('whDisk').value||'90',10),
+      notifyUpdates:document.getElementById('whUpd').checked,
+      notifyBackupFailure:document.getElementById('whBak').checked
     })});
     document.getElementById('whMsg').textContent = 'Saved!';
-  } catch (e) {
-    document.getElementById('whMsg').textContent = 'Error: ' + e.message;
-  }
+  } catch (e) { document.getElementById('whMsg').textContent = 'Error: '+e.message; }
 }
 async function testWebhookCfg() {
   document.getElementById('whMsg').textContent = 'Sending test...';
-  try {
-    const res = await api('/api/webhooks/test', { method:'POST', body:JSON.stringify({ webhookUrl: document.getElementById('whUrl').value.trim() }) });
-    document.getElementById('whMsg').textContent = res.message || 'Test sent!';
-  } catch (e) {
-    document.getElementById('whMsg').textContent = 'Error: ' + e.message;
-  }
+  try { const res = await api('/api/webhooks/test', { method:'POST', body:JSON.stringify({ webhookUrl:document.getElementById('whUrl').value.trim() }) }); document.getElementById('whMsg').textContent = res.message || 'Test sent!'; }
+  catch (e) { document.getElementById('whMsg').textContent = 'Error: '+e.message; }
 }
 function openLimitsModal(id, name, memMb, rp) {
-  curLimitsSvcId = id;
-  document.getElementById('limTitle').textContent = `Limits • ${name}`;
+  curLimitsSvcId = id; document.getElementById('limTitle').textContent = `Limits • ${name}`;
   document.getElementById('limMem').value = memMb > 0 ? memMb : '';
   document.getElementById('limRestart').value = rp || 'unless-stopped';
   document.getElementById('limMsg').textContent = '';
@@ -4313,31 +4552,47 @@ function openLimitsModal(id, name, memMb, rp) {
 }
 async function saveLimits() {
   document.getElementById('limMsg').textContent = 'Applying...';
-  const memRaw = document.getElementById('limMem').value.trim();
-  const memMb = memRaw === '' ? null : parseInt(memRaw, 10);
+  const raw = document.getElementById('limMem').value.trim(), memMb = raw === '' ? null : parseInt(raw, 10);
+  try { const res = await api(`/api/services/${encodeURIComponent(curLimitsSvcId)}/limits`, { method:'POST', body:JSON.stringify({ memoryLimitMb:memMb, restartPolicy:document.getElementById('limRestart').value }) }); document.getElementById('limMsg').textContent = res.message || 'Updated!'; await refreshAll(); }
+  catch (e) { document.getElementById('limMsg').textContent = 'Error: '+e.message; }
+}
+async function openKumaModal() {
+  document.getElementById('kumaModal').classList.remove('hidden'); document.getElementById('kumaMsg').textContent = 'Loading...';
+  try { const cfg = await api('/api/kuma/config'); document.getElementById('kumaUrl').value = cfg.kumaUrl||''; document.getElementById('kumaSlug').value = cfg.kumaSlug||'default'; document.getElementById('kumaMsg').textContent = ''; }
+  catch (e) { document.getElementById('kumaMsg').textContent = 'Error: '+e.message; }
+}
+async function saveKumaCfg() {
+  document.getElementById('kumaMsg').textContent = 'Saving...';
+  try { await api('/api/kuma/config', { method:'POST', body:JSON.stringify({ kumaUrl:document.getElementById('kumaUrl').value.trim(), kumaSlug:document.getElementById('kumaSlug').value.trim()||'default' }) }); document.getElementById('kumaMsg').textContent = 'Saved!'; await refreshAll(); }
+  catch (e) { document.getElementById('kumaMsg').textContent = 'Error: '+e.message; }
+}
+async function openCapModal() {
+  document.getElementById('capModal').classList.remove('hidden'); document.getElementById('capMsg').textContent = '';
+  const u = await api('/api/network/usage').catch(()=>({capGb:0}));
+  document.getElementById('capGbIn').value = u.capGb > 0 ? u.capGb : '';
+}
+async function saveCapGb() {
+  try { const cap = parseFloat(document.getElementById('capGbIn').value || '0') || 0; await api('/api/network/usage/config', { method:'POST', body:JSON.stringify({ capGb:cap }) }); document.getElementById('capMsg').textContent = 'Saved!'; await refreshAll(); }
+  catch (e) { document.getElementById('capMsg').textContent = 'Error: '+e.message; }
+}
+async function downloadDiagLogs() {
   try {
-    const res = await api(`/api/services/${encodeURIComponent(curLimitsSvcId)}/limits`, {
-      method:'POST',
-      body:JSON.stringify({ memoryLimitMb: memMb, restartPolicy: document.getElementById('limRestart').value })
-    });
-    document.getElementById('limMsg').textContent = res.message || 'Updated!';
-    await refreshAll();
-  } catch (e) {
-    document.getElementById('limMsg').textContent = 'Error: ' + e.message;
-  }
+    const res = await fetch('/api/diagnostics/logs', { headers:{ 'Authorization':'Bearer '+token } });
+    if (!res.ok) throw new Error('HTTP '+res.status);
+    const txt = await res.text();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([txt], { type:'text/plain;charset=utf-8' }));
+    a.download = `nodevigil-diagnostics-${new Date().toISOString().slice(0,10)}.log`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  } catch (e) { alert('Failed to download diagnostics: ' + e.message); }
 }
 async function hostPower(action) {
-  const label = action === 'shutdown' ? 'SHUT DOWN' : 'REBOOT';
   const warn = action === 'shutdown'
     ? 'Are you sure you want to SHUT DOWN the server? You will need Wake-on-LAN or physical power to turn it back on.'
     : 'Are you sure you want to REBOOT the server? Services will be briefly unavailable.';
   if (!confirm(warn)) return;
-  try {
-    const res = await api('/api/host/power', { method:'POST', body:JSON.stringify({ action }) });
-    document.getElementById('powerHint').textContent = res.message || `${label} scheduled.`;
-  } catch (e) {
-    document.getElementById('powerHint').textContent = 'Error: ' + e.message;
-  }
+  try { const res = await api('/api/host/power', { method:'POST', body:JSON.stringify({ action }) }); document.getElementById('powerHint').textContent = res.message || `${action} scheduled.`; }
+  catch (e) { document.getElementById('powerHint').textContent = 'Error: '+e.message; }
 }
 function esc(s) { return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 if (token) boot();
@@ -4424,6 +4679,26 @@ class AgentHandler(BaseHTTPRequestHandler):
 
         if path == "/api/probes":
             return self._send_json(200, _get_probes_summary())
+
+        if path == "/api/network/usage":
+            return self._send_json(200, get_network_usage_summary())
+
+        if path == "/api/kuma/config":
+            return self._send_json(200, _get_kuma_config())
+
+        if path == "/api/kuma/status":
+            return self._send_json(200, _fetch_kuma_status())
+
+        if path == "/api/diagnostics/logs":
+            text = _get_diagnostic_logs().encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="nodevigil-diagnostics.log"')
+            self.send_header("Content-Length", str(len(text)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(text)
+            return
 
         if path == "/api/backups":
             return self._send_json(200, _list_all_backups())
@@ -5152,6 +5427,32 @@ class AgentHandler(BaseHTTPRequestHandler):
                 saved = _save_bookmarks(items)
                 self._audit("bookmarks_update", f"count={len(saved)}")
                 return self._send_json(200, {"bookmarks": saved})
+            except ValueError as e:
+                return self._send_json(400, {"error": str(e)})
+            except Exception as e:
+                return self._send_json(500, {"error": str(e)})
+
+        if path == "/api/network/usage/config":
+            if READ_ONLY:
+                return self._send_json(403, {"error": "Agent is running in READ_ONLY mode"})
+            try:
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                raw_body = self.rfile.read(min(length, 4096)).decode("utf-8", errors="replace") if length > 0 else "{}"
+                payload = json.loads(raw_body or "{}")
+                saved = _save_data_usage_cap(payload.get("capGb", 0))
+                return self._send_json(200, saved)
+            except Exception as e:
+                return self._send_json(400, {"error": str(e)})
+
+        if path == "/api/kuma/config":
+            if READ_ONLY:
+                return self._send_json(403, {"error": "Agent is running in READ_ONLY mode"})
+            try:
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                raw_body = self.rfile.read(min(length, 4096)).decode("utf-8", errors="replace") if length > 0 else "{}"
+                payload = json.loads(raw_body or "{}")
+                saved = _save_kuma_config(payload.get("kumaUrl", ""), payload.get("kumaSlug", "default"))
+                return self._send_json(200, saved)
             except ValueError as e:
                 return self._send_json(400, {"error": str(e)})
             except Exception as e:

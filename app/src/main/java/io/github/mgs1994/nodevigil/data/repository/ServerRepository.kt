@@ -112,6 +112,21 @@ interface ServerRepository {
 
     suspend fun triggerHostPower(action: String): Result<String> =
         Result.failure(UnsupportedOperationException("Server power controls require Agent mode with ALLOW_POWER=true"))
+
+    suspend fun fetchNetworkUsage(): Result<io.github.mgs1994.nodevigil.data.model.NetworkUsageSummary> =
+        Result.success(io.github.mgs1994.nodevigil.data.model.NetworkUsageSummary())
+
+    suspend fun saveNetworkUsageCap(capGb: Double): Result<Double> =
+        Result.success(capGb)
+
+    suspend fun fetchKumaStatus(): Result<io.github.mgs1994.nodevigil.data.model.KumaStatusInfo> =
+        Result.success(io.github.mgs1994.nodevigil.data.model.KumaStatusInfo())
+
+    suspend fun saveKumaConfig(kumaUrl: String, kumaSlug: String): Result<Unit> =
+        Result.success(Unit)
+
+    suspend fun fetchDiagnosticLogs(): Result<String> =
+        Result.failure(UnsupportedOperationException("Diagnostic logs require Agent mode"))
     suspend fun fetchWebhookConfig(): Result<io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo> =
         Result.failure(UnsupportedOperationException("Webhook config requires Server Agent mode"))
     suspend fun saveWebhookConfig(config: io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo): Result<io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo> =

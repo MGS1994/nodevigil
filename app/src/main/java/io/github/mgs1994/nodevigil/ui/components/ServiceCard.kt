@@ -374,17 +374,17 @@ fun ServiceCard(
                 }
             }
 
-            if (service.oomKilled || (service.exitCode != 0 && service.status != ServiceStatus.RUNNING)) {
+            if (service.crashLoop || service.oomKilled || (service.exitCode != 0 && service.status != ServiceStatus.RUNNING)) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
                     shape = UpdateShape
                 ) {
                     Text(
-                        text = if (service.oomKilled) {
-                            "OOM Killed (Exit ${service.exitCode})"
-                        } else {
-                            "Exited with code ${service.exitCode}"
+                        text = when {
+                            service.crashLoop -> "Crash Loop (${service.restartCount} restarts)"
+                            service.oomKilled -> "OOM Killed (Exit ${service.exitCode})"
+                            else -> "Exited with code ${service.exitCode}"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,

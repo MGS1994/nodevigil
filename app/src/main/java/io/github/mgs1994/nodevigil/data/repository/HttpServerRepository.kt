@@ -845,6 +845,80 @@ class HttpServerRepository(
         }
     }
 
+    override suspend fun fetchNetworkUsage(): Result<io.github.mgs1994.nodevigil.data.model.NetworkUsageSummary> = withContext(Dispatchers.IO) {
+        runCatching {
+            val o = requestJson("GET", "$baseUrl/api/network/usage", readTimeoutSec = 8)
+            io.github.mgs1994.nodevigil.data.model.NetworkUsageSummary(
+                todayRxGb = o.optDouble("todayRxGb", 0.0),
+                todayTxGb = o.optDouble("todayTxGb", 0.0),
+                days7RxGb = o.optDouble("days7RxGb", 0.0),
+                days7TxGb = o.optDouble("days7TxGb", 0.0),
+                monthRxGb = o.optDouble("monthRxGb", 0.0),
+                monthTxGb = o.optDouble("monthTxGb", 0.0),
+                monthTotalGb = o.optDouble("monthTotalGb", 0.0),
+                capGb = o.optDouble("capGb", 0.0)
+            )
+        }
+    }
+
+    override suspend fun saveNetworkUsageCap(capGb: Double): Result<Double> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().put("capGb", capGb).toString()
+            val o = requestJson("POST", "$baseUrl/api/network/usage/config", readTimeoutSec = 8, jsonBody = body)
+            o.optDouble("capGb", capGb)
+        }
+    }
+
+    override suspend fun fetchKumaStatus(): Result<io.github.mgs1994.nodevigil.data.model.KumaStatusInfo> = withContext(Dispatchers.IO) {
+        runCatching {
+            val o = requestJson("GET", "$baseUrl/api/kuma/status", readTimeoutSec = 10)
+            val arr = o.optJSONArray("monitors") ?: JSONArray()
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val m = arr.optJSONObject(i) ?: continue
+                    add(
+                        io.github.mgs1994.nodevigil.data.model.KumaMonitorInfo(
+                            id = m.optString("id", ""),
+                            name = m.optString("name", "Monitor"),
+                            status = m.optString("status", "pending"),
+                            pingMs = if (m.isNull("pingMs")) null else m.optInt("pingMs"),
+                            uptime24h = if (m.isNull("uptime24h")) null else m.optDouble("uptime24h")
+                        )
+                    )
+                }
+            }
+            io.github.mgs1994.nodevigil.data.model.KumaStatusInfo(
+                configured = o.optBoolean("configured", false),
+                monitors = list,
+                error = o.optString("error", ""),
+                kumaUrl = o.optString("kumaUrl", ""),
+                kumaSlug = o.optString("kumaSlug", "default")
+            )
+        }
+    }
+
+    override suspend fun saveKumaConfig(kumaUrl: String, kumaSlug: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().put("kumaUrl", kumaUrl).put("kumaSlug", kumaSlug).toString()
+            requestJson("POST", "$baseUrl/api/kuma/config", readTimeoutSec = 8, jsonBody = body)
+            Unit
+        }
+    }
+
+    override suspend fun fetchDiagnosticLogs(): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder()
+                .url("$activeBaseUrl/api/diagnostics/logs")
+                .addHeader("Authorization", "Bearer $authToken")
+                .get()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                resp.body?.string().orEmpty()
+            }
+        }
+    }
+
     override suspend fun fetchAllBackups(): Result<io.github.mgs1994.nodevigil.data.model.AllBackupsInfo> = withContext(Dispatchers.IO) {
         runCatching { parseAllBackups(requestJson("GET", "$baseUrl/api/backups", readTimeoutSec = 10)) }
     }

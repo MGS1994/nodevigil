@@ -1,0 +1,6 @@
+- Redesigned Desktop Web UI (:8085) as Obsidian Command Deck with left sidebar navigation, crisp inline SVG icons, and collapsible Compose Stack Groups (Start/Restart/Stop/Update Stack)
+- Monthly Server Data Usage & ISP Cap Tracker persisted in SQLite across reboots (Today / 7d / Month + optional GB cap bar)
+- Crash-Loop Detection badge (restartCount/crashLoop) + webhook alert + 1-tap Rollback
+- Redacted Diagnostic Log Export (.log) with tokens & passwords auto-masked
+- Optional Uptime Kuma status page integration alongside built-in bookmark probes
+- Upgraded CI actions/setup-java to v5

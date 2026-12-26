@@ -93,6 +93,8 @@ data class ServiceInfo(
     val netSummary: String = "",
     val oomKilled: Boolean = false,
     val exitCode: Int = 0,
+    val restartCount: Int = 0,
+    val crashLoop: Boolean = false,
     val composeProject: String? = null,
     val networkParent: String? = null,
     val dependsOn: List<String> = emptyList(),
@@ -330,6 +332,36 @@ data class BookmarkProbe(
     val statusCode: Int = 0,
     val uptime24h: Double? = null,
     val error: String = ""
+)
+
+@Immutable
+data class NetworkUsageSummary(
+    val todayRxGb: Double = 0.0,
+    val todayTxGb: Double = 0.0,
+    val days7RxGb: Double = 0.0,
+    val days7TxGb: Double = 0.0,
+    val monthRxGb: Double = 0.0,
+    val monthTxGb: Double = 0.0,
+    val monthTotalGb: Double = 0.0,
+    val capGb: Double = 0.0
+)
+
+@Immutable
+data class KumaMonitorInfo(
+    val id: String,
+    val name: String,
+    val status: String,
+    val pingMs: Int? = null,
+    val uptime24h: Double? = null
+)
+
+@Immutable
+data class KumaStatusInfo(
+    val configured: Boolean = false,
+    val monitors: List<KumaMonitorInfo> = emptyList(),
+    val error: String = "",
+    val kumaUrl: String = "",
+    val kumaSlug: String = "default"
 )
 
 @Immutable

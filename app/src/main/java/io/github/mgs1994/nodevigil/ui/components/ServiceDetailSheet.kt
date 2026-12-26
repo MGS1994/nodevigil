@@ -144,7 +144,9 @@ fun ServiceDetailSheet(
             DetailRow("PID", service.pid?.toString() ?: "—")
             DetailRow("Port", service.port?.toString() ?: "—")
             DetailRow("Uptime", service.uptime)
-            if (service.status != ServiceStatus.RUNNING) {
+            if (service.crashLoop) {
+                DetailRow("Status Alert", "Crash Loop (${service.restartCount} restarts)")
+            } else if (service.status != ServiceStatus.RUNNING) {
                 explainExitCode(service.exitCode, service.oomKilled)?.let { hint ->
                     DetailRow("Crash Hint", hint)
                 }

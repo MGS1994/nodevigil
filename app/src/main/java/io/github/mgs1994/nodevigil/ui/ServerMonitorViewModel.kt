@@ -139,6 +139,8 @@ data class ServerMonitorUiState(
     val isLoadingMultiServer: Boolean = false,
     val bookmarks: List<io.github.mgs1994.nodevigil.data.model.CustomBookmark> = emptyList(),
     val bookmarkProbes: Map<String, io.github.mgs1994.nodevigil.data.model.BookmarkProbe> = emptyMap(),
+    val networkUsage: io.github.mgs1994.nodevigil.data.model.NetworkUsageSummary = io.github.mgs1994.nodevigil.data.model.NetworkUsageSummary(),
+    val kumaStatus: io.github.mgs1994.nodevigil.data.model.KumaStatusInfo = io.github.mgs1994.nodevigil.data.model.KumaStatusInfo(),
     val showMultiLogsDialog: Boolean = false,
     val multiLogsSelectedIds: Set<String> = emptySet(),
     val multiLogsLines: List<String> = emptyList(),
@@ -1311,6 +1313,53 @@ class ServerMonitorViewModel(
             repository.fetchBookmarkProbes().onSuccess { probes ->
                 _uiState.update { it.copy(bookmarkProbes = probes) }
             }
+            repository.fetchNetworkUsage().onSuccess { usage ->
+                _uiState.update { it.copy(networkUsage = usage) }
+            }
+            repository.fetchKumaStatus().onSuccess { kuma ->
+                _uiState.update { it.copy(kumaStatus = kuma) }
+            }
+        }
+    }
+
+    fun saveNetworkUsageCap(capGb: Double) {
+        viewModelScope.launch {
+            repository.saveNetworkUsageCap(capGb)
+                .onSuccess { saved ->
+                    _uiState.update {
+                        it.copy(
+                            networkUsage = it.networkUsage.copy(capGb = saved),
+                            snackbarMessage = if (saved > 0) "Monthly cap set to ${saved.toInt()} GB" else "Monthly cap cleared"
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(snackbarMessage = err.message ?: "Failed to save cap") }
+                }
+        }
+    }
+
+    fun saveKumaConfig(url: String, slug: String) {
+        viewModelScope.launch {
+            repository.saveKumaConfig(url, slug)
+                .onSuccess {
+                    repository.fetchKumaStatus().onSuccess { kuma ->
+                        _uiState.update { it.copy(kumaStatus = kuma, snackbarMessage = "Saved Uptime Kuma settings") }
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(snackbarMessage = err.message ?: "Failed to save Uptime Kuma") }
+                }
+        }
+    }
+
+    fun exportDiagnosticLogs(onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            repository.fetchDiagnosticLogs()
+                .onSuccess { text -> onReady(text) }
+                .onFailure { err ->
+                    _uiState.update { it.copy(snackbarMessage = "Diagnostics failed: ${err.message}") }
+                }
         }
     }
 
