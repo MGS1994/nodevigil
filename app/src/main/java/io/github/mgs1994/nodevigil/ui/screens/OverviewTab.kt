@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -410,7 +411,7 @@ internal fun LazyListScope.overviewTabItems(
                                             shape = RoundedCornerShape(22.dp)
                                         )
                                         .pointerInput(tileKey, orderedKeys) {
-                                            androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress(
+                                            detectDragGesturesAfterLongPress(
                                                 onDragStart = {
                                                     draggingTile = tileKey
                                                     dragOffsetY = 0f

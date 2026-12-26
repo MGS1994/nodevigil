@@ -229,9 +229,9 @@ class SharedPrefsServerConfigStore(context: Context) : ServerConfigStore {
             quietHoursBypassCritical = source.getBoolean(KEY_QUIET_HOURS_BYPASS, true),
             overviewTileOrder = runCatching {
                 val raw = source.getString(KEY_OVERVIEW_TILE_ORDER, "") ?: ""
-                if (raw.isBlank()) DEFAULT_OVERVIEW_TILE_ORDER
-                else raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { DEFAULT_OVERVIEW_TILE_ORDER }
-            }.getOrDefault(DEFAULT_OVERVIEW_TILE_ORDER),
+                if (raw.isBlank()) ServerConfig.DEFAULT_OVERVIEW_TILE_ORDER
+                else raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { ServerConfig.DEFAULT_OVERVIEW_TILE_ORDER }
+            }.getOrDefault(ServerConfig.DEFAULT_OVERVIEW_TILE_ORDER),
             hiddenOverviewTiles = runCatching {
                 val raw = source.getString(KEY_HIDDEN_OVERVIEW_TILES, "") ?: ""
                 raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
