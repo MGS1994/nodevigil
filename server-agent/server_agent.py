@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "4.4.0"
+AGENT_VERSION = "4.4.1"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -3187,6 +3187,8 @@ _DATA_USAGE_CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)
 _KUMA_CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kuma_config.json")
 _NTOPNG_CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ntopng_config.json")
 _NTOPNG_CACHE = (0.0, None)
+_NTOPNG_PREV_IF_BYTES = None
+_HOST_IPS_CACHE = (0.0, set())
 _PIHOLE_LEASES_CACHE = (0.0, {})
 _DATA_USAGE_LOCK = threading.Lock()
 
@@ -3717,8 +3719,91 @@ def _ntopng_request_json(url, cfg, timeout=6):
         return json.loads(resp.read().decode("utf-8", errors="replace") or "{}")
 
 
+def _get_host_local_ips():
+    global _HOST_IPS_CACHE
+    now = time.time()
+    if now - _HOST_IPS_CACHE[0] < 60.0 and _HOST_IPS_CACHE[1]:
+        return _HOST_IPS_CACHE[1]
+    ips = set()
+    rc, out, _ = run_cmd(["hostname", "-I"], timeout=3)
+    if rc == 0 and out:
+        for tok in out.split():
+            tok = tok.strip()
+            if tok:
+                ips.add(tok)
+    _HOST_IPS_CACHE = (now, ips)
+    return ips
+
+
+def _is_lan_client_ip(ip_str, host_ips=None):
+    import ipaddress
+    try:
+        ip = ipaddress.ip_address(str(ip_str or "").strip())
+    except Exception:
+        return False
+    if ip.is_loopback or ip.is_multicast or ip.is_unspecified or ip.is_link_local:
+        return False
+    # Exclude Tailscale / CGNAT (100.64.0.0/10)
+    if ip.version == 4 and ip in ipaddress.ip_network("100.64.0.0/10"):
+        return False
+    if not ip.is_private:
+        return False
+    if host_ips and str(ip) in host_ips:
+        return False
+    return True
+
+
+def _parse_ntopng_hosts(raw_list, leases, host_ips=None):
+    devices = []
+    sum_bps = 0.0
+    for h in raw_list or []:
+        if not isinstance(h, dict):
+            continue
+        if h.get("is_broadcast") or h.get("is_multicast") or h.get("is_broadcast_domain"):
+            continue
+        if h.get("is_localhost") is False:
+            continue
+        ip = str(h.get("ip") or h.get("ipaddress") or "").strip()
+        if not _is_lan_client_ip(ip, host_ips=host_ips):
+            continue
+        mac = str(h.get("mac") or "").strip().lower()
+        raw_name = str(h.get("name") or "").strip()
+        friendly = leases["byIp"].get(ip) or leases["byMac"].get(mac) or raw_name or ip
+        b_obj = h.get("bytes") if isinstance(h.get("bytes"), dict) else {}
+        # ntopng 7.0 uses "recvd" (not "rcvd")
+        rx_b = float(
+            b_obj.get("recvd") if b_obj.get("recvd") is not None
+            else (b_obj.get("rcvd") if b_obj.get("rcvd") is not None else (h.get("bytes.recvd") or h.get("bytes.rcvd") or 0.0))
+        )
+        tx_b = float(b_obj.get("sent") if b_obj.get("sent") is not None else (h.get("bytes.sent") or 0.0))
+        # ntopng 7.0 uses "thpt": {"bps": ..., "pps": ...}
+        tp_obj = h.get("thpt") if isinstance(h.get("thpt"), dict) else (h.get("throughput") if isinstance(h.get("throughput"), dict) else {})
+        d_bps = float(tp_obj.get("bps_rcvd") or h.get("throughput_bps_rcvd") or 0.0)
+        u_bps = float(tp_obj.get("bps_sent") or h.get("throughput_bps_sent") or 0.0)
+        if d_bps == 0.0 and u_bps == 0.0:
+            tot_bps = float(tp_obj.get("bps") or h.get("throughput_bps") or 0.0)
+            if tot_bps > 0:
+                d_bps = tot_bps
+        sum_bps += (d_bps + u_bps)
+        rx_gb = round(rx_b / (1024.0 ** 3), 3)
+        tx_gb = round(tx_b / (1024.0 ** 3), 3)
+        devices.append({
+            "ip": ip,
+            "mac": mac,
+            "hostname": friendly,
+            "rxGb": rx_gb,
+            "txGb": tx_gb,
+            "totalGb": round(rx_gb + tx_gb, 3),
+            "rxMbps": round(d_bps / 1_000_000.0, 2),
+            "txMbps": round(u_bps / 1_000_000.0, 2),
+            "active": (d_bps + u_bps) > 1000.0,
+        })
+    devices.sort(key=lambda d: (-(d["rxMbps"] + d["txMbps"]), -d["totalGb"]))
+    return devices[:30], sum_bps
+
+
 def _fetch_ntopng_devices():
-    global _NTOPNG_CACHE
+    global _NTOPNG_CACHE, _NTOPNG_PREV_IF_BYTES
     cfg = _get_ntopng_config(include_secret=True)
     base = cfg["ntopngUrl"]
     if not base:
@@ -3743,64 +3828,39 @@ def _fetch_ntopng_devices():
     tx_mbps = 0.0
     devices = []
     leases = _get_pihole_leases()
+    host_ips = _get_host_local_ips()
     try:
-        # 1. Interface-wide live throughput (best-effort)
+        # 1. Interface-wide live throughput via bytes_download / bytes_upload deltas (ntopng 7.0)
         try:
             if_data = _ntopng_request_json(f"{base}/lua/rest/v2/get/interface/data.lua?ifid={ifid}", cfg)
             rsp = if_data.get("rsp") if isinstance(if_data.get("rsp"), dict) else if_data
             if isinstance(rsp, dict):
-                tp_bps = float(rsp.get("throughput_bps") or 0.0)
-                if rsp.get("bytes_download") is not None or rsp.get("bytes_upload") is not None:
-                    rx_mbps = round(float(rsp.get("bytes_download_bps") or rsp.get("throughput_download_bps") or 0.0) * 8.0 / 1_000_000.0, 2)
-                    tx_mbps = round(float(rsp.get("bytes_upload_bps") or rsp.get("throughput_upload_bps") or 0.0) * 8.0 / 1_000_000.0, 2)
-                if rx_mbps == 0.0 and tx_mbps == 0.0 and tp_bps > 0:
-                    rx_mbps = round(tp_bps / 1_000_000.0, 2)
+                dl_b = rsp.get("bytes_download")
+                ul_b = rsp.get("bytes_upload")
+                if dl_b is not None and ul_b is not None:
+                    dl_b = float(dl_b)
+                    ul_b = float(ul_b)
+                    if _NTOPNG_PREV_IF_BYTES is not None:
+                        prev_ts, prev_dl, prev_ul = _NTOPNG_PREV_IF_BYTES
+                        dt = now - prev_ts
+                        if dt > 0.2 and dl_b >= prev_dl and ul_b >= prev_ul:
+                            rx_mbps = round(((dl_b - prev_dl) * 8.0) / (dt * 1_000_000.0), 2)
+                            tx_mbps = round(((ul_b - prev_ul) * 8.0) / (dt * 1_000_000.0), 2)
+                    _NTOPNG_PREV_IF_BYTES = (now, dl_b, ul_b)
+                if rx_mbps == 0.0 and tx_mbps == 0.0:
+                    tp_bps = float(rsp.get("throughput_bps") or 0.0)
+                    if tp_bps > 0:
+                        rx_mbps = round(tp_bps / 1_000_000.0, 2)
         except Exception:
             pass
 
-        # 2. Active LAN hosts
-        h_data = _ntopng_request_json(f"{base}/lua/rest/v2/get/host/active.lua?ifid={ifid}&perPage=60&sortColumn=thpt&sortOrder=desc", cfg)
+        # 2. Active LAN client hosts only (exclude remote internet IPs, Tailscale & server self IP)
+        h_data = _ntopng_request_json(f"{base}/lua/rest/v2/get/host/active.lua?ifid={ifid}&perPage=100&sortColumn=bytes&sortOrder=desc", cfg)
         rsp = h_data.get("rsp") if isinstance(h_data.get("rsp"), dict) else h_data
         raw_list = rsp.get("data") if isinstance(rsp, dict) else (rsp if isinstance(rsp, list) else [])
-        sum_rx_bps = 0.0
-        sum_tx_bps = 0.0
-        for h in raw_list or []:
-            if not isinstance(h, dict):
-                continue
-            ip = str(h.get("ip") or h.get("ipaddress") or "").strip()
-            mac = str(h.get("mac") or "").strip().lower()
-            raw_name = str(h.get("name") or "").strip()
-            friendly = leases["byIp"].get(ip) or leases["byMac"].get(mac) or raw_name or ip
-            b_obj = h.get("bytes") if isinstance(h.get("bytes"), dict) else {}
-            rx_b = float(b_obj.get("rcvd") if b_obj.get("rcvd") is not None else (h.get("bytes.rcvd") or 0.0))
-            tx_b = float(b_obj.get("sent") if b_obj.get("sent") is not None else (h.get("bytes.sent") or 0.0))
-            tp_obj = h.get("throughput") if isinstance(h.get("throughput"), dict) else {}
-            d_bps = float(tp_obj.get("bps_rcvd") or h.get("throughput_bps_rcvd") or 0.0)
-            u_bps = float(tp_obj.get("bps_sent") or h.get("throughput_bps_sent") or 0.0)
-            if d_bps == 0.0 and u_bps == 0.0:
-                tot_bps = float(h.get("throughput_bps") or 0.0)
-                if tot_bps > 0:
-                    d_bps = tot_bps
-            sum_rx_bps += d_bps
-            sum_tx_bps += u_bps
-            rx_gb = round(rx_b / (1024.0 ** 3), 3)
-            tx_gb = round(tx_b / (1024.0 ** 3), 3)
-            devices.append({
-                "ip": ip,
-                "mac": mac,
-                "hostname": friendly,
-                "rxGb": rx_gb,
-                "txGb": tx_gb,
-                "totalGb": round(rx_gb + tx_gb, 3),
-                "rxMbps": round(d_bps / 1_000_000.0, 2),
-                "txMbps": round(u_bps / 1_000_000.0, 2),
-                "active": (d_bps + u_bps) > 1000.0,
-            })
-        if rx_mbps == 0.0 and tx_mbps == 0.0 and (sum_rx_bps > 0 or sum_tx_bps > 0):
-            rx_mbps = round(sum_rx_bps / 1_000_000.0, 2)
-            tx_mbps = round(sum_tx_bps / 1_000_000.0, 2)
-        devices.sort(key=lambda d: (-(d["rxMbps"] + d["txMbps"]), -d["totalGb"]))
-        devices = devices[:30]
+        devices, sum_bps = _parse_ntopng_hosts(raw_list, leases, host_ips=host_ips)
+        if rx_mbps == 0.0 and tx_mbps == 0.0 and sum_bps > 0:
+            rx_mbps = round(sum_bps / 1_000_000.0, 2)
     except urllib.error.HTTPError as he:
         if he.code in (401, 403):
             err_msg = f"ntopng auth failed (HTTP {he.code}) — check API Token or username/password."

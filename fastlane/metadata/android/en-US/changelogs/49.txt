@@ -1,0 +1,3 @@
+- Fixed ntopng 7.0 download bytes key (bytes.recvd) so full device downloads display accurately in Sky Cyan
+- Fixed live LAN throughput using interface/data.lua bytes_download/bytes_upload deltas and host thpt.bps
+- Filtered Network Devices (LAN) to local client devices only (excludes remote internet IPs, Tailscale, and the server itself)

@@ -2,6 +2,11 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [4.4.1] - 2026-12-27
+### Fixed
+- **`ntopng 7.0` Exact Field Parsing (`server_agent.py`)**: Fixed download bytes key (`bytes.recvd` instead of `rcvd`) so full device downloads show accurately in **Sky Cyan (`#38BDF8`)**, fixed live host throughput key (`thpt.bps`), and computed live **`LAN`** RX/TX Mbps from `interface/data.lua` `bytes_download` / `bytes_upload` deltas (falling back to `throughput_bps`).
+- **Client LAN Devices Only Filter (`server_agent.py`)**: Excludes remote internet IPs (`is_localhost: false`, `dns.google`, CDNs), broadcast/multicast, Tailscale (`100.64.0.0/10`), and the host server's own IP so **Network Devices (LAN)** shows only your actual LAN client devices.
+
 ## [4.4.0] - 2026-12-27
 ### Added
 - **LAN Network Devices & Real-Time Throughput (`ntopng` + Pi-hole DHCP)**:

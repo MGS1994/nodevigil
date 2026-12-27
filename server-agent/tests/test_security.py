@@ -885,6 +885,38 @@ class SecurityRegressionTests(unittest.TestCase):
                 cleared = server_agent._save_ntopng_config("", ifid=0, ntopng_token="")
                 self.assertFalse(cleared["hasToken"])
 
+    def test_v441_ntopng7_recvd_thpt_and_lan_filter(self):
+        raw_hosts = [
+            {
+                "ip": "8.8.8.8", "mac": "aa:00:00:00:00:01", "name": "dns.google",
+                "is_localhost": False, "bytes": {"total": 5104, "sent": 3228, "recvd": 1876},
+                "thpt": {"bps": 1000.0, "pps": 1.0},
+            },
+            {
+                "ip": "100.87.178.84", "mac": "aa:00:00:00:00:02", "name": "tailscale",
+                "is_localhost": True, "bytes": {"total": 9999999, "sent": 5000000, "recvd": 4999999},
+                "thpt": {"bps": 0.0, "pps": 0.0},
+            },
+            {
+                "ip": "192.168.1.7", "mac": "aa:00:00:00:00:03", "name": "server",
+                "is_localhost": True, "bytes": {"total": 9999999, "sent": 5000000, "recvd": 4999999},
+                "thpt": {"bps": 0.0, "pps": 0.0},
+            },
+            {
+                "ip": "192.168.1.42", "mac": "aa:00:00:00:00:04", "name": "I2405",
+                "is_localhost": True, "bytes": {"total": 2_200_000_000, "sent": 180_000_000, "recvd": 2_020_000_000},
+                "thpt": {"bps": 12_500_000.0, "pps": 1200.0},
+            },
+        ]
+        devs, sum_bps = server_agent._parse_ntopng_hosts(raw_hosts, {"byIp": {}, "byMac": {}}, host_ips={"192.168.1.7"})
+        self.assertEqual(len(devs), 1)
+        self.assertEqual(devs[0]["hostname"], "I2405")
+        self.assertGreater(devs[0]["rxGb"], 1.8)
+        self.assertGreater(devs[0]["txGb"], 0.1)
+        self.assertEqual(devs[0]["rxMbps"], 12.5)
+        self.assertTrue(devs[0]["active"])
+        self.assertEqual(sum_bps, 12_500_000.0)
+
 
 if __name__ == "__main__":
     unittest.main()
