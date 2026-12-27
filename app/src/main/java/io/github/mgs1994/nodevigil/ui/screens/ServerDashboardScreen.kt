@@ -1033,7 +1033,25 @@ fun ServerDashboardScreen(
             onUpdateAgent = viewModel::updateServerAgent,
             isUpdatingAgent = uiState.isUpdatingAgent,
             onOpenBackupsManager = viewModel::openBackupsManager,
-            onSaveQuietHours = viewModel::saveQuietHours
+            onSaveQuietHours = viewModel::saveQuietHours,
+            backgroundAlertsEnabled = uiState.backgroundAlertsEnabled,
+            backgroundIntervalMinutes = uiState.backgroundIntervalMinutes,
+            onSetBackgroundAlerts = viewModel::setBackgroundAlerts,
+            alertsMutedUntilMs = uiState.alertsMutedUntilMs,
+            onMuteAlertsForHours = viewModel::muteAlertsForHours,
+            kumaStatus = uiState.kumaStatus,
+            onSaveKumaConfig = viewModel::saveKumaConfig,
+            lanDevicesStatus = uiState.lanDevicesStatus,
+            onSaveNtopngConfig = viewModel::saveNtopngConfig,
+            onOpenMultiServerGrid = {
+                viewModel.dismissConfigSheet()
+                viewModel.openMultiServerGrid()
+            },
+            onExportDiagnostics = {
+                viewModel.exportDiagnosticLogs { logs ->
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(logs))
+                }
+            }
         )
     }
 

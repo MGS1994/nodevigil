@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "4.5.0"
+AGENT_VERSION = "5.1.0"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -3772,7 +3772,10 @@ def _parse_ntopng_hosts(raw_list, leases, host_ips=None):
         m_bracket = re.match(r"^\$[0-9a-f-]{8,}\s*\[([^\]]+)\]$", raw_name, re.I)
         if m_bracket:
             raw_name = m_bracket.group(1).strip()
-        friendly = leases["byIp"].get(ip) or leases["byMac"].get(mac) or raw_name or ip
+        # Prefer explicit ntopng alias/name when it's a real custom name; otherwise enrich via Pi-hole DHCP
+        is_generic = (not raw_name) or (raw_name == ip) or (raw_name.lower() == mac) or raw_name.startswith("$")
+        pihole_name = leases["byIp"].get(ip) or leases["byMac"].get(mac)
+        friendly = pihole_name if (is_generic and pihole_name) else (raw_name or pihole_name or ip)
         b_obj = h.get("bytes") if isinstance(h.get("bytes"), dict) else {}
         # ntopng 7.0 uses "recvd" (not "rcvd")
         rx_b = float(

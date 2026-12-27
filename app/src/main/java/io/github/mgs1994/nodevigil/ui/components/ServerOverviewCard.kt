@@ -317,38 +317,140 @@ fun ServerOverviewCard(
                 }
             }
             if (showGpuSheet) {
-                AlertDialog(
+                androidx.compose.ui.window.Dialog(
                     onDismissRequest = { showGpuSheet = false },
-                    title = { Text("${g.vendor} GPU Details") },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(g.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("Utilization: ${util.toInt()}%", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                            if (g.services.isEmpty()) {
-                                Text("No containers attached to this GPU.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            } else {
-                                HorizontalDivider()
-                                Text("Attached Services", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                                g.services.forEach { gs ->
-                                    val isAct = gs.state == "active"
-                                    val tag = when {
-                                        gs.memoryMb != null -> "${gs.memoryMb.toInt()} MB"
-                                        gs.engine.isNotBlank() -> gs.engine
-                                        else -> gs.state
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+                ) {
+                    Surface(
+                        color = Color(0xFF0A0F1B),
+                        shape = RoundedCornerShape(24.dp),
+                        border = BorderStroke(1.dp, Color(0x1F94A3B8)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 24.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .background(Color(0xFF38BDF8).copy(alpha = 0.14f), RoundedCornerShape(12.dp))
                                     ) {
-                                        Text((if (isAct) "● " else "○ ") + gs.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                                        Text(tag, style = MaterialTheme.typography.labelSmall, color = if (isAct) Color(0xFF38BDF8) else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("▤", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+                                    }
+                                    Column {
+                                        Text("${g.vendor} GPU", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                                        Text(g.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("${util.toInt()}%", style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+                                    TextButton(onClick = { showGpuSheet = false }) { Text("Done") }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                for (i in 0 until totalBars) {
+                                    val isLit = i < litBars
+                                    val col = if (isLit) (if (i % 2 == 0) Color(0xFF38BDF8) else Color(0xFF2DD4BF)) else Color(0xFF1D2638)
+                                    Box(modifier = Modifier.weight(1f).height(20.dp).background(col, RoundedCornerShape(4.dp)))
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                val clockOrVram = if (g.memoryTotalMb != null) {
+                                    "VRAM" to "${(g.memoryUsedMb ?: 0f).toInt()}/${g.memoryTotalMb.toInt()}M"
+                                } else {
+                                    "Vendor" to g.vendor
+                                }
+                                val engOrTemp = if (g.tempC != null) {
+                                    "Temp" to "${g.tempC.toInt()}°C"
+                                } else {
+                                    val activeSvc = g.services.firstOrNull { it.state == "active" }
+                                    "Engine" to (activeSvc?.engine?.ifBlank { "Active" } ?: "Idle / Ready")
+                                }
+                                listOf(
+                                    clockOrVram,
+                                    engOrTemp,
+                                    "Apps" to "${g.services.size} attached"
+                                ).forEach { (lbl, v) ->
+                                    Surface(
+                                        color = Color(0xFF121A2B),
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, Color(0x1A94A3B8)),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                            Text(lbl, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(v, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+                            Text("ATTACHED CONTAINERS", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B), fontWeight = FontWeight.SemiBold)
+                            Surface(
+                                color = Color(0xFF121A2B),
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, Color(0x1A94A3B8)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (g.services.isEmpty()) {
+                                        Text("No containers attached to this GPU.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    } else {
+                                        g.services.forEach { gs ->
+                                            val isAct = gs.state == "active"
+                                            val badgeCol = if (isAct) Color(0xFF38BDF8) else Color(0xFF94A3B8)
+                                            val tag = when {
+                                                gs.memoryMb != null -> "${gs.memoryMb.toInt()} MB"
+                                                gs.engine.isNotBlank() -> gs.engine
+                                                isAct -> "Active"
+                                                else -> "Passthrough"
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                    Box(modifier = Modifier.size(7.dp).background(if (isAct) Color(0xFF34D399) else Color(0xFF64748B), CircleShape))
+                                                    Text(gs.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                                }
+                                                Surface(
+                                                    color = badgeCol.copy(alpha = 0.14f),
+                                                    shape = RoundedCornerShape(50),
+                                                    border = BorderStroke(1.dp, badgeCol.copy(alpha = 0.28f))
+                                                ) {
+                                                    Text(tag, style = MaterialTheme.typography.labelSmall, color = badgeCol, modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp))
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
-                    },
-                    confirmButton = { TextButton(onClick = { showGpuSheet = false }) { Text("Close") } }
-                )
+                    }
+                }
             }
         }
 
@@ -836,9 +938,9 @@ private fun BentoGaugeCard(
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -852,12 +954,12 @@ private fun BentoGaugeCard(
                 )
             }
             Box(
-                modifier = Modifier.size(96.dp),
+                modifier = Modifier.size(74.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(modifier = Modifier.size(88.dp)) {
-                    val stroke = Stroke(width = 10.dp.toPx(), cap = StrokeCap.Round)
-                    val glowStroke = Stroke(width = 18.dp.toPx(), cap = StrokeCap.Round)
+                Canvas(modifier = Modifier.size(68.dp)) {
+                    val stroke = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
+                    val glowStroke = Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round)
                     drawArc(
                         color = trackColor,
                         startAngle = -90f,
@@ -882,7 +984,7 @@ private fun BentoGaugeCard(
                 }
                 Text(
                     text = centerLabel,
-                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Bold
                 )
             }

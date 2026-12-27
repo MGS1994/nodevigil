@@ -1,0 +1,5 @@
+- Rebuilt all 7 Settings sub-pages from scratch in Obsidian Bento style (soft filled inputs, 15m/30m BG Checks & Mute Alerts in Alerts, Integrations hub, and swipe-back via BackHandler)
+- Added Test Connection diagnostics inline on Settings Hub + All Servers Grid link in Server Profiles
+- Compacted CPU/Memory rings and upgraded GPU Details into an Obsidian sheet
+- Redesigned Services tab with a unified search bar + inline [All ▾] filter dropdown & sort icon
+- Updated server_agent.py to v5.1.0 so custom ntopng device aliases override Pi-hole DHCP hardware names

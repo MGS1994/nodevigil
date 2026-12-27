@@ -925,6 +925,22 @@ class SecurityRegressionTests(unittest.TestCase):
         self.assertTrue(devs[0]["active"])
         self.assertEqual(sum_bps, 12_500_000.0)
 
+        # Custom ntopng alias overrides Pi-hole DHCP hardware hostname
+        alias_hosts = [
+            {
+                "ip": "192.168.1.35", "mac": "aa:00:00:00:00:04", "name": "iQOO neo 10",
+                "is_localhost": True, "is_broadcast_domain": True,
+                "bytes": {"total": 1000, "sent": 400, "recvd": 600},
+                "thpt": {"bps": 0.0, "pps": 0.0},
+            }
+        ]
+        devs_alias, _ = server_agent._parse_ntopng_hosts(
+            alias_hosts,
+            {"byIp": {"192.168.1.35": "I2405"}, "byMac": {}},
+            host_ips={"192.168.1.7"},
+        )
+        self.assertEqual(devs_alias[0]["hostname"], "iQOO neo 10")
+
 
 if __name__ == "__main__":
     unittest.main()

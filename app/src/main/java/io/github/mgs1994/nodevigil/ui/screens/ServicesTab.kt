@@ -35,7 +35,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.background
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,6 +82,7 @@ internal fun LazyListScope.servicesTabItems(
 ) {
         item(key = "services_header") {
             var showSortMenu by remember { mutableStateOf(false) }
+            var showFilterMenu by remember { mutableStateOf(false) }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -207,38 +211,37 @@ internal fun LazyListScope.servicesTabItems(
 
                 if (uiState.updatableCount > 0 && !readOnly) {
                     Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
+                        color = Color(0xFF101624),
                         shape = RoundedCornerShape(16.dp),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.30f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { viewModel.setFilter(ServiceFilter.UPDATES) }
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "${uiState.updatableCount} update${if (uiState.updatableCount == 1) "" else "s"} ready",
+                                text = "● ${uiState.updatableCount} update${if (uiState.updatableCount == 1) "" else "s"} ready",
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF38BDF8)
                             )
-                            FilledTonalButton(
-                                onClick = onRequestUpdateAll,
-                                enabled = !uiState.isUpdatingAll,
+                            Surface(
+                                color = Color(0xFF38BDF8).copy(alpha = 0.16f),
                                 shape = RoundedCornerShape(50),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                                modifier = Modifier.height(34.dp)
+                                modifier = Modifier.clickable(enabled = !uiState.isUpdatingAll) { onRequestUpdateAll() }
                             ) {
                                 Text(
-                                    text = if (uiState.isUpdatingAll) "Updating..." else "Update All",
-                                    maxLines = 1,
-                                    softWrap = false
+                                    text = if (uiState.isUpdatingAll) "Updating…" else "Update All",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color(0xFF38BDF8),
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
                         }
@@ -256,107 +259,140 @@ internal fun LazyListScope.servicesTabItems(
                     )
                 }
 
-                OutlinedTextField(
-                    value = uiState.searchQuery,
-                    onValueChange = viewModel::setSearchQuery,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Search services...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(end = 6.dp)
-                        ) {
-                            if (uiState.searchQuery.isNotEmpty()) {
-                                IconButton(
-                                    onClick = { viewModel.setSearchQuery("") },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(Icons.Default.Clear, contentDescription = "Clear search", modifier = Modifier.size(18.dp))
-                                }
-                            }
-                            Box {
-                                Surface(
-                                    color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedCardBg,
-                                    shape = RoundedCornerShape(50),
-                                    border = androidx.compose.foundation.BorderStroke(
-                                        1.dp,
-                                        io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedBorder
-                                    ),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable { showSortMenu = true }
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                // Unified Borderless Search + Filter Dropdown + Sort Pill
+                Surface(
+                    color = Color(0xFF121A2B),
+                    shape = RoundedCornerShape(16.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x1F94A3B8)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    TextField(
+                        value = uiState.searchQuery,
+                        onValueChange = viewModel::setSearchQuery,
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("Search services...", color = Color(0xFF64748B)) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFF64748B)) },
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color(0xFFE2E8F0)
+                        ),
+                        trailingIcon = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(end = 6.dp)
+                            ) {
+                                if (uiState.searchQuery.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = { viewModel.setSearchQuery("") },
+                                        modifier = Modifier.size(28.dp)
                                     ) {
-                                        Text(
-                                            text = "Sort",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Icon(
-                                            Icons.Default.KeyboardArrowDown,
-                                            contentDescription = "Sort options",
-                                            modifier = Modifier.size(16.dp)
-                                        )
+                                        Icon(Icons.Default.Clear, contentDescription = "Clear", modifier = Modifier.size(16.dp))
                                     }
                                 }
-                                DropdownMenu(
-                                    expanded = showSortMenu,
-                                    onDismissRequest = { showSortMenu = false }
-                                ) {
-                                    ServiceSortOrder.entries.forEach { order ->
+                                // Filter Dropdown Pill (default: All)
+                                Box {
+                                    val filterText = when (uiState.filter) {
+                                        ServiceFilter.ALL -> "All"
+                                        ServiceFilter.UPDATES -> "Updates"
+                                        else -> uiState.filter.label
+                                    }
+                                    Surface(
+                                        color = if (uiState.filter != ServiceFilter.ALL) Color(0xFF38BDF8).copy(alpha = 0.18f) else Color(0xFF1A2438),
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable { showFilterMenu = true }
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        ) {
+                                            if (uiState.updatableCount > 0 && uiState.filter == ServiceFilter.ALL) {
+                                                Box(modifier = Modifier.size(6.dp).background(Color(0xFFF59E0B), CircleShape))
+                                            }
+                                            Text(
+                                                text = filterText,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (uiState.filter != ServiceFilter.ALL) Color(0xFF38BDF8) else Color(0xFFE2E8F0),
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Filter", modifier = Modifier.size(15.dp))
+                                        }
+                                    }
+                                    DropdownMenu(
+                                        expanded = showFilterMenu,
+                                        onDismissRequest = { showFilterMenu = false }
+                                    ) {
+                                        ServiceFilter.entries.forEach { f ->
+                                            val lbl = when (f) {
+                                                ServiceFilter.ALL -> "All (${uiState.services.size})"
+                                                ServiceFilter.UPDATES -> if (uiState.updatableCount > 0) "Updates (${uiState.updatableCount})" else "Updates"
+                                                else -> f.label
+                                            }
+                                            DropdownMenuItem(
+                                                text = { Text(if (uiState.filter == f) "✓ $lbl" else lbl) },
+                                                onClick = {
+                                                    viewModel.setFilter(f)
+                                                    showFilterMenu = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                                // Sort Icon Pill
+                                Box {
+                                    Surface(
+                                        color = Color(0xFF1A2438),
+                                        shape = CircleShape,
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .clickable { showSortMenu = true }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text("⇅", style = MaterialTheme.typography.labelMedium, color = Color(0xFFE2E8F0))
+                                        }
+                                    }
+                                    DropdownMenu(
+                                        expanded = showSortMenu,
+                                        onDismissRequest = { showSortMenu = false }
+                                    ) {
+                                        ServiceSortOrder.entries.forEach { order ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        if (uiState.serverConfig.sortOrder == order) "✓ ${order.label}"
+                                                        else order.label
+                                                    )
+                                                },
+                                                onClick = {
+                                                    viewModel.setSortOrder(order)
+                                                    showSortMenu = false
+                                                }
+                                            )
+                                        }
+                                        HorizontalDivider()
                                         DropdownMenuItem(
                                             text = {
-                                                Text(
-                                                    if (uiState.serverConfig.sortOrder == order) "✓ ${order.label}"
-                                                    else order.label
-                                                )
+                                                Text(if (uiState.groupByCompose) "✓ Group by Stack" else "Group by Stack")
                                             },
                                             onClick = {
-                                                viewModel.setSortOrder(order)
+                                                viewModel.toggleComposeGrouping()
                                                 showSortMenu = false
                                             }
                                         )
                                     }
-                                    HorizontalDivider()
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(if (uiState.groupByCompose) "✓ Group by Stack" else "Group by Stack")
-                                        },
-                                        onClick = {
-                                            viewModel.toggleComposeGrouping()
-                                            showSortMenu = false
-                                        }
-                                    )
                                 }
                             }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp)
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ServiceFilter.entries.forEach { filter ->
-                        val chipLabel = when (filter) {
-                            ServiceFilter.ALL -> "All (${uiState.services.size})"
-                            ServiceFilter.UPDATES -> if (uiState.updatableCount > 0) "Updates • ${uiState.updatableCount}" else filter.label
-                            else -> filter.label
-                        }
-                        FilterChip(
-                            selected = uiState.filter == filter,
-                            onClick = { viewModel.setFilter(filter) },
-                            label = { Text(chipLabel) }
-                        )
-                    }
+                        },
+                        singleLine = true
+                    )
                 }
             }
         }

@@ -2,6 +2,15 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [5.1.0] - 2026-12-27
+### Added & Redesigned
+- **7 Dedicated Obsidian Settings Sub-Pages From Scratch (`ServerConfigSheet.kt`)**: Completely rebuilt **Server Profiles**, **Connection & Auth**, **Integrations** (Uptime Kuma + `ntopng`), **Alerts & Webhooks** (with **`15m | 30m` Background Checks**, **Mute Alerts**, Quiet Hours, and Webhooks), **Backups & Recovery**, **Security & Appearance**, and **App & Diagnostics** — using soft `#161E30` borderless filled inputs, grouped `#101624` cards, and `BackHandler` so swipe-back always returns to the Settings Hub.
+- **Test Connection Result on Hub + All Servers Grid Link**: Displays live latency/auth diagnostics right inside the Settings Hub Hero card and adds a direct **All Servers Grid →** shortcut inside **Server Profiles**.
+- **Redesigned GPU Details Sheet & Compact CPU/Memory Rings (`ServerOverviewCard.kt`)**: Shrunk CPU/Memory rings (`74dp`) so CPU, Memory, GPU, and Network all fit cleanly above the fold, and replaced the plain GPU popup with an Obsidian **GPU Details** sheet.
+- **Services Tab Search & Inline Filter Redesign (`ServicesTab.kt`)**: Replaced the separate filter-chip row with a unified `#121A2B` search bar featuring an inline **`[ All ▾ ]`** filter dropdown (with amber update indicator) and **`[ ⇅ ]`** sort icon, plus a clickable `Updates Ready` banner.
+### Fixed
+- **Prefer `ntopng` Custom Alias Over Pi-hole DHCP (`server_agent.py` `v5.1.0`)**: Devices renamed in `ntopng` (e.g., `iQOO neo 10`) now override generic Pi-hole DHCP hardware hostnames (`I2405`).
+
 ## [5.0.1] - 2026-12-27
 ### Fixed & Polished (Matching Obsidian Bento Mockups)
 - **GPU Card Moved Right Under CPU & Memory (`ServerOverviewCard.kt`)**: Stacked the 16-bar illuminated GPU equalizer card directly below **CPU** and **Memory** rings (above **Network**).
