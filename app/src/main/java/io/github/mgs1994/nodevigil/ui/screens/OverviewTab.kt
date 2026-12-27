@@ -305,6 +305,9 @@ internal fun LazyListScope.overviewTabItems(
                     },
                     connectionModeLabel = modeTag,
                     smartDrives = uiState.smartDrives,
+                    lanDevicesStatus = uiState.lanDevicesStatus,
+                    useLanNetworkView = uiState.useLanNetworkView,
+                    onSetUseLanNetworkView = viewModel::setUseLanNetworkView,
                     onOpenServicesTab = { onNavigateTab(1) },
                     onOpenUpdatesFilter = {
                         viewModel.setFilter(ServiceFilter.UPDATES)
@@ -326,7 +329,7 @@ internal fun LazyListScope.overviewTabItems(
             var editMode by remember { mutableStateOf(false) }
             var draggingTile by remember { mutableStateOf<String?>(null) }
             var dragOffsetY by remember { mutableStateOf(0f) }
-            val knownKeys = listOf("bookmarks", "data_usage", "kuma", "gpu")
+            val knownKeys = listOf("bookmarks", "data_usage", "kuma", "lan_devices", "gpu")
             val orderedKeys = remember(uiState.serverConfig.overviewTileOrder) {
                 val base = uiState.serverConfig.overviewTileOrder.filter { it in knownKeys }
                 base + knownKeys.filter { it !in base }
@@ -336,6 +339,7 @@ internal fun LazyListScope.overviewTabItems(
                 "bookmarks" to "Homelab Bookmarks",
                 "data_usage" to "Monthly Data Usage",
                 "kuma" to "Uptime Kuma",
+                "lan_devices" to "Network Devices (LAN)",
                 "gpu" to "GPU Utilization"
             )
 
@@ -386,6 +390,7 @@ internal fun LazyListScope.overviewTabItems(
                         "bookmarks" -> true
                         "data_usage" -> uiState.networkUsage.monthTotalGb > 0.0 || uiState.networkUsage.capGb > 0.0 || editMode
                         "kuma" -> uiState.kumaStatus.configured || editMode
+                        "lan_devices" -> uiState.lanDevicesStatus.configured || editMode
                         "gpu" -> uiState.server?.gpu != null
                         else -> false
                     }
@@ -679,6 +684,22 @@ internal fun LazyListScope.overviewTabItems(
                                                             }
                                                         }
                                                     }
+                                                    val lan = uiState.lanDevicesStatus
+                                                    if (lan.configured && lan.devices.isNotEmpty()) {
+                                                        Text("Network Devices (ntopng)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                                        lan.devices.take(8).forEach { d ->
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.SpaceBetween
+                                                            ) {
+                                                                Text(d.hostname.ifBlank { d.ip }, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                                                Text(
+                                                                    if (d.totalGb >= 1.0) "${"%.2f".format(d.totalGb)} GB" else "${(d.totalGb * 1024).toInt()} MB",
+                                                                    style = MaterialTheme.typography.labelSmall
+                                                                )
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             },
                                             confirmButton = {
@@ -797,6 +818,172 @@ internal fun LazyListScope.overviewTabItems(
                                                         showKumaCfg = false
                                                     }) { Text("Clear") }
                                                     TextButton(onClick = { showKumaCfg = false }) { Text("Cancel") }
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                                "lan_devices" -> {
+                                    val lan = uiState.lanDevicesStatus
+                                    var showNtopCfg by remember { mutableStateOf(false) }
+                                    var ntopUrlIn by remember(lan.ntopngUrl) { mutableStateOf(lan.ntopngUrl) }
+                                    var ntopIfidIn by remember(lan.ifid) { mutableStateOf(lan.ifid.toString()) }
+                                    var ntopTokIn by remember { mutableStateOf("") }
+                                    var ntopUserIn by remember(lan.ntopngUser) { mutableStateOf(lan.ntopngUser) }
+                                    var ntopPassIn by remember { mutableStateOf("") }
+                                    androidx.compose.material3.Surface(
+                                        color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedCardBg,
+                                        shape = RoundedCornerShape(20.dp),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedBorder),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("Network Devices (LAN)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                                TextButton(onClick = { showNtopCfg = true }) { Text("Configure") }
+                                            }
+                                            if (lan.error.isNotBlank()) {
+                                                Text(lan.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                            } else if (lan.devices.isEmpty()) {
+                                                Text(
+                                                    if (lan.configured) "No active LAN devices reported yet." else "Tap Configure to connect ntopng + Pi-hole DHCP.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            } else {
+                                                val maxDev = lan.devices.maxOf { it.totalGb }.coerceAtLeast(0.001)
+                                                lan.devices.take(10).forEach { d ->
+                                                    val rxF = (d.rxGb / maxDev).toFloat().coerceIn(0f, 1f)
+                                                    val txF = (d.txGb / maxDev).toFloat().coerceIn(0f, 1f)
+                                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Text(
+                                                                text = (if (d.active) "● " else "○ ") + d.hostname.ifBlank { d.ip },
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                fontWeight = FontWeight.Medium,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.weight(1f)
+                                                            )
+                                                            Text(
+                                                                text = if (d.totalGb >= 1.0) "${"%.2f".format(d.totalGb)} GB" else "${(d.totalGb * 1024).toInt()} MB",
+                                                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .height(4.dp)
+                                                                .clip(RoundedCornerShape(50))
+                                                                .background(androidx.compose.ui.graphics.Color(0x1F94A3B8)),
+                                                            horizontalArrangement = Arrangement.spacedBy(1.dp)
+                                                        ) {
+                                                            val remF = (1f - rxF - txF).coerceAtLeast(0f)
+                                                            if (rxF > 0f) {
+                                                                androidx.compose.foundation.layout.Box(
+                                                                    modifier = Modifier
+                                                                        .fillMaxHeight()
+                                                                        .weight(rxF.coerceAtLeast(0.01f))
+                                                                        .background(androidx.compose.ui.graphics.Color(0xFF38BDF8))
+                                                                )
+                                                            }
+                                                            if (txF > 0f) {
+                                                                androidx.compose.foundation.layout.Box(
+                                                                    modifier = Modifier
+                                                                        .fillMaxHeight()
+                                                                        .weight(txF.coerceAtLeast(0.01f))
+                                                                        .background(androidx.compose.ui.graphics.Color(0xFF818CF8))
+                                                                )
+                                                            }
+                                                            if (remF > 0.001f) {
+                                                                Spacer(modifier = Modifier.weight(remF))
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (showNtopCfg) {
+                                        androidx.compose.material3.AlertDialog(
+                                            onDismissRequest = { showNtopCfg = false },
+                                            title = { Text("ntopng LAN Devices") },
+                                            text = {
+                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Text(
+                                                        "Connect ntopng for real-time LAN throughput & per-device usage (Pi-hole DHCP hostnames auto-applied).",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    androidx.compose.material3.OutlinedTextField(
+                                                        value = ntopUrlIn,
+                                                        onValueChange = { ntopUrlIn = it },
+                                                        label = { Text("ntopng URL") },
+                                                        placeholder = { Text("http://127.0.0.1:3000") },
+                                                        singleLine = true,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                    androidx.compose.material3.OutlinedTextField(
+                                                        value = ntopIfidIn,
+                                                        onValueChange = { ntopIfidIn = it },
+                                                        label = { Text("Interface ID (ifid)") },
+                                                        singleLine = true,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                    androidx.compose.material3.OutlinedTextField(
+                                                        value = ntopTokIn,
+                                                        onValueChange = { ntopTokIn = it },
+                                                        label = { Text(if (lan.hasToken) "API Token (saved — blank keeps)" else "API Token (recommended)") },
+                                                        singleLine = true,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                    androidx.compose.material3.OutlinedTextField(
+                                                        value = ntopUserIn,
+                                                        onValueChange = { ntopUserIn = it },
+                                                        label = { Text("Username (optional)") },
+                                                        singleLine = true,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                    androidx.compose.material3.OutlinedTextField(
+                                                        value = ntopPassIn,
+                                                        onValueChange = { ntopPassIn = it },
+                                                        label = { Text(if (lan.hasPassword) "Password (saved — blank keeps)" else "Password (optional)") },
+                                                        singleLine = true,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                }
+                                            },
+                                            confirmButton = {
+                                                Button(onClick = {
+                                                    viewModel.saveNtopngConfig(
+                                                        url = ntopUrlIn.trim(),
+                                                        ifid = ntopIfidIn.toIntOrNull() ?: 0,
+                                                        token = ntopTokIn.trim().ifBlank { null },
+                                                        user = ntopUserIn.trim(),
+                                                        password = ntopPassIn.trim().ifBlank { null }
+                                                    )
+                                                    showNtopCfg = false
+                                                }) { Text("Save") }
+                                            },
+                                            dismissButton = {
+                                                Row {
+                                                    TextButton(onClick = {
+                                                        viewModel.saveNtopngConfig("", 0, "", "", "")
+                                                        showNtopCfg = false
+                                                    }) { Text("Clear") }
+                                                    TextButton(onClick = { showNtopCfg = false }) { Text("Cancel") }
                                                 }
                                             }
                                         )

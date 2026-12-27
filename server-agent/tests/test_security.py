@@ -859,6 +859,32 @@ class SecurityRegressionTests(unittest.TestCase):
                 self.assertIn("qbittorrent", ids)
                 self.assertIn("sonarr", ids)
 
+    def test_v440_ntopng_config_pihole_leases_and_redaction(self):
+        leases_txt = (
+            "1735300000 aa:bb:cc:dd:ee:01 192.168.1.42 Pixel-9 01:aa:bb:cc:dd:ee:01\n"
+            "1735300000 aa:bb:cc:dd:ee:02 192.168.1.50 Living-Room-TV *\n"
+        )
+        parsed = server_agent._parse_pihole_leases_text(leases_txt)
+        self.assertEqual(parsed["byIp"]["192.168.1.42"], "Pixel-9")
+        self.assertEqual(parsed["byMac"]["aa:bb:cc:dd:ee:02"], "Living-Room-TV")
+
+        redacted = server_agent._redact_secrets("Authorization: Token super-ntop-token-123")
+        self.assertNotIn("super-ntop-token-123", redacted)
+        self.assertIn("[REDACTED]", redacted)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg_path = os.path.join(tmpdir, "ntopng_config.json")
+            with mock.patch.object(server_agent, "_NTOPNG_CONFIG_PATH", cfg_path):
+                saved = server_agent._save_ntopng_config("http://127.0.0.1:3000", ifid=1, ntopng_token="tok-abc")
+                self.assertTrue(saved["hasToken"])
+                self.assertEqual(saved["ifid"], 1)
+                self.assertNotIn("tok-abc", str(saved))
+                public_cfg = server_agent._get_ntopng_config()
+                self.assertTrue(public_cfg["hasToken"])
+                self.assertNotIn("ntopngToken", public_cfg)
+                cleared = server_agent._save_ntopng_config("", ifid=0, ntopng_token="")
+                self.assertFalse(cleared["hasToken"])
+
 
 if __name__ == "__main__":
     unittest.main()

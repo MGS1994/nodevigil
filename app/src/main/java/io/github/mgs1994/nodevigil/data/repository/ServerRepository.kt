@@ -125,6 +125,17 @@ interface ServerRepository {
     suspend fun saveKumaConfig(kumaUrl: String, kumaSlug: String, kumaApiKey: String? = null): Result<Unit> =
         Result.success(Unit)
 
+    suspend fun fetchNetworkDevices(): Result<io.github.mgs1994.nodevigil.data.model.NetworkDevicesStatus> =
+        Result.success(io.github.mgs1994.nodevigil.data.model.NetworkDevicesStatus())
+
+    suspend fun saveNtopngConfig(
+        ntopngUrl: String,
+        ifid: Int = 0,
+        ntopngToken: String? = null,
+        ntopngUser: String? = null,
+        ntopngPassword: String? = null
+    ): Result<Unit> = Result.success(Unit)
+
     suspend fun fetchDiagnosticLogs(): Result<String> =
         Result.failure(UnsupportedOperationException("Diagnostic logs require Agent mode"))
     suspend fun fetchWebhookConfig(): Result<io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo> =

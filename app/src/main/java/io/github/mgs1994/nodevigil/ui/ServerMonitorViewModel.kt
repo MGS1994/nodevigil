@@ -141,6 +141,8 @@ data class ServerMonitorUiState(
     val bookmarkProbes: Map<String, io.github.mgs1994.nodevigil.data.model.BookmarkProbe> = emptyMap(),
     val networkUsage: io.github.mgs1994.nodevigil.data.model.NetworkUsageSummary = io.github.mgs1994.nodevigil.data.model.NetworkUsageSummary(),
     val kumaStatus: io.github.mgs1994.nodevigil.data.model.KumaStatusInfo = io.github.mgs1994.nodevigil.data.model.KumaStatusInfo(),
+    val lanDevicesStatus: io.github.mgs1994.nodevigil.data.model.NetworkDevicesStatus = io.github.mgs1994.nodevigil.data.model.NetworkDevicesStatus(),
+    val useLanNetworkView: Boolean = false,
     val showMultiLogsDialog: Boolean = false,
     val multiLogsSelectedIds: Set<String> = emptySet(),
     val multiLogsLines: List<String> = emptyList(),
@@ -1319,6 +1321,9 @@ class ServerMonitorViewModel(
             repository.fetchKumaStatus().onSuccess { kuma ->
                 _uiState.update { it.copy(kumaStatus = kuma) }
             }
+            repository.fetchNetworkDevices().onSuccess { lan ->
+                _uiState.update { it.copy(lanDevicesStatus = lan) }
+            }
         }
     }
 
@@ -1349,6 +1354,36 @@ class ServerMonitorViewModel(
                 }
                 .onFailure { err ->
                     _uiState.update { it.copy(snackbarMessage = err.message ?: "Failed to save Uptime Kuma") }
+                }
+        }
+    }
+
+    fun setUseLanNetworkView(useLan: Boolean) {
+        _uiState.update { it.copy(useLanNetworkView = useLan) }
+    }
+
+    fun saveNtopngConfig(
+        url: String,
+        ifid: Int = 0,
+        token: String? = null,
+        user: String? = null,
+        password: String? = null
+    ) {
+        viewModelScope.launch {
+            repository.saveNtopngConfig(url, ifid, token, user, password)
+                .onSuccess {
+                    repository.fetchNetworkDevices().onSuccess { lan ->
+                        _uiState.update {
+                            it.copy(
+                                lanDevicesStatus = lan,
+                                useLanNetworkView = if (url.isBlank()) false else it.useLanNetworkView,
+                                snackbarMessage = if (url.isBlank()) "Cleared ntopng settings" else "Saved ntopng settings"
+                            )
+                        }
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(snackbarMessage = err.message ?: "Failed to save ntopng settings") }
                 }
         }
     }

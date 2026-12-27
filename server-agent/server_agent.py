@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "4.3.2"
+AGENT_VERSION = "4.4.0"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -76,6 +76,7 @@ def _redact_secrets(text):
     if API_TOKEN:
         s = s.replace(API_TOKEN, "[REDACTED]")
     s = re.sub(r"(?i)(Bearer\s+)[^\s\"']+", r"\1[REDACTED]", s)
+    s = re.sub(r"(?i)(Token\s+)[^\s\"']+", r"\1[REDACTED]", s)
     s = re.sub(r"(?i)(API_TOKEN|TOKEN|PASSWORD|SECRET)=([^\s&]+)", r"\1=[REDACTED]", s)
     return s
 
@@ -3184,6 +3185,9 @@ _BOOKMARKS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "book
 _BOOKMARKS_LOCK = threading.Lock()
 _DATA_USAGE_CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data_usage_config.json")
 _KUMA_CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kuma_config.json")
+_NTOPNG_CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ntopng_config.json")
+_NTOPNG_CACHE = (0.0, None)
+_PIHOLE_LEASES_CACHE = (0.0, {})
 _DATA_USAGE_LOCK = threading.Lock()
 
 
@@ -3602,6 +3606,224 @@ def get_network_usage_summary():
         "daily": daily,
         "services": svc_usage,
     }
+
+
+def _get_ntopng_config(include_secret=False):
+    if os.path.isfile(_NTOPNG_CONFIG_PATH):
+        try:
+            with open(_NTOPNG_CONFIG_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                tok = str(data.get("ntopngToken") or "").strip()
+                pwd = str(data.get("ntopngPassword") or "").strip()
+                out = {
+                    "ntopngUrl": str(data.get("ntopngUrl") or "").strip().rstrip("/"),
+                    "ifid": int(data.get("ifid") or 0),
+                    "ntopngUser": str(data.get("ntopngUser") or "").strip(),
+                    "hasToken": bool(tok),
+                    "hasPassword": bool(pwd),
+                }
+                if include_secret:
+                    out["ntopngToken"] = tok
+                    out["ntopngPassword"] = pwd
+                return out
+        except Exception:
+            pass
+    out = {"ntopngUrl": "", "ifid": 0, "ntopngUser": "", "hasToken": False, "hasPassword": False}
+    if include_secret:
+        out["ntopngToken"] = ""
+        out["ntopngPassword"] = ""
+    return out
+
+
+def _save_ntopng_config(ntopng_url, ifid=0, ntopng_token=None, ntopng_user=None, ntopng_password=None):
+    global _NTOPNG_CACHE
+    url = str(ntopng_url or "").strip().rstrip("/")
+    if url and not re.match(r"^https?://", url, re.I):
+        raise ValueError("ntopng URL must start with http:// or https://")
+    try:
+        iface = max(0, int(ifid or 0))
+    except Exception:
+        iface = 0
+    existing = _get_ntopng_config(include_secret=True)
+    tok = existing["ntopngToken"] if ntopng_token is None else str(ntopng_token).strip()
+    user = existing["ntopngUser"] if ntopng_user is None else str(ntopng_user).strip()
+    pwd = existing["ntopngPassword"] if ntopng_password is None else str(ntopng_password).strip()
+    if not url:
+        tok = ""
+        pwd = ""
+        user = ""
+    cfg = {
+        "ntopngUrl": url,
+        "ifid": iface,
+        "ntopngUser": user,
+        "ntopngToken": tok,
+        "ntopngPassword": pwd,
+    }
+    with open(_NTOPNG_CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2)
+    _NTOPNG_CACHE = (0.0, None)
+    return {"ntopngUrl": url, "ifid": iface, "ntopngUser": user, "hasToken": bool(tok), "hasPassword": bool(pwd)}
+
+
+def _parse_pihole_leases_text(text):
+    by_ip = {}
+    by_mac = {}
+    for line in (text or "").splitlines():
+        parts = line.strip().split()
+        if len(parts) < 4:
+            continue
+        mac = parts[1].strip().lower()
+        ip = parts[2].strip()
+        host = parts[3].strip()
+        if host and host != "*":
+            by_ip[ip] = host
+            if mac and mac != "00:00:00:00:00:00":
+                by_mac[mac] = host
+    return {"byIp": by_ip, "byMac": by_mac}
+
+
+def _get_pihole_leases():
+    global _PIHOLE_LEASES_CACHE
+    now = time.time()
+    if now - _PIHOLE_LEASES_CACHE[0] < 30.0 and _PIHOLE_LEASES_CACHE[1]:
+        return _PIHOLE_LEASES_CACHE[1]
+    raw = ""
+    if os.path.isfile("/etc/pihole/dhcp.leases"):
+        try:
+            with open("/etc/pihole/dhcp.leases", "r", encoding="utf-8", errors="ignore") as f:
+                raw = f.read()
+        except Exception:
+            raw = ""
+    if not raw:
+        rc, out, _ = run_cmd(["docker", "exec", "pihole", "cat", "/etc/pihole/dhcp.leases"], timeout=3)
+        if rc == 0 and out:
+            raw = out
+    parsed = _parse_pihole_leases_text(raw)
+    _PIHOLE_LEASES_CACHE = (now, parsed)
+    return parsed
+
+
+def _ntopng_request_json(url, cfg, timeout=6):
+    headers = {"Accept": "application/json", "User-Agent": f"NodeVigil/{AGENT_VERSION}"}
+    if cfg.get("ntopngToken"):
+        headers["Authorization"] = f"Token {cfg['ntopngToken']}"
+    elif cfg.get("ntopngUser") and cfg.get("ntopngPassword"):
+        creds = base64.b64encode(f"{cfg['ntopngUser']}:{cfg['ntopngPassword']}".encode("utf-8")).decode("ascii")
+        headers["Authorization"] = f"Basic {creds}"
+    req = urllib.request.Request(url, headers=headers)
+    ctx = ssl._create_unverified_context() if url.lower().startswith("https://") else None
+    with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+        return json.loads(resp.read().decode("utf-8", errors="replace") or "{}")
+
+
+def _fetch_ntopng_devices():
+    global _NTOPNG_CACHE
+    cfg = _get_ntopng_config(include_secret=True)
+    base = cfg["ntopngUrl"]
+    if not base:
+        return {
+            "configured": False,
+            "ntopngUrl": "",
+            "ifid": cfg["ifid"],
+            "ntopngUser": cfg["ntopngUser"],
+            "hasToken": False,
+            "hasPassword": False,
+            "rxMbps": 0.0,
+            "txMbps": 0.0,
+            "devices": [],
+            "error": "",
+        }
+    now = time.time()
+    if _NTOPNG_CACHE[1] is not None and (now - _NTOPNG_CACHE[0]) < 2.5:
+        return _NTOPNG_CACHE[1]
+    ifid = cfg["ifid"]
+    err_msg = ""
+    rx_mbps = 0.0
+    tx_mbps = 0.0
+    devices = []
+    leases = _get_pihole_leases()
+    try:
+        # 1. Interface-wide live throughput (best-effort)
+        try:
+            if_data = _ntopng_request_json(f"{base}/lua/rest/v2/get/interface/data.lua?ifid={ifid}", cfg)
+            rsp = if_data.get("rsp") if isinstance(if_data.get("rsp"), dict) else if_data
+            if isinstance(rsp, dict):
+                tp_bps = float(rsp.get("throughput_bps") or 0.0)
+                if rsp.get("bytes_download") is not None or rsp.get("bytes_upload") is not None:
+                    rx_mbps = round(float(rsp.get("bytes_download_bps") or rsp.get("throughput_download_bps") or 0.0) * 8.0 / 1_000_000.0, 2)
+                    tx_mbps = round(float(rsp.get("bytes_upload_bps") or rsp.get("throughput_upload_bps") or 0.0) * 8.0 / 1_000_000.0, 2)
+                if rx_mbps == 0.0 and tx_mbps == 0.0 and tp_bps > 0:
+                    rx_mbps = round(tp_bps / 1_000_000.0, 2)
+        except Exception:
+            pass
+
+        # 2. Active LAN hosts
+        h_data = _ntopng_request_json(f"{base}/lua/rest/v2/get/host/active.lua?ifid={ifid}&perPage=60&sortColumn=thpt&sortOrder=desc", cfg)
+        rsp = h_data.get("rsp") if isinstance(h_data.get("rsp"), dict) else h_data
+        raw_list = rsp.get("data") if isinstance(rsp, dict) else (rsp if isinstance(rsp, list) else [])
+        sum_rx_bps = 0.0
+        sum_tx_bps = 0.0
+        for h in raw_list or []:
+            if not isinstance(h, dict):
+                continue
+            ip = str(h.get("ip") or h.get("ipaddress") or "").strip()
+            mac = str(h.get("mac") or "").strip().lower()
+            raw_name = str(h.get("name") or "").strip()
+            friendly = leases["byIp"].get(ip) or leases["byMac"].get(mac) or raw_name or ip
+            b_obj = h.get("bytes") if isinstance(h.get("bytes"), dict) else {}
+            rx_b = float(b_obj.get("rcvd") if b_obj.get("rcvd") is not None else (h.get("bytes.rcvd") or 0.0))
+            tx_b = float(b_obj.get("sent") if b_obj.get("sent") is not None else (h.get("bytes.sent") or 0.0))
+            tp_obj = h.get("throughput") if isinstance(h.get("throughput"), dict) else {}
+            d_bps = float(tp_obj.get("bps_rcvd") or h.get("throughput_bps_rcvd") or 0.0)
+            u_bps = float(tp_obj.get("bps_sent") or h.get("throughput_bps_sent") or 0.0)
+            if d_bps == 0.0 and u_bps == 0.0:
+                tot_bps = float(h.get("throughput_bps") or 0.0)
+                if tot_bps > 0:
+                    d_bps = tot_bps
+            sum_rx_bps += d_bps
+            sum_tx_bps += u_bps
+            rx_gb = round(rx_b / (1024.0 ** 3), 3)
+            tx_gb = round(tx_b / (1024.0 ** 3), 3)
+            devices.append({
+                "ip": ip,
+                "mac": mac,
+                "hostname": friendly,
+                "rxGb": rx_gb,
+                "txGb": tx_gb,
+                "totalGb": round(rx_gb + tx_gb, 3),
+                "rxMbps": round(d_bps / 1_000_000.0, 2),
+                "txMbps": round(u_bps / 1_000_000.0, 2),
+                "active": (d_bps + u_bps) > 1000.0,
+            })
+        if rx_mbps == 0.0 and tx_mbps == 0.0 and (sum_rx_bps > 0 or sum_tx_bps > 0):
+            rx_mbps = round(sum_rx_bps / 1_000_000.0, 2)
+            tx_mbps = round(sum_tx_bps / 1_000_000.0, 2)
+        devices.sort(key=lambda d: (-(d["rxMbps"] + d["txMbps"]), -d["totalGb"]))
+        devices = devices[:30]
+    except urllib.error.HTTPError as he:
+        if he.code in (401, 403):
+            err_msg = f"ntopng auth failed (HTTP {he.code}) — check API Token or username/password."
+        elif he.code == 404:
+            err_msg = f"ntopng API not found (HTTP 404) — check URL & ifid={ifid}."
+        else:
+            err_msg = f"ntopng returned HTTP {he.code}."
+    except Exception as e:
+        err_msg = f"Unable to reach ntopng: {e}"
+    res = {
+        "configured": True,
+        "ntopngUrl": base,
+        "ifid": ifid,
+        "ntopngUser": cfg["ntopngUser"],
+        "hasToken": cfg["hasToken"],
+        "hasPassword": cfg["hasPassword"],
+        "rxMbps": rx_mbps,
+        "txMbps": tx_mbps,
+        "devices": devices,
+        "error": err_msg,
+    }
+    _NTOPNG_CACHE = (now, res)
+    return res
 
 
 def _get_kuma_config(include_secret=False):
@@ -4144,6 +4366,10 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
       Uptime Kuma
     </button>
+    <button class="nav-btn" onclick="openNtopngModal()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
+      LAN Devices
+    </button>
     <button class="nav-btn" onclick="downloadDiagLogs()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
       Diagnostics .log
@@ -4254,9 +4480,13 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
       </div>
 
       <div class="glass card ov-tile" data-tile="network">
-        <div class="row" style="margin-bottom:10px;flex-wrap:wrap;">
+        <div class="row" style="margin-bottom:10px;flex-wrap:wrap;gap:8px;">
           <div class="row-l"><span class="label">Network Telemetry</span><span class="sub" id="netRangeLabel">Live</span></div>
           <div class="row-l">
+            <span id="netSrcToggle" class="row-l hidden" style="margin-right:6px;">
+              <button class="chip active" id="srcServerBtn" onclick="setNetSrc('server')">Server</button>
+              <button class="chip" id="srcLanBtn" onclick="setNetSrc('lan')">LAN</button>
+            </span>
             <button class="chip active" onclick="setRange('live',this)">Live</button>
             <button class="chip" onclick="setRange('1h',this)">1h</button>
             <button class="chip" onclick="setRange('24h',this)">24h</button>
@@ -4270,11 +4500,12 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
             <div class="sub" id="rxFoot">Download • Peak 0.0</div>
           </div>
           <div class="subcard">
-            <div style="font-weight:700;color:var(--green);" id="txVal">TX 0.0 Mbps</div>
+            <div style="font-weight:700;color:#818CF8;" id="txVal">TX 0.0 Mbps</div>
             <svg id="txSpark" class="spark" viewBox="0 0 240 40" preserveAspectRatio="none"></svg>
             <div class="sub" id="txFoot">Upload • Peak 0.0</div>
           </div>
         </div>
+        <div id="lanTopLive" class="row-l hidden" style="margin-top:8px;flex-wrap:wrap;gap:6px;"></div>
       </div>
 
       <div class="glass card ov-tile" data-tile="storage">
@@ -4288,6 +4519,14 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
           <button class="btn ghost" style="padding:3px 9px;font-size:11px;" onclick="openKumaModal()">Configure</button>
         </div>
         <div id="kumaList" class="sub">Optional: connect your Uptime Kuma status page or API key.</div>
+      </div>
+
+      <div class="glass card ov-tile" data-tile="lan_devices" id="lanDevicesCard">
+        <div class="row" style="margin-bottom:8px;">
+          <span class="label">Network Devices (LAN)</span>
+          <button class="btn ghost" style="padding:3px 9px;font-size:11px;" onclick="openNtopngModal()">Configure</button>
+        </div>
+        <div id="lanDevicesList" class="sub">Optional: connect ntopng + Pi-hole DHCP for per-device LAN usage.</div>
       </div>
 
       <div class="glass card ov-tile" data-tile="bookmarks">
@@ -4448,6 +4687,19 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
   <div class="row"><span id="kumaMsg" class="sub"></span><div class="row-l"><button class="btn red" onclick="clearKumaCfg()">Clear</button><button class="btn green" onclick="saveKumaCfg()">Save</button></div></div>
 </div>
 
+<div id="ntopngModal" class="glass card modal-card hidden" style="max-width:500px;height:auto;max-height:85vh;overflow:auto;">
+  <div class="row"><strong>ntopng LAN Devices</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
+  <div class="sub">Connect <strong>ntopng</strong> for real-time LAN throughput &amp; per-device usage (automatically enriched with Pi-hole DHCP hostnames when present).</div>
+  <div><div class="sub" style="margin-bottom:4px;">ntopng URL</div><input id="ntopUrl" placeholder="http://127.0.0.1:3000" style="width:100%;" /></div>
+  <div><div class="sub" style="margin-bottom:4px;">Interface ID (ifid)</div><input id="ntopIfid" type="number" min="0" value="0" style="width:100%;" /></div>
+  <div><div class="sub" style="margin-bottom:4px;">API Token (recommended — leave blank to keep existing)</div><input id="ntopToken" type="password" placeholder="ntopng API token" style="width:100%;" /></div>
+  <div class="bento-2" style="margin:0;">
+    <div><div class="sub" style="margin-bottom:4px;">Username (optional)</div><input id="ntopUser" placeholder="admin" style="width:100%;" /></div>
+    <div><div class="sub" style="margin-bottom:4px;">Password (optional)</div><input id="ntopPass" type="password" placeholder="leave blank to keep" style="width:100%;" /></div>
+  </div>
+  <div class="row"><span id="ntopMsg" class="sub"></span><div class="row-l"><button class="btn red" onclick="clearNtopngCfg()">Clear</button><button class="btn green" onclick="saveNtopngCfg()">Save</button></div></div>
+</div>
+
 <div id="usageModal" class="glass card modal-card hidden" style="max-width:660px;height:auto;max-height:85vh;overflow:auto;">
   <div class="row"><strong>Data Usage Breakdown</strong><div class="row-l"><button class="btn ghost" onclick="openCapModal()">Set ISP Cap</button><button class="btn red" onclick="closeAllModals()">Close</button></div></div>
   <div class="row-l" id="usageSummaryPills"></div>
@@ -4459,6 +4711,10 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
   <div>
     <div class="label" style="margin-bottom:6px;">Top Services by Data Usage (This Month)</div>
     <div id="usageSvcList" class="sub">No per-service usage recorded yet (updates every 60s).</div>
+  </div>
+  <div id="usageLanSection" class="hidden">
+    <div class="label" style="margin-bottom:6px;">Network Devices (ntopng)</div>
+    <div id="usageLanList" class="sub"></div>
   </div>
 </div>
 
@@ -4493,9 +4749,16 @@ function login() {
 }
 function logout() { localStorage.removeItem(LS_KEY); token = ''; location.reload(); }
 function closeAllModals() {
-  ['yamlModal','deployModal','backupsModal','webhookModal','limitsModal','kumaModal','capModal','usageModal'].forEach(id => document.getElementById(id).classList.add('hidden'));
+  ['yamlModal','deployModal','backupsModal','webhookModal','limitsModal','kumaModal','ntopngModal','capModal','usageModal'].forEach(id => document.getElementById(id).classList.add('hidden'));
 }
-let lastUsage = null, ovEditMode = false, dragTile = null;
+let lastUsage = null, lastLanDevices = null, netSrc = 'server', lanRxHist = [], lanTxHist = [], ovEditMode = false, dragTile = null;
+function setNetSrc(src) {
+  netSrc = src;
+  document.getElementById('srcServerBtn').classList.toggle('active', src === 'server');
+  document.getElementById('srcLanBtn').classList.toggle('active', src === 'lan');
+  document.getElementById('lanTopLive').classList.toggle('hidden', src !== 'lan' || !lastLanDevices || !lastLanDevices.configured);
+  if (lastLanDevices) renderLanDevices(lastLanDevices);
+}
 const OV_LAYOUT_KEY = 'nodevigil_ov_layout';
 function applyOverviewOrder() {
   const saved = JSON.parse(localStorage.getItem(OV_LAYOUT_KEY) || '[]');
@@ -4628,11 +4891,12 @@ async function setRange(range, el) {
 async function refreshAll() {
   const data = await api('/api/status');
   applySnapshot(data);
-  const [bm, pr, usg, km] = await Promise.all([
+  const [bm, pr, usg, km, lan] = await Promise.all([
     api('/api/bookmarks').catch(() => ({bookmarks:[]})),
     api('/api/probes').catch(() => ({probes:[]})),
     api('/api/network/usage').catch(() => null),
-    api('/api/kuma/status').catch(() => null)
+    api('/api/kuma/status').catch(() => null),
+    api('/api/network/devices').catch(() => null)
   ]);
   bookmarks = bm.bookmarks || [];
   probesById = {};
@@ -4640,6 +4904,7 @@ async function refreshAll() {
   renderBookmarks();
   if (usg) renderDataUsage(usg);
   if (km) renderKuma(km);
+  if (lan) renderLanDevices(lan);
   checkLatestJob();
 }
 function pad14Days(daily) {
@@ -4684,6 +4949,52 @@ function renderDataUsage(u) {
     document.getElementById('usageCapLbl').textContent = 'Tap for daily & per-service breakdown';
   }
 }
+function fmtDevBytes(gbVal) {
+  const g = Number(gbVal || 0);
+  if (g >= 1.0) return `${g.toFixed(2)} GB`;
+  return `${Math.round(g * 1024)} MB`;
+}
+function renderLanDevices(lan) {
+  lastLanDevices = lan;
+  const toggle = document.getElementById('netSrcToggle');
+  const el = document.getElementById('lanDevicesList');
+  if (toggle) toggle.classList.toggle('hidden', !lan.configured);
+  if (!lan.configured) {
+    if (el) el.innerHTML = 'Optional: click Configure to connect ntopng + Pi-hole DHCP.';
+    if (netSrc === 'lan') { netSrc = 'server'; }
+    return;
+  }
+  if (lan.error) {
+    if (el) el.innerHTML = `<span style="color:var(--red);">${esc(lan.error)}</span>`;
+    return;
+  }
+  const devs = lan.devices || [];
+  const maxTot = Math.max(0.001, ...devs.map(d => Number(d.totalGb || 0)));
+  if (el) {
+    el.innerHTML = devs.slice(0, 10).map(d => {
+      const rxP = Math.round((Number(d.rxGb||0) / maxTot) * 100);
+      const txP = Math.round((Number(d.txGb||0) / maxTot) * 100);
+      const dot = d.active ? '#38BDF8' : '#64748B';
+      const speed = (d.rxMbps + d.txMbps) > 0.05 ? ` • ↓${d.rxMbps.toFixed(1)} ↑${d.txMbps.toFixed(1)} Mbps` : '';
+      return `<div style="margin:7px 0;"><div class="row"><div class="row-l" style="min-width:0;flex-wrap:nowrap;"><span class="dot" style="width:6px;height:6px;background:${dot};"></span><strong style="color:var(--text);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(d.hostname || d.ip)}</strong></div><span class="sub" style="font-size:11px;">${fmtDevBytes(d.totalGb)}${speed}</span></div><div style="display:flex;height:4px;border-radius:4px;overflow:hidden;background:rgba(148,163,184,.12);margin-top:4px;gap:1px;"><div style="width:${rxP}%;background:#38BDF8;"></div><div style="width:${txP}%;background:#818CF8;"></div></div></div>`;
+    }).join('') || 'No active LAN devices reported yet.';
+  }
+  if (netSrc === 'lan' && histRange === 'live') {
+    const rx = Number(lan.rxMbps || 0), tx = Number(lan.txMbps || 0);
+    lanRxHist = [...lanRxHist, rx].slice(-30); lanTxHist = [...lanTxHist, tx].slice(-30);
+    document.getElementById('rxVal').textContent = `RX ${rx.toFixed(1)} Mbps`;
+    document.getElementById('txVal').textContent = `TX ${tx.toFixed(1)} Mbps`;
+    drawSpark('rxSpark', lanRxHist, '#38BDF8'); drawSpark('txSpark', lanTxHist, '#818CF8');
+    document.getElementById('rxFoot').textContent = `LAN Download • Peak ${Math.max(...lanRxHist).toFixed(1)}`;
+    document.getElementById('txFoot').textContent = `LAN Upload • Peak ${Math.max(...lanTxHist).toFixed(1)}`;
+    const topEl = document.getElementById('lanTopLive');
+    if (topEl) {
+      topEl.classList.remove('hidden');
+      const liveTop = devs.filter(d => (d.rxMbps + d.txMbps) > 0.05).slice(0, 4);
+      topEl.innerHTML = liveTop.map(d => `<span class="gpu-svc-chip"><span class="dot" style="width:6px;height:6px;background:#38BDF8;"></span><strong>${esc(d.hostname||d.ip)}</strong><span>• ${(d.rxMbps+d.txMbps).toFixed(1)} Mbps</span></span>`).join('');
+    }
+  }
+}
 function openUsageModal() {
   if (!lastUsage) return;
   const u = lastUsage, daily = (u.daily||[]).slice(-14);
@@ -4700,6 +5011,17 @@ function openUsageModal() {
     const pct = Math.round((Number(x.monthTotalGb||0) / maxS) * 100);
     return `<div style="margin:7px 0;"><div class="row"><strong style="color:var(--text);">${esc(x.id)}</strong><span>↓ ${Number(x.monthRxGb||0).toFixed(2)} • ↑ ${Number(x.monthTxGb||0).toFixed(2)} GB</span></div><div class="bar-track" style="height:5px;"><div class="bar-fill" style="width:${pct}%;background:linear-gradient(90deg,#38BDF8,#818CF8);"></div></div></div>`;
   }).join('') || 'No per-service usage recorded yet (updates every 60s).';
+  const lanSec = document.getElementById('usageLanSection');
+  const lanList = document.getElementById('usageLanList');
+  if (lastLanDevices && lastLanDevices.configured && (lastLanDevices.devices||[]).length) {
+    lanSec.classList.remove('hidden');
+    const lDevs = lastLanDevices.devices;
+    const maxD = Math.max(0.001, ...lDevs.map(x => Number(x.totalGb||0)));
+    lanList.innerHTML = lDevs.slice(0, 10).map(x => {
+      const rxP = Math.round((Number(x.rxGb||0)/maxD)*100), txP = Math.round((Number(x.txGb||0)/maxD)*100);
+      return `<div style="margin:7px 0;"><div class="row"><strong style="color:var(--text);">${esc(x.hostname||x.ip)}</strong><span>↓ ${fmtDevBytes(x.rxGb)} • ↑ ${fmtDevBytes(x.txGb)}</span></div><div style="display:flex;height:4px;border-radius:4px;overflow:hidden;background:rgba(148,163,184,.12);gap:1px;"><div style="width:${rxP}%;background:#38BDF8;"></div><div style="width:${txP}%;background:#818CF8;"></div></div></div>`;
+    }).join('');
+  } else if (lanSec) { lanSec.classList.add('hidden'); }
   document.getElementById('usageModal').classList.remove('hidden');
 }
 function renderKuma(km) {
@@ -4765,15 +5087,17 @@ function applySnapshot(data) {
   document.getElementById('memFoot').textContent = memPct >= 85 ? 'High pressure' : 'Healthy';
   setRing('memRing', memPct, memPct >= 85 ? '#EF4444' : (memPct >= 70 ? '#F59E0B' : '#818CF8'));
 
-  document.getElementById('rxVal').textContent = `RX ${Number(s.networkInMbps||0).toFixed(1)} Mbps`;
-  document.getElementById('txVal').textContent = `TX ${Number(s.networkOutMbps||0).toFixed(1)} Mbps`;
   cpuHist = [...cpuHist, cpuPct].slice(-30); memHist = [...memHist, memPct].slice(-30);
   rxHist = [...rxHist, Number(s.networkInMbps||0)].slice(-30); txHist = [...txHist, Number(s.networkOutMbps||0)].slice(-30);
   if (histRange === 'live') {
     drawSpark('cpuSpark', cpuHist, '#38BDF8'); drawSpark('memSpark', memHist, '#818CF8');
-    drawSpark('rxSpark', rxHist, '#38BDF8'); drawSpark('txSpark', txHist, '#10B981');
-    document.getElementById('rxFoot').textContent = `Download • Peak ${Math.max(...rxHist).toFixed(1)}`;
-    document.getElementById('txFoot').textContent = `Upload • Peak ${Math.max(...txHist).toFixed(1)}`;
+    if (netSrc === 'server') {
+      document.getElementById('rxVal').textContent = `RX ${Number(s.networkInMbps||0).toFixed(1)} Mbps`;
+      document.getElementById('txVal').textContent = `TX ${Number(s.networkOutMbps||0).toFixed(1)} Mbps`;
+      drawSpark('rxSpark', rxHist, '#38BDF8'); drawSpark('txSpark', txHist, '#818CF8');
+      document.getElementById('rxFoot').textContent = `Download • Peak ${Math.max(...rxHist).toFixed(1)}`;
+      document.getElementById('txFoot').textContent = `Upload • Peak ${Math.max(...txHist).toFixed(1)}`;
+    }
   }
 
   document.getElementById('cntSummary').textContent = `${running} / ${snap.services.length} up`;
@@ -5134,6 +5458,32 @@ async function clearKumaCfg() {
   try { await api('/api/kuma/config', { method:'POST', body:JSON.stringify({ kumaUrl:'', kumaSlug:'default', kumaApiKey:'' }) }); document.getElementById('kumaMsg').textContent = 'Cleared'; await refreshAll(); }
   catch (e) { document.getElementById('kumaMsg').textContent = 'Error: '+e.message; }
 }
+async function openNtopngModal() {
+  document.getElementById('ntopngModal').classList.remove('hidden'); document.getElementById('ntopMsg').textContent = 'Loading...';
+  try {
+    const cfg = await api('/api/ntopng/config');
+    document.getElementById('ntopUrl').value = cfg.ntopngUrl||'';
+    document.getElementById('ntopIfid').value = cfg.ifid != null ? cfg.ifid : 0;
+    document.getElementById('ntopToken').value = '';
+    document.getElementById('ntopUser').value = cfg.ntopngUser||'';
+    document.getElementById('ntopPass').value = '';
+    document.getElementById('ntopMsg').textContent = cfg.hasToken ? 'API token saved (leave blank to keep)' : (cfg.hasPassword ? 'Password saved (leave blank to keep)' : '');
+  } catch (e) { document.getElementById('ntopMsg').textContent = 'Error: '+e.message; }
+}
+async function saveNtopngCfg() {
+  document.getElementById('ntopMsg').textContent = 'Saving...';
+  const body = { ntopngUrl:document.getElementById('ntopUrl').value.trim(), ifid:parseInt(document.getElementById('ntopIfid').value||'0',10)||0, ntopngUser:document.getElementById('ntopUser').value.trim() };
+  const tok = document.getElementById('ntopToken').value.trim();
+  const pwd = document.getElementById('ntopPass').value.trim();
+  if (tok) body.ntopngToken = tok;
+  if (pwd) body.ntopngPassword = pwd;
+  try { await api('/api/ntopng/config', { method:'POST', body:JSON.stringify(body) }); document.getElementById('ntopMsg').textContent = 'Saved!'; await refreshAll(); }
+  catch (e) { document.getElementById('ntopMsg').textContent = 'Error: '+e.message; }
+}
+async function clearNtopngCfg() {
+  try { await api('/api/ntopng/config', { method:'POST', body:JSON.stringify({ ntopngUrl:'', ifid:0, ntopngToken:'', ntopngUser:'', ntopngPassword:'' }) }); document.getElementById('ntopMsg').textContent = 'Cleared'; await refreshAll(); }
+  catch (e) { document.getElementById('ntopMsg').textContent = 'Error: '+e.message; }
+}
 async function openCapModal() {
   document.getElementById('capModal').classList.remove('hidden'); document.getElementById('capMsg').textContent = '';
   const u = await api('/api/network/usage').catch(()=>({capGb:0}));
@@ -5257,6 +5607,12 @@ class AgentHandler(BaseHTTPRequestHandler):
 
         if path == "/api/kuma/status":
             return self._send_json(200, _fetch_kuma_status())
+
+        if path == "/api/ntopng/config":
+            return self._send_json(200, _get_ntopng_config())
+
+        if path == "/api/network/devices":
+            return self._send_json(200, _fetch_ntopng_devices())
 
         if path == "/api/diagnostics/logs":
             text = _get_diagnostic_logs().encode("utf-8")
@@ -6027,6 +6383,26 @@ class AgentHandler(BaseHTTPRequestHandler):
                     payload.get("kumaUrl", ""),
                     payload.get("kumaSlug", "default"),
                     kuma_api_key=payload.get("kumaApiKey") if "kumaApiKey" in payload else None,
+                )
+                return self._send_json(200, saved)
+            except ValueError as e:
+                return self._send_json(400, {"error": str(e)})
+            except Exception as e:
+                return self._send_json(500, {"error": str(e)})
+
+        if path == "/api/ntopng/config":
+            if READ_ONLY:
+                return self._send_json(403, {"error": "Agent is running in READ_ONLY mode"})
+            try:
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                raw_body = self.rfile.read(min(length, 4096)).decode("utf-8", errors="replace") if length > 0 else "{}"
+                payload = json.loads(raw_body or "{}")
+                saved = _save_ntopng_config(
+                    payload.get("ntopngUrl", ""),
+                    ifid=payload.get("ifid", 0),
+                    ntopng_token=payload.get("ntopngToken") if "ntopngToken" in payload else None,
+                    ntopng_user=payload.get("ntopngUser") if "ntopngUser" in payload else None,
+                    ntopng_password=payload.get("ntopngPassword") if "ntopngPassword" in payload else None,
                 )
                 return self._send_json(200, saved)
             except ValueError as e:

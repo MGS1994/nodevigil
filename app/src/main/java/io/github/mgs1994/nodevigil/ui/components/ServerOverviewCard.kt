@@ -74,6 +74,9 @@ fun ServerOverviewCard(
     topConsumerSubtitle: String? = null,
     connectionModeLabel: String = "",
     smartDrives: List<io.github.mgs1994.nodevigil.data.model.SmartDriveInfo> = emptyList(),
+    lanDevicesStatus: io.github.mgs1994.nodevigil.data.model.NetworkDevicesStatus = io.github.mgs1994.nodevigil.data.model.NetworkDevicesStatus(),
+    useLanNetworkView: Boolean = false,
+    onSetUseLanNetworkView: (Boolean) -> Unit = {},
     onOpenServicesTab: () -> Unit = {},
     onOpenUpdatesFilter: () -> Unit = {},
     onOpenTopConsumer: () -> Unit = {},
@@ -221,12 +224,49 @@ fun ServerOverviewCard(
             border = BorderStroke(1.dp, StatusColors.frostedBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
+            val lanActive = useLanNetworkView && lanDevicesStatus.configured && lanDevicesStatus.error.isBlank() && selectedRange == HistoryRange.LIVE
+            val shownRx = if (lanActive) lanDevicesStatus.rxMbps else server.networkInMbps
+            val shownTx = if (lanActive) lanDevicesStatus.txMbps else server.networkOutMbps
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Network",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Network",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (lanDevicesStatus.configured && selectedRange == HistoryRange.LIVE) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                color = if (!useLanNetworkView) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.clickable { onSetUseLanNetworkView(false) }
+                            ) {
+                                Text(
+                                    "Server",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (!useLanNetworkView) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            Surface(
+                                color = if (useLanNetworkView) androidx.compose.ui.graphics.Color(0xFF38BDF8).copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.clickable { onSetUseLanNetworkView(true) }
+                            ) {
+                                Text(
+                                    "LAN",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (useLanNetworkView) androidx.compose.ui.graphics.Color(0xFF38BDF8) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -236,14 +276,14 @@ fun ServerOverviewCard(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        val rxSeries = if (netInHistory.size >= 2) netInHistory else listOf(0f, server.networkInMbps)
+                        val rxSeries = if (lanActive) listOf(0f, shownRx) else if (netInHistory.size >= 2) netInHistory else listOf(0f, shownRx)
                         val rxPeak = if (selectedRange == HistoryRange.LIVE) {
                             rxSeries.maxOrNull() ?: 0f
                         } else {
                             netInPeakHistory.maxOrNull() ?: rxSeries.maxOrNull() ?: 0f
                         }
                         val rxHeadline = if (selectedRange == HistoryRange.LIVE) {
-                            String.format(Locale.US, "RX %.1f Mbps", server.networkInMbps)
+                            String.format(Locale.US, "RX %.1f Mbps", shownRx)
                         } else {
                             val avg = if (netInHistory.isNotEmpty()) netInHistory.average().toFloat() else 0f
                             String.format(Locale.US, "RX Avg %.1f Mbps", avg)
@@ -257,13 +297,13 @@ fun ServerOverviewCard(
                                 Text(
                                     text = rxHeadline,
                                     style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = androidx.compose.ui.graphics.Color(0xFF38BDF8),
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                             SparklineChart(
                                 values = rxSeries,
-                                lineColor = MaterialTheme.colorScheme.primary,
+                                lineColor = androidx.compose.ui.graphics.Color(0xFF38BDF8),
                                 maxValue = ((rxSeries.maxOrNull() ?: 0f) * 1.2f).coerceAtLeast(1f),
                                 showGrid = true
                             )
@@ -271,7 +311,7 @@ fun ServerOverviewCard(
                                 text = String.format(
                                     Locale.US,
                                     "%s • Peak %.1f",
-                                    if (selectedRange == HistoryRange.LIVE) "Download" else selectedRange.label,
+                                    if (lanActive) "LAN Download" else if (selectedRange == HistoryRange.LIVE) "Download" else selectedRange.label,
                                     rxPeak
                                 ),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
@@ -285,14 +325,14 @@ fun ServerOverviewCard(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        val txSeries = if (netOutHistory.size >= 2) netOutHistory else listOf(0f, server.networkOutMbps)
+                        val txSeries = if (lanActive) listOf(0f, shownTx) else if (netOutHistory.size >= 2) netOutHistory else listOf(0f, shownTx)
                         val txPeak = if (selectedRange == HistoryRange.LIVE) {
                             txSeries.maxOrNull() ?: 0f
                         } else {
                             netOutPeakHistory.maxOrNull() ?: txSeries.maxOrNull() ?: 0f
                         }
                         val txHeadline = if (selectedRange == HistoryRange.LIVE) {
-                            String.format(Locale.US, "TX %.1f Mbps", server.networkOutMbps)
+                            String.format(Locale.US, "TX %.1f Mbps", shownTx)
                         } else {
                             val avg = if (netOutHistory.isNotEmpty()) netOutHistory.average().toFloat() else 0f
                             String.format(Locale.US, "TX Avg %.1f Mbps", avg)
@@ -306,13 +346,13 @@ fun ServerOverviewCard(
                                 Text(
                                     text = txHeadline,
                                     style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = StatusColors.running,
+                                    color = androidx.compose.ui.graphics.Color(0xFF818CF8),
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                             SparklineChart(
                                 values = txSeries,
-                                lineColor = StatusColors.running,
+                                lineColor = androidx.compose.ui.graphics.Color(0xFF818CF8),
                                 maxValue = ((txSeries.maxOrNull() ?: 0f) * 1.2f).coerceAtLeast(1f),
                                 showGrid = true
                             )
@@ -320,7 +360,7 @@ fun ServerOverviewCard(
                                 text = String.format(
                                     Locale.US,
                                     "%s • Peak %.1f",
-                                    if (selectedRange == HistoryRange.LIVE) "Upload" else selectedRange.label,
+                                    if (lanActive) "LAN Upload" else if (selectedRange == HistoryRange.LIVE) "Upload" else selectedRange.label,
                                     txPeak
                                 ),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
@@ -328,6 +368,20 @@ fun ServerOverviewCard(
                                 maxLines = 1
                             )
                         }
+                    }
+                }
+                if (lanActive) {
+                    val liveTop = lanDevicesStatus.devices.filter { (it.rxMbps + it.txMbps) > 0.05f }.take(3)
+                    if (liveTop.isNotEmpty()) {
+                        Text(
+                            text = "Top live: " + liveTop.joinToString(" • ") { d ->
+                                String.format(Locale.US, "%s %.1f Mbps", d.hostname.ifBlank { d.ip }, d.rxMbps + d.txMbps)
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

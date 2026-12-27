@@ -2,6 +2,14 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [4.4.0] - 2026-12-27
+### Added
+- **LAN Network Devices & Real-Time Throughput (`ntopng` + Pi-hole DHCP)**:
+  - Added optional `ntopng` integration (`GET/POST /api/ntopng/config`, `GET /api/network/devices`) supporting **API Token** (`Authorization: Token <TOKEN>`) or optional username/password, with secrets auto-masked in diagnostic logs.
+  - Enriches device IPs/MACs with friendly hostnames from Pi-hole's `/etc/pihole/dhcp.leases` (local file or `docker exec pihole`), falling back gracefully to `ntopng`'s resolved name or IP.
+  - Added a **`Server` | `LAN` toggle** inside the **Network** card (Android) and **Network Telemetry** card (`:8085` Command Deck) showing live network-wide `↓/↑ Mbps` and a **Top Live Devices** strip.
+  - Added a draggable **Network Devices (LAN)** Overview tile (with **Configure / Clear** modal/dialog and Sky Cyan `#38BDF8` / Soft Indigo `#818CF8` split bars) and a **Network Devices** section inside **Data Usage Breakdown**.
+
 ## [4.3.2] - 2026-12-27
 ### Fixed & Improved
 - **Per-Service Data Usage Recording (`server_agent.py`)**: Feed raw integer `rx_b, tx_b` counters from `get_stats_map()` directly into `_record_service_data_usage()` (and strip `↓`/`↑` arrows in `_parse_size_to_bytes()` fallback), fixing the bug where real container `netSummary` strings silently recorded `0` bytes.

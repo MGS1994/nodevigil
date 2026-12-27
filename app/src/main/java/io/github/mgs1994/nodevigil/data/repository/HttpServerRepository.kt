@@ -940,6 +940,62 @@ class HttpServerRepository(
         }
     }
 
+    override suspend fun fetchNetworkDevices(): Result<io.github.mgs1994.nodevigil.data.model.NetworkDevicesStatus> = withContext(Dispatchers.IO) {
+        runCatching {
+            val o = requestJson("GET", "$baseUrl/api/network/devices", readTimeoutSec = 10)
+            val arr = o.optJSONArray("devices") ?: JSONArray()
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val d = arr.optJSONObject(i) ?: continue
+                    add(
+                        io.github.mgs1994.nodevigil.data.model.NetworkDeviceInfo(
+                            ip = d.optString("ip", ""),
+                            mac = d.optString("mac", ""),
+                            hostname = d.optString("hostname", d.optString("ip", "")),
+                            rxGb = d.optDouble("rxGb", 0.0),
+                            txGb = d.optDouble("txGb", 0.0),
+                            totalGb = d.optDouble("totalGb", 0.0),
+                            rxMbps = d.optDouble("rxMbps", 0.0).toFloat(),
+                            txMbps = d.optDouble("txMbps", 0.0).toFloat(),
+                            active = d.optBoolean("active", false)
+                        )
+                    )
+                }
+            }
+            io.github.mgs1994.nodevigil.data.model.NetworkDevicesStatus(
+                configured = o.optBoolean("configured", false),
+                ntopngUrl = o.optString("ntopngUrl", ""),
+                ifid = o.optInt("ifid", 0),
+                ntopngUser = o.optString("ntopngUser", ""),
+                hasToken = o.optBoolean("hasToken", false),
+                hasPassword = o.optBoolean("hasPassword", false),
+                rxMbps = o.optDouble("rxMbps", 0.0).toFloat(),
+                txMbps = o.optDouble("txMbps", 0.0).toFloat(),
+                devices = list,
+                error = o.optString("error", "")
+            )
+        }
+    }
+
+    override suspend fun saveNtopngConfig(
+        ntopngUrl: String,
+        ifid: Int,
+        ntopngToken: String?,
+        ntopngUser: String?,
+        ntopngPassword: String?
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val obj = JSONObject()
+                .put("ntopngUrl", ntopngUrl)
+                .put("ifid", ifid)
+            if (ntopngToken != null) obj.put("ntopngToken", ntopngToken)
+            if (ntopngUser != null) obj.put("ntopngUser", ntopngUser)
+            if (ntopngPassword != null) obj.put("ntopngPassword", ntopngPassword)
+            requestJson("POST", "$baseUrl/api/ntopng/config", readTimeoutSec = 8, jsonBody = obj.toString())
+            Unit
+        }
+    }
+
     override suspend fun fetchDiagnosticLogs(): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val req = Request.Builder()

@@ -1,0 +1,4 @@
+- Added optional ntopng + Pi-hole DHCP integration for LAN-wide per-device data usage and friendly hostnames
+- Added live Server | LAN throughput toggle and Top Live Devices strip on both Android and :8085 Command Deck
+- Added draggable Network Devices (LAN) Overview tile with in-app Configure / Clear dialog and Sky Cyan / Soft Indigo split bars
+- Added Network Devices section to Data Usage Breakdown modal/dialog; API tokens are auto-masked in diagnostics

@@ -409,6 +409,33 @@ data class KumaStatusInfo(
 )
 
 @Immutable
+data class NetworkDeviceInfo(
+    val ip: String = "",
+    val mac: String = "",
+    val hostname: String = "",
+    val rxGb: Double = 0.0,
+    val txGb: Double = 0.0,
+    val totalGb: Double = 0.0,
+    val rxMbps: Float = 0f,
+    val txMbps: Float = 0f,
+    val active: Boolean = false
+)
+
+@Immutable
+data class NetworkDevicesStatus(
+    val configured: Boolean = false,
+    val ntopngUrl: String = "",
+    val ifid: Int = 0,
+    val ntopngUser: String = "",
+    val hasToken: Boolean = false,
+    val hasPassword: Boolean = false,
+    val rxMbps: Float = 0f,
+    val txMbps: Float = 0f,
+    val devices: List<NetworkDeviceInfo> = emptyList(),
+    val error: String = ""
+)
+
+@Immutable
 data class WebhookConfigInfo(
     val webhookUrl: String = "",
     val cpuThreshold: Int = 92,

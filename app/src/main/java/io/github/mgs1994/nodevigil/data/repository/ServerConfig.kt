@@ -65,7 +65,7 @@ data class ServerConfig(
 ) {
     companion object {
         val DEFAULT_OVERVIEW_TILE_ORDER: List<String> = listOf(
-            "storage", "quick_actions", "bookmarks", "data_usage", "kuma", "gpu", "incidents"
+            "storage", "quick_actions", "bookmarks", "data_usage", "kuma", "lan_devices", "gpu", "incidents"
         )
     }
     fun isInQuietHours(hourOfDay: Int = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)): Boolean {
