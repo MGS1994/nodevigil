@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -603,6 +604,20 @@ fun ServerConfigSheet(
                             }
 
                             "connection" -> {
+                                if (serverStatus != null && !useDemoMode && connectionMode == ConnectionMode.AGENT) {
+                                    BentoGroup("AGENT CAPABILITIES (V${serverStatus.agentVersion ?: "?"})") {
+                                        val stackLbl = if (serverStatus.stackDeployEnabled) "Enabled" else "Disabled"
+                                        val execLbl = if (serverStatus.execEnabled) "Enabled" else "Disabled"
+                                        val roLbl = if (serverStatus.readOnly) "On" else "Off"
+                                        val tlsLbl = if (serverStatus.tlsEnabled) "HTTPS" else "HTTP"
+                                        Text(
+                                            text = "Stack Deploy: $stackLbl • Shell Exec: $execLbl\nRead-Only: $roLbl • Transport: $tlsLbl",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = SlateMuted,
+                                            modifier = Modifier.padding(14.dp)
+                                        )
+                                    }
+                                }
                                 BentoGroup("MODE") {
                                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                         BentoSegmentedPills(
@@ -642,6 +657,13 @@ fun ServerConfigSheet(
                                     BentoGroup("AGENT ENDPOINT") {
                                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             BentoField(baseUrl, { baseUrl = it; useDemoMode = false }, "Server URL", "http://192.168.1.7:8085")
+                                            if (normalizedUrl.startsWith("http://", ignoreCase = true) && !useDemoMode) {
+                                                Text(
+                                                    "Cleartext LAN HTTP: Bearer token is unencrypted on Wi-Fi. Prefer HTTPS or Tailscale.",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = AmberAccent
+                                                )
+                                            }
                                             BentoField(authToken, { authToken = it; useDemoMode = false }, "Bearer Token", "Secret token", password = true)
                                             BentoField(fallbackUrl, { fallbackUrl = it; useDemoMode = false }, "Fallback URL (Tailscale)", "http://100.x.x.x:8085")
                                             if (onRotateToken != null && !useDemoMode) {
@@ -696,6 +718,34 @@ fun ServerConfigSheet(
                                     ) {
                                         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 12.dp)) {
                                             Text("Save & Connect", style = MaterialTheme.typography.labelLarge, color = if (urlValid) ObsidianBg else SlateMuted, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                                connectionTestResult?.let { diag ->
+                                    Surface(
+                                        color = BentoCardBg,
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, BentoBorder),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            diag.primaryLatencyMs?.let {
+                                                Text("✓ Primary: ${it}ms", style = MaterialTheme.typography.labelSmall, color = EmeraldAccent)
+                                            } ?: diag.primaryError?.let {
+                                                Text("✕ Primary: $it", style = MaterialTheme.typography.labelSmall, color = AmberAccent)
+                                            }
+                                            if (diag.fallbackUrl.isNotBlank()) {
+                                                diag.fallbackLatencyMs?.let {
+                                                    Text("✓ Fallback: ${it}ms", style = MaterialTheme.typography.labelSmall, color = EmeraldAccent)
+                                                } ?: diag.fallbackError?.let {
+                                                    Text("✕ Fallback: $it", style = MaterialTheme.typography.labelSmall, color = AmberAccent)
+                                                }
+                                            }
+                                            Text(
+                                                "Auth: ${if (diag.authValid) "Valid" else "Invalid"} • Agent: v${diag.agentVersion ?: "?"}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = SlateMuted
+                                            )
                                         }
                                     }
                                 }
@@ -770,6 +820,15 @@ fun ServerConfigSheet(
                             "alerts" -> {
                                 BentoGroup("BACKGROUND MONITORING") {
                                     Column {
+                                        BentoToggleRow(
+                                            "Health & Resource Alerts",
+                                            "Notify when containers stop or disk/CPU is high",
+                                            alertsEnabled
+                                        ) { en ->
+                                            alertsEnabled = en
+                                            saveAllConfig()
+                                        }
+                                        HorizontalDivider(color = BentoBorder, modifier = Modifier.padding(start = 16.dp))
                                         BentoToggleRow(
                                             "Background Checks",
                                             "Poll server health while app is closed",
@@ -848,6 +907,11 @@ fun ServerConfigSheet(
                                     BentoGroup("PUSH WEBHOOKS") {
                                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             BentoField(whUrl, { whUrl = it }, "Webhook URL (Telegram / ntfy / Discord)", "https://ntfy.sh/my-homelab")
+                                            Text(
+                                                "Telegram: https://api.telegram.org/botYOUR_TOKEN/sendMessage?chat_id=YOUR_ID (no < > brackets).",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = SlateMuted
+                                            )
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 BentoField(whCpu, { whCpu = it }, "CPU %", "92", keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f))
                                                 BentoField(whMem, { whMem = it }, "Mem %", "92", keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f))
@@ -1029,6 +1093,21 @@ fun ServerConfigSheet(
                                         }
                                     }
                                 }
+                                if (connectionMode == ConnectionMode.AGENT && onUpdateAgent != null && !useDemoMode && serverStatus?.readOnly != true) {
+                                    BentoGroup("SERVER AGENT UPDATES") {
+                                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Text(
+                                                "Running v${serverStatus?.agentVersion ?: "?"} — pull the latest signed server_agent.py anytime.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = SlateMuted
+                                            )
+                                            BentoPillButton(
+                                                if (isUpdatingAgent) "Updating Agent…" else "Update Server Agent Now",
+                                                Modifier.fillMaxWidth()
+                                            ) { if (!isUpdatingAgent) onUpdateAgent() }
+                                        }
+                                    }
+                                }
                                 if (onExportDiagnostics != null && connectionMode == ConnectionMode.AGENT && !useDemoMode) {
                                     BentoGroup("DIAGNOSTICS") {
                                         Row(
@@ -1122,7 +1201,7 @@ fun ServerConfigSheet(
 }
 
 @Composable
-private fun BentoGroup(eyebrow: String, content: @Composable () -> Unit) {
+private fun BentoGroup(eyebrow: String, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = eyebrow,
@@ -1137,7 +1216,7 @@ private fun BentoGroup(eyebrow: String, content: @Composable () -> Unit) {
             border = BorderStroke(1.dp, BentoBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
-            content()
+            Column(modifier = Modifier.fillMaxWidth(), content = content)
         }
     }
 }

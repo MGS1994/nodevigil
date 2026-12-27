@@ -1,0 +1,4 @@
+- Fixed overlapping rows on the Settings Hub (wrapped BentoGroup Surface content in a Column)
+- Restored Health & Resource Alerts toggle and Telegram URL hint inside Alerts & Webhooks
+- Restored Agent Capabilities card, Cleartext LAN HTTP notice, and inline Test Connection diagnostics inside Connection & Auth
+- Restored Server Agent Updates card inside App & Diagnostics

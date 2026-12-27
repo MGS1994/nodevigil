@@ -2,6 +2,11 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [5.1.1] - 2026-12-27
+### Fixed
+- **Fixed Overlapping Rows on Settings Hub (`ServerConfigSheet.kt`)**: Wrapped `BentoGroup` `Surface` content in a vertical `Column` so grouped Settings rows stack cleanly without overlapping.
+- **Restored Missing Settings Options (`ServerConfigSheet.kt`)**: Restored **Health & Resource Alerts** toggle (with immediate save) inside **Alerts & Webhooks**, **Telegram URL format hint** under Webhook URL, **Agent Capabilities** card + **Cleartext HTTP notice** + inline **Test Connection diagnostics** inside **Connection & Auth**, and **Server Agent Updates** card inside **App & Diagnostics**.
+
 ## [5.1.0] - 2026-12-27
 ### Added & Redesigned
 - **7 Dedicated Obsidian Settings Sub-Pages From Scratch (`ServerConfigSheet.kt`)**: Completely rebuilt **Server Profiles**, **Connection & Auth**, **Integrations** (Uptime Kuma + `ntopng`), **Alerts & Webhooks** (with **`15m | 30m` Background Checks**, **Mute Alerts**, Quiet Hours, and Webhooks), **Backups & Recovery**, **Security & Appearance**, and **App & Diagnostics** — using soft `#161E30` borderless filled inputs, grouped `#101624` cards, and `BackHandler` so swipe-back always returns to the Settings Hub.
