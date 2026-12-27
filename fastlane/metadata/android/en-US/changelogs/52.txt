@@ -1,0 +1,5 @@
+- Moved 16-bar glowing GPU equalizer card directly below CPU & Memory rings
+- Fixed Storage drive pills (eMMC/NVMe/SATA/Cloud instead of "/dev/m"), replaced Material 3 progress bars (removed stop-dot), and removed redundant bottom S.M.A.R.T./Cleanup block
+- Redesigned Data Usage card side-by-side (total left + dark-track stacked bar chart right)
+- Made Uptime Kuma pills equal-width side-by-side and Network Devices bars bolder (8dp)
+- Removed Mute Alerts / BG Checks row from Overview and fixed false agent-older banner on app-only updates

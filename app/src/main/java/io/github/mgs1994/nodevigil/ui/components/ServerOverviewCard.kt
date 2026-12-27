@@ -217,7 +217,141 @@ fun ServerOverviewCard(
             )
         }
 
-        // Network Bento Card (placed right under CPU & Memory)
+        // GPU Equalizer Card (placed right under CPU & Memory, above Network)
+        server.gpu?.let { g ->
+            val util = (g.utilPercent ?: 0f).coerceIn(0f, 100f)
+            var showGpuSheet by remember { mutableStateOf(false) }
+            val totalBars = 16
+            val litBars = kotlin.math.ceil((util / 100f) * totalBars).toInt().coerceIn(0, totalBars)
+            Surface(
+                color = StatusColors.frostedCardBg,
+                shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(1.dp, StatusColors.frostedBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showGpuSheet = true }
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "GPU",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                "${g.vendor} GPU",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (g.services.isNotEmpty()) {
+                                Surface(
+                                    color = Color(0xFF161E30),
+                                    shape = RoundedCornerShape(50),
+                                    border = BorderStroke(1.dp, Color(0x1F94A3B8))
+                                ) {
+                                    Text(
+                                        text = "${g.services.size} ${if (g.services.size == 1) "app" else "apps"} ›",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF38BDF8),
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                "${util.toInt()}%",
+                                style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                                color = Color(0xFF38BDF8),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(22.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        for (i in 0 until totalBars) {
+                            val isLit = i < litBars
+                            val barCol = if (isLit) {
+                                if (i % 2 == 0) Color(0xFF38BDF8) else Color(0xFF2DD4BF)
+                            } else {
+                                Color(0xFF1D2638)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(22.dp)
+                                    .background(barCol, RoundedCornerShape(4.dp))
+                            )
+                        }
+                    }
+                    val meta = buildString {
+                        append(g.name)
+                        if (g.memoryTotalMb != null) append(" • ${(g.memoryUsedMb ?: 0f).toInt()}/${g.memoryTotalMb.toInt()} MB")
+                        if (g.tempC != null) append(" • ${g.tempC.toInt()}°C")
+                        if (g.powerW != null) append(" • ${g.powerW.toInt()}W")
+                    }
+                    Text(
+                        meta,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (showGpuSheet) {
+                AlertDialog(
+                    onDismissRequest = { showGpuSheet = false },
+                    title = { Text("${g.vendor} GPU Details") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(g.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Utilization: ${util.toInt()}%", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            if (g.services.isEmpty()) {
+                                Text("No containers attached to this GPU.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                HorizontalDivider()
+                                Text("Attached Services", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                g.services.forEach { gs ->
+                                    val isAct = gs.state == "active"
+                                    val tag = when {
+                                        gs.memoryMb != null -> "${gs.memoryMb.toInt()} MB"
+                                        gs.engine.isNotBlank() -> gs.engine
+                                        else -> gs.state
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text((if (isAct) "● " else "○ ") + gs.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                                        Text(tag, style = MaterialTheme.typography.labelSmall, color = if (isAct) Color(0xFF38BDF8) else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { showGpuSheet = false }) { Text("Close") } }
+                )
+            }
+        }
+
+        // Network Bento Card (placed right under GPU)
         Surface(
             color = StatusColors.frostedCardBg,
             shape = RoundedCornerShape(22.dp),
@@ -556,7 +690,14 @@ fun ServerOverviewCard(
                                 !disk.isLocal -> "cloud"
                                 else -> disk.mountPoint.substringAfterLast('/').ifBlank { disk.mountPoint }.take(8)
                             }
-                            val pillLabel = if (!disk.isLocal) "cloud" else disk.filesystem.takeIf { it.isNotBlank() }?.take(6) ?: "ext4"
+                            val pillLabel = when {
+                                !disk.isLocal -> "cloud"
+                                disk.filesystem.contains("mmcblk", ignoreCase = true) -> "eMMC"
+                                disk.filesystem.contains("nvme", ignoreCase = true) -> "NVMe"
+                                disk.filesystem.contains("/dev/sd", ignoreCase = true) -> "SATA"
+                                disk.filesystem.contains("/dev/vd", ignoreCase = true) -> "virt"
+                                else -> "ext4"
+                            }
                             val shortCap: (Float) -> String = { gb ->
                                 if (gb >= 1000f) String.format(Locale.US, "%.0fT", gb / 1024f) else String.format(Locale.US, "%.0fG", gb)
                             }
@@ -594,15 +735,24 @@ fun ServerOverviewCard(
                                         color = dColor,
                                         fontWeight = FontWeight.Bold
                                     )
-                                    LinearProgressIndicator(
-                                        progress = { disk.usageFraction },
-                                        color = dColor,
-                                        trackColor = androidx.compose.ui.graphics.Color(0xFF1D2638),
+                                    // Custom capsule progress bar (no Material 3 stop-dot)
+                                    Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(7.dp)
                                             .clip(RoundedCornerShape(50))
-                                    )
+                                            .background(Color(0xFF1D2638))
+                                    ) {
+                                        val fillFrac = disk.usageFraction.coerceIn(0f, 1f)
+                                        if (fillFrac > 0.01f) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(fillFrac)
+                                                    .height(7.dp)
+                                                    .background(dColor, RoundedCornerShape(50))
+                                            )
+                                        }
+                                    }
                                     Text(
                                         text = "${shortCap(disk.usedGb)} / ${shortCap(disk.totalGb)}",
                                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
@@ -627,105 +777,6 @@ fun ServerOverviewCard(
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-
-                if (smartDrives.isNotEmpty()) {
-                    androidx.compose.material3.HorizontalDivider(
-                        color = StatusColors.frostedBorder.copy(alpha = 0.6f)
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(onClick = onOpenSmartSection),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "S.M.A.R.T. Drive Health",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Details →",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        smartDrives.forEach { drive ->
-                            val healthUpper = drive.health.uppercase(Locale.US)
-                            val badgeColor = when (healthUpper) {
-                                "PASSED", "OK", "HEALTHY" -> StatusColors.running
-                                "NO PERM", "UNKNOWN" -> StatusColors.paused
-                                else -> StatusColors.stopped
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                val meta = listOfNotNull(
-                                    drive.device,
-                                    drive.size.takeIf { it.isNotBlank() },
-                                    drive.tempC?.let { "${it}°C" }
-                                ).joinToString(" • ")
-                                Text(
-                                    text = meta,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Surface(
-                                    color = badgeColor.copy(alpha = 0.16f),
-                                    shape = RoundedCornerShape(50)
-                                ) {
-                                    Text(
-                                        text = healthUpper,
-                                        color = badgeColor,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                server.dockerDiskSummary?.let { dockerDisk ->
-                    HorizontalDivider(color = StatusColors.frostedBorder)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = dockerDisk,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        OutlinedButton(
-                            onClick = { showPruneConfirm = true },
-                            enabled = !isPruning && !readOnly
-                        ) {
-                            if (isPruning) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            } else {
-                                Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
-                            }
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Cleanup")
-                        }
-                    }
                 }
             }
         }

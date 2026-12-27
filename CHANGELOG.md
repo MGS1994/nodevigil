@@ -2,6 +2,14 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [5.0.1] - 2026-12-27
+### Fixed & Polished (Matching Obsidian Bento Mockups)
+- **GPU Card Moved Right Under CPU & Memory (`ServerOverviewCard.kt`)**: Stacked the 16-bar illuminated GPU equalizer card directly below **CPU** and **Memory** rings (above **Network**).
+- **Cleaned Storage Card (`ServerOverviewCard.kt`)**: Mapped raw `/dev/*` paths to clean labels (**`eMMC`**, **`NVMe`**, **`SATA`**, **`Cloud`**), replaced Material 3 `LinearProgressIndicator` (stop-dot artifact) with custom rounded capsule bars, and removed the redundant legacy S.M.A.R.T. list + Docker Images/Cleanup block underneath.
+- **Side-by-Side `Data Usage` Card (`OverviewTab.kt`)**: Bold total & legend on the left paired with the 12-bar dark-track stacked **Sky Cyan / Soft Indigo** chart on the right.
+- **Equal-Width `Uptime Kuma` Pills & Bolder `Network Devices` Bars (`OverviewTab.kt`)**: Side-by-side equal-width Kuma status pills (`● Name  XXms`) and `8dp` rounded split bars on `#1D2638` tracks for LAN devices.
+- **Cleaner Top of Overview (`OverviewTab.kt`)**: Removed the `Mute Alerts` / `BG Checks` row from Overview and compared `agentOutdated` against minimum required agent `4.5.0` (no false green update banner on app-only bumps).
+
 ## [5.0.0] - 2026-12-27
 ### Redesigned (Obsidian Bento v5.0)
 - **Settings Hub Full Obsidian Redesign (`ServerConfigSheet.kt`)**: Deep `#07090F` obsidian canvas, **Hero Server Status card** (`MGS`, URL, `● Online • Agent vX.Y.Z`, `Test Connection` + `Update Agent` pills), grouped inset frosted bento cards with **36dp tinted icon squircles**, inset hairline dividers, and inline status pills (`● Active`, `● On`, `Material You`).

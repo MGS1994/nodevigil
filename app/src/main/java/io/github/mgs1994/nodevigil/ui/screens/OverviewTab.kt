@@ -82,13 +82,13 @@ internal fun LazyListScope.overviewTabItems(
     onNavigateTab: (Int) -> Unit,
     onNavigateHostSubTab: (Int) -> Unit
 ) {
-        val appVer = AppUpdater.currentVersionName(context)
+        val minRequiredAgentVer = "4.5.0"
         val agentVer = uiState.server?.agentVersion
         val isAgentMode = !uiState.serverConfig.useDemoMode &&
             uiState.serverConfig.connectionMode == ConnectionMode.AGENT
         val agentOutdated = isAgentMode &&
             uiState.server != null &&
-            (agentVer == null || AppUpdater.isVersionNewer(appVer, agentVer))
+            (agentVer == null || AppUpdater.isVersionNewer(minRequiredAgentVer, agentVer))
         if (agentOutdated) {
             item(key = "agent_outdated_banner") {
                 Surface(
@@ -102,9 +102,9 @@ internal fun LazyListScope.overviewTabItems(
                     ) {
                         Text(
                             text = if (agentVer == null) {
-                                "Server agent is older than app v$appVer — update server_agent.py for all features."
+                                "Server agent is older than required v$minRequiredAgentVer — update server_agent.py for all features."
                             } else {
-                                "Server agent v$agentVer is older than app v$appVer — update server_agent.py."
+                                "Server agent v$agentVer is older than required v$minRequiredAgentVer — update server_agent.py."
                             },
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                             style = MaterialTheme.typography.labelMedium
@@ -179,97 +179,6 @@ internal fun LazyListScope.overviewTabItems(
             }
         }
 
-        item(key = "maintenance_alerts_bar") {
-            var showMuteMenu by remember { mutableStateOf(false) }
-            val isMuted = uiState.alertsMutedUntilMs > System.currentTimeMillis()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box {
-                    FilterChip(
-                        selected = isMuted,
-                        onClick = { showMuteMenu = true },
-                        label = {
-                            Text(
-                                if (isMuted) {
-                                    val minsLeft = ((uiState.alertsMutedUntilMs - System.currentTimeMillis()) / 60_000L).coerceAtLeast(1L)
-                                    if (minsLeft >= 60) "Muted (${minsLeft / 60}h)" else "Muted (${minsLeft}m)"
-                                } else {
-                                    "Mute Alerts"
-                                }
-                            )
-                        }
-                    )
-                    DropdownMenu(
-                        expanded = showMuteMenu,
-                        onDismissRequest = { showMuteMenu = false }
-                    ) {
-                        if (isMuted) {
-                            DropdownMenuItem(
-                                text = { Text("Unmute Alerts") },
-                                onClick = {
-                                    showMuteMenu = false
-                                    viewModel.muteAlertsForHours(0)
-                                }
-                            )
-                        }
-                        listOf(1, 4, 24).forEach { hrs ->
-                            DropdownMenuItem(
-                                text = { Text("Mute for ${hrs}h") },
-                                onClick = {
-                                    showMuteMenu = false
-                                    viewModel.muteAlertsForHours(hrs)
-                                }
-                            )
-                        }
-                    }
-                }
-
-                FilterChip(
-                    selected = uiState.backgroundAlertsEnabled,
-                    onClick = {
-                        val nextEnabled = !uiState.backgroundAlertsEnabled
-                        viewModel.setBackgroundAlerts(nextEnabled, uiState.backgroundIntervalMinutes)
-                    },
-                    label = {
-                        Text(
-                            if (uiState.backgroundAlertsEnabled) "BG Checks: ${uiState.backgroundIntervalMinutes}m"
-                            else "BG Checks: Off"
-                        )
-                    }
-                )
-
-                if (uiState.backgroundAlertsEnabled) {
-                    FilterChip(
-                        selected = false,
-                        onClick = {
-                            val nextInt = if (uiState.backgroundIntervalMinutes == 15L) 30L else 15L
-                            viewModel.setBackgroundAlerts(true, nextInt)
-                        },
-                        label = { Text(if (uiState.backgroundIntervalMinutes == 15L) "Switch to 30m" else "Switch to 15m") }
-                    )
-                }
-
-                if (uiState.serverConfig.connectionMode == ConnectionMode.SSH) {
-                    FilterChip(
-                        selected = uiState.sshBackgroundAlertsEnabled,
-                        onClick = { viewModel.setSshBackgroundAlerts(!uiState.sshBackgroundAlertsEnabled) },
-                        label = { Text(if (uiState.sshBackgroundAlertsEnabled) "SSH BG: On" else "SSH BG: Off") }
-                    )
-                }
-
-                FilterChip(
-                    selected = false,
-                    onClick = viewModel::triggerTestBackgroundAlert,
-                    label = { Text("Test Alert") }
-                )
-            }
-        }
-
         uiState.server?.let { server ->
             item(key = "server_overview") {
                 val runningCount = uiState.services.count { it.status == ServiceStatus.RUNNING }
@@ -329,18 +238,17 @@ internal fun LazyListScope.overviewTabItems(
             var editMode by remember { mutableStateOf(false) }
             var draggingTile by remember { mutableStateOf<String?>(null) }
             var dragOffsetY by remember { mutableStateOf(0f) }
-            val knownKeys = listOf("bookmarks", "data_usage", "kuma", "lan_devices", "gpu")
+            val knownKeys = listOf("data_usage", "lan_devices", "kuma", "bookmarks")
             val orderedKeys = remember(uiState.serverConfig.overviewTileOrder) {
                 val base = uiState.serverConfig.overviewTileOrder.filter { it in knownKeys }
                 base + knownKeys.filter { it !in base }
             }
             val hidden = uiState.serverConfig.hiddenOverviewTiles
             val tileLabels = mapOf(
-                "bookmarks" to "Homelab Bookmarks",
-                "data_usage" to "Monthly Data Usage",
+                "data_usage" to "Data Usage",
+                "lan_devices" to "Network Devices",
                 "kuma" to "Uptime Kuma",
-                "lan_devices" to "Network Devices (LAN)",
-                "gpu" to "GPU Utilization"
+                "bookmarks" to "Bookmarks"
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -576,51 +484,50 @@ internal fun LazyListScope.overviewTabItems(
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Text("Monthly Data Usage", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                                TextButton(onClick = { showCapDialog = true }) { Text("Set Cap") }
-                                            }
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.Bottom
-                                            ) {
+                                                Text("Data Usage", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                                val capLabel = if (u.capGb > 0.0) {
+                                                    val frac = (u.monthTotalGb / u.capGb).toFloat().coerceIn(0f, 1f)
+                                                    "${(frac * 100).toInt()}% of ${if (u.capGb >= 1000.0) "${"%.2f".format(u.capGb / 1024.0)} TB" else "${u.capGb.toInt()} GB"} ›"
+                                                } else {
+                                                    "Details ›"
+                                                }
                                                 Text(
-                                                    text = "${"%.2f".format(u.monthTotalGb)} GB",
-                                                    style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                                Text(
-                                                    text = "↓ ${"%.1f".format(u.monthRxGb)} • ↑ ${"%.1f".format(u.monthTxGb)} GB",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                    text = capLabel,
+                                                    style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
-                                            if (u.daily.isNotEmpty()) {
+                                            // Side-by-side: Big total left + 14-day dark-track stacked chart right
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text(
+                                                        text = "${"%.1f".format(u.monthTotalGb)} GB",
+                                                        style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    Text(
+                                                        text = "↓ ${"%.1f".format(u.monthRxGb)} • ↑ ${"%.1f".format(u.monthTxGb)} GB",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
                                                 val dayMap = u.daily.associateBy { it.day }
                                                 val cal = java.util.Calendar.getInstance()
                                                 val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-                                                val slots = (13 downTo 0).map { offset ->
+                                                val slots = (11 downTo 0).map { offset ->
                                                     val c = cal.clone() as java.util.Calendar
                                                     c.add(java.util.Calendar.DAY_OF_YEAR, -offset)
                                                     val key = fmt.format(c.time)
                                                     dayMap[key] ?: io.github.mgs1994.nodevigil.data.model.DailyDataUsage(key, 0.0, 0.0)
                                                 }
                                                 val maxDay = slots.maxOf { (it.rxGb + it.txGb) }.coerceAtLeast(0.01)
-                                                val rxBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                                                    listOf(
-                                                        androidx.compose.ui.graphics.Color(0xFF38BDF8),
-                                                        androidx.compose.ui.graphics.Color(0x7A38BDF8)
-                                                    )
-                                                )
-                                                val txBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                                                    listOf(
-                                                        androidx.compose.ui.graphics.Color(0xFF818CF8),
-                                                        androidx.compose.ui.graphics.Color(0x73818CF8)
-                                                    )
-                                                )
                                                 Row(
                                                     modifier = Modifier
-                                                        .fillMaxWidth()
+                                                        .weight(1f)
                                                         .height(48.dp),
                                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                     verticalAlignment = Alignment.Bottom
@@ -628,70 +535,39 @@ internal fun LazyListScope.overviewTabItems(
                                                     slots.forEach { d ->
                                                         val rxF = (d.rxGb / maxDay).toFloat().coerceIn(0f, 1f)
                                                         val txF = (d.txGb / maxDay).toFloat().coerceIn(0f, 1f)
-                                                        Column(
+                                                        androidx.compose.foundation.layout.Box(
                                                             modifier = Modifier
                                                                 .weight(1f)
-                                                                .fillMaxHeight(),
-                                                            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom),
-                                                            horizontalAlignment = Alignment.CenterHorizontally
+                                                                .fillMaxHeight()
+                                                                .background(androidx.compose.ui.graphics.Color(0xFF1D2638), RoundedCornerShape(4.dp)),
+                                                            contentAlignment = Alignment.BottomCenter
                                                         ) {
-                                                            if (rxF <= 0f && txF <= 0f) {
-                                                                androidx.compose.foundation.layout.Box(
-                                                                    modifier = Modifier
-                                                                        .width(12.dp)
-                                                                        .height(2.dp)
-                                                                        .background(
-                                                                            androidx.compose.ui.graphics.Color(0x2E94A3B8),
-                                                                            RoundedCornerShape(2.dp)
+                                                            if (rxF > 0f || txF > 0f) {
+                                                                Column(
+                                                                    modifier = Modifier.fillMaxWidth(),
+                                                                    verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.Bottom)
+                                                                ) {
+                                                                    if (txF > 0f) {
+                                                                        androidx.compose.foundation.layout.Box(
+                                                                            modifier = Modifier
+                                                                                .fillMaxWidth()
+                                                                                .height((txF * 44f).coerceAtLeast(3f).dp)
+                                                                                .background(androidx.compose.ui.graphics.Color(0xFF818CF8), RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
                                                                         )
-                                                                )
-                                                            } else {
-                                                                if (rxF > 0f) {
-                                                                    androidx.compose.foundation.layout.Box(
-                                                                        modifier = Modifier
-                                                                            .width(14.dp)
-                                                                            .height((rxF * 42f).coerceAtLeast(3f).dp)
-                                                                            .background(rxBrush, RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 2.dp, bottomEnd = 2.dp))
-                                                                    )
-                                                                }
-                                                                if (txF > 0f) {
-                                                                    androidx.compose.foundation.layout.Box(
-                                                                        modifier = Modifier
-                                                                            .width(14.dp)
-                                                                            .height((txF * 42f).coerceAtLeast(3f).dp)
-                                                                            .background(txBrush, RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
-                                                                    )
+                                                                    }
+                                                                    if (rxF > 0f) {
+                                                                        androidx.compose.foundation.layout.Box(
+                                                                            modifier = Modifier
+                                                                                .fillMaxWidth()
+                                                                                .height((rxF * 44f).coerceAtLeast(3f).dp)
+                                                                                .background(androidx.compose.ui.graphics.Color(0xFF38BDF8), RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
+                                                                        )
+                                                                    }
                                                                 }
                                                             }
                                                         }
                                                     }
                                                 }
-                                            }
-                                            if (u.capGb > 0.0) {
-                                                val frac = (u.monthTotalGb / u.capGb).toFloat().coerceIn(0f, 1f)
-                                                androidx.compose.material3.LinearProgressIndicator(
-                                                    progress = { frac },
-                                                    color = when {
-                                                        frac >= 0.9f -> io.github.mgs1994.nodevigil.ui.theme.StatusColors.stopped
-                                                        frac >= 0.75f -> io.github.mgs1994.nodevigil.ui.theme.StatusColors.paused
-                                                        else -> androidx.compose.ui.graphics.Color(0xFF38BDF8)
-                                                    },
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(7.dp)
-                                                        .clip(RoundedCornerShape(50))
-                                                )
-                                                Text(
-                                                    text = "${(frac * 100).toInt()}% of ${if (u.capGb >= 1000.0) "${"%.2f".format(u.capGb / 1024.0)} TB" else "${u.capGb.toInt()} GB"} ›",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            } else {
-                                                Text(
-                                                    text = "Tap for 14-day graph & per-service usage",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
                                             }
                                         }
                                     }
@@ -923,31 +799,47 @@ internal fun LazyListScope.overviewTabItems(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             } else {
-                                                androidx.compose.foundation.layout.FlowRow(
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                                ) {
-                                                    km.monitors.forEach { m ->
-                                                        val isUp = m.status == "up"
-                                                        val dotCol = if (isUp) androidx.compose.ui.graphics.Color(0xFF34D399) else io.github.mgs1994.nodevigil.ui.theme.StatusColors.stopped
-                                                        val stat = if (m.pingMs != null) "${m.pingMs}ms" else if (m.uptime24h != null) "${"%.1f".format(m.uptime24h)}%" else m.status.uppercase()
-                                                        androidx.compose.material3.Surface(
-                                                            color = androidx.compose.ui.graphics.Color(0xFF161E30),
-                                                            shape = RoundedCornerShape(50),
-                                                            border = androidx.compose.foundation.BorderStroke(1.dp, io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedBorder)
+                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    km.monitors.chunked(2).forEach { pair ->
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                         ) {
-                                                            Row(
-                                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                                verticalAlignment = Alignment.CenterVertically
-                                                            ) {
-                                                                androidx.compose.foundation.layout.Box(
-                                                                    modifier = Modifier
-                                                                        .size(7.dp)
-                                                                        .background(dotCol, CircleShape)
-                                                                )
-                                                                Text(m.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
-                                                                Text(stat, style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = dotCol)
+                                                            pair.forEach { m ->
+                                                                val isUp = m.status == "up"
+                                                                val dotCol = if (isUp) androidx.compose.ui.graphics.Color(0xFF34D399) else io.github.mgs1994.nodevigil.ui.theme.StatusColors.stopped
+                                                                val stat = if (m.pingMs != null) "${m.pingMs}ms" else if (m.uptime24h != null) "${"%.1f".format(m.uptime24h)}%" else m.status.uppercase()
+                                                                androidx.compose.material3.Surface(
+                                                                    color = androidx.compose.ui.graphics.Color(0xFF161E30),
+                                                                    shape = RoundedCornerShape(14.dp),
+                                                                    border = androidx.compose.foundation.BorderStroke(1.dp, io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedBorder),
+                                                                    modifier = Modifier.weight(1f)
+                                                                ) {
+                                                                    Row(
+                                                                        modifier = Modifier
+                                                                            .fillMaxWidth()
+                                                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                                        verticalAlignment = Alignment.CenterVertically
+                                                                    ) {
+                                                                        Row(
+                                                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                                            verticalAlignment = Alignment.CenterVertically,
+                                                                            modifier = Modifier.weight(1f)
+                                                                        ) {
+                                                                            androidx.compose.foundation.layout.Box(
+                                                                                modifier = Modifier
+                                                                                    .size(7.dp)
+                                                                                    .background(dotCol, CircleShape)
+                                                                            )
+                                                                            Text(m.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                                        }
+                                                                        Text(stat, style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = dotCol, fontWeight = FontWeight.SemiBold)
+                                                                    }
+                                                                }
+                                                            }
+                                                            if (pair.size == 1) {
+                                                                Spacer(modifier = Modifier.weight(1f))
                                                             }
                                                         }
                                                     }
@@ -1074,10 +966,10 @@ internal fun LazyListScope.overviewTabItems(
                                                         Row(
                                                             modifier = Modifier
                                                                 .fillMaxWidth()
-                                                                .height(4.dp)
+                                                                .height(8.dp)
                                                                 .clip(RoundedCornerShape(50))
-                                                                .background(androidx.compose.ui.graphics.Color(0x1F94A3B8)),
-                                                            horizontalArrangement = Arrangement.spacedBy(1.dp)
+                                                                .background(androidx.compose.ui.graphics.Color(0xFF1D2638)),
+                                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                                                         ) {
                                                             val remF = (1f - rxF - txF).coerceAtLeast(0f)
                                                             if (rxF > 0f) {
