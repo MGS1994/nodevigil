@@ -420,12 +420,12 @@ fun ServerConfigSheet(
                                             val parts = buildList {
                                                 diag.primaryLatencyMs?.let { add("Primary ${it}ms") }
                                                 diag.fallbackLatencyMs?.let { add("Fallback ${it}ms") }
-                                                if (diag.tokenValid) add("Auth Valid") else diag.primaryError?.let { add(it) }
+                                                if (diag.authValid) add("Auth Valid") else diag.primaryError?.let { add(it) }
                                             }
                                             Text(
-                                                text = (if (diag.tokenValid) "✓ " else "⚠ ") + parts.joinToString(" • "),
+                                                text = (if (diag.authValid) "✓ " else "⚠ ") + parts.joinToString(" • "),
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = if (diag.tokenValid) EmeraldAccent else AmberAccent,
+                                                color = if (diag.authValid) EmeraldAccent else AmberAccent,
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                             )
                                         }
@@ -843,8 +843,8 @@ fun ServerConfigSheet(
                                     var whCpu by remember(webhookConfig) { mutableStateOf((webhookConfig?.cpuThreshold ?: 92).toString()) }
                                     var whMem by remember(webhookConfig) { mutableStateOf((webhookConfig?.memThreshold ?: 92).toString()) }
                                     var whDisk by remember(webhookConfig) { mutableStateOf((webhookConfig?.diskThreshold ?: 90).toString()) }
-                                    var whUpd by remember(webhookConfig) { mutableStateOf(webhookConfig?.notifyOnUpdates ?: true) }
-                                    var whBkp by remember(webhookConfig) { mutableStateOf(webhookConfig?.notifyOnBackupFailure ?: true) }
+                                    var whUpd by remember(webhookConfig) { mutableStateOf(webhookConfig?.notifyUpdates ?: true) }
+                                    var whBkp by remember(webhookConfig) { mutableStateOf(webhookConfig?.notifyBackupFailure ?: true) }
                                     BentoGroup("PUSH WEBHOOKS") {
                                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             BentoField(whUrl, { whUrl = it }, "Webhook URL (Telegram / ntfy / Discord)", "https://ntfy.sh/my-homelab")
@@ -873,8 +873,8 @@ fun ServerConfigSheet(
                                                                     cpuThreshold = (whCpu.toIntOrNull() ?: 92).coerceIn(50, 99),
                                                                     memThreshold = (whMem.toIntOrNull() ?: 92).coerceIn(50, 99),
                                                                     diskThreshold = (whDisk.toIntOrNull() ?: 90).coerceIn(50, 99),
-                                                                    notifyOnUpdates = whUpd,
-                                                                    notifyOnBackupFailure = whBkp
+                                                                    notifyUpdates = whUpd,
+                                                                    notifyBackupFailure = whBkp
                                                                 )
                                                             )
                                                         }
@@ -1104,7 +1104,9 @@ fun ServerConfigSheet(
             },
             confirmButton = {
                 Button(onClick = {
-                    ServerConfigCodec.importBackup(importText.trim(), backupPassphrase).onSuccess { imp ->
+                    runCatching {
+                        ServerConfigCodec.importAny(importText.trim(), backupPassphrase, currentConfig)
+                    }.onSuccess { imp ->
                         profiles = imp.profiles
                         activeProfileId = imp.activeProfileId ?: imp.profiles.firstOrNull()?.id
                         baseUrl = imp.baseUrl
