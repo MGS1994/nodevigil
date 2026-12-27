@@ -94,94 +94,91 @@ fun BookmarksCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                bookmarks.forEach { bm ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenUrl(bm.url) }
+                bookmarks.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                val probe = probesById[bm.id]
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    if (probe?.ok != null) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .background(
-                                                    if (probe.ok) StatusColors.running else StatusColors.stopped,
-                                                    CircleShape
+                        pair.forEach { bm ->
+                            val probe = probesById[bm.id]
+                            Surface(
+                                color = androidx.compose.ui.graphics.Color(0xFF161E30),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, StatusColors.frostedBorder),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { onOpenUrl(bm.url) }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .background(
+                                                        when (probe?.ok) {
+                                                            true -> StatusColors.running
+                                                            false -> StatusColors.stopped
+                                                            null -> androidx.compose.ui.graphics.Color(0xFF64748B)
+                                                        },
+                                                        CircleShape
+                                                    )
+                                            )
+                                            Text(
+                                                text = bm.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        if (!readOnly) {
+                                            IconButton(
+                                                onClick = { onDeleteBookmark(bm.id) },
+                                                modifier = Modifier.size(20.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Close,
+                                                    contentDescription = "Remove bookmark",
+                                                    modifier = Modifier.size(13.dp)
                                                 )
-                                        )
+                                            }
+                                        }
+                                    }
+                                    val sub = if (probe?.ok == true) {
+                                        "${probe.latencyMs}ms • ↗"
+                                    } else if (probe?.ok == false) {
+                                        "Down • ↗"
+                                    } else {
+                                        bm.url.removePrefix("http://").removePrefix("https://").take(18) + " ↗"
                                     }
                                     Text(
-                                        text = bm.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
+                                        text = sub,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = when (probe?.ok) {
+                                            true -> StatusColors.running
+                                            false -> StatusColors.stopped
+                                            null -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    if (bm.tag.isNotBlank()) {
-                                        Text(
-                                            text = bm.tag,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                    if (probe?.ok != null) {
-                                        val statusText = buildString {
-                                            if (probe.ok) append("${probe.latencyMs}ms")
-                                            else append(probe.error.ifBlank { "Down" })
-                                            if (probe.uptime24h != null) {
-                                                append(" • ${"%.1f".format(probe.uptime24h)}%")
-                                            }
-                                        }
-                                        Text(
-                                            text = statusText,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (probe.ok) StatusColors.running else StatusColors.stopped,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = bm.url,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "Open ↗",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(end = if (readOnly) 0.dp else 4.dp)
-                                )
-                                if (!readOnly) {
-                                    IconButton(
-                                        onClick = { onDeleteBookmark(bm.id) },
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Close,
-                                            contentDescription = "Remove bookmark",
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
                                 }
                             }
+                        }
+                        if (pair.size == 1) {
+                            Box(modifier = Modifier.weight(1f))
                         }
                     }
                 }

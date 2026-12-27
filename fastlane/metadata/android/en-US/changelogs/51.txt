@@ -1,0 +1,5 @@
+- Full Obsidian Bento redesign of Settings Hub with hero server status card, 36dp tinted icon squircles, grouped inset cards, and inline status pills
+- Upgraded GPU card to a clean 16-bar illuminated equalizer meter with an inline "N app(s) ›" pill opening GPU Details
+- Upgraded Storage to 3 side-by-side elevated drive sub-cards with filesystem pills, thick glowing bars, and a SMART Passed badge
+- Redesigned Data Usage breakdown with KPI pills, Services | LAN Devices tabs, and Sky Cyan / Soft Indigo split progress bars
+- Compacted Uptime Kuma into horizontal status pills and Bookmarks into a 2-column quick-launch grid

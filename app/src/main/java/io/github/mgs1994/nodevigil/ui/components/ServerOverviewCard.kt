@@ -487,6 +487,12 @@ fun ServerOverviewCard(
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val diskPct = (server.diskUsageFraction * 100f).toInt()
+                val totalUsedGb = if (server.disks.isNotEmpty()) server.disks.sumOf { it.usedGb.toDouble() }.toFloat() else server.diskUsedGb
+                val totalCapGb = if (server.disks.isNotEmpty()) server.disks.sumOf { it.totalGb.toDouble() }.toFloat() else server.diskTotalGb
+                val fmtCap: (Float) -> String = { gb ->
+                    if (gb >= 1000f) String.format(Locale.US, "%.1f TB", gb / 1024f) else String.format(Locale.US, "%.0f GB", gb)
+                }
+                val smartAllPassed = smartDrives.isNotEmpty() && smartDrives.all { it.health.equals("PASSED", ignoreCase = true) }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -494,124 +500,126 @@ fun ServerOverviewCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (server.disks.size > 1) "Storage (${server.disks.size} drives)" else "Storage",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "$diskPct% used",
-                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            text = "Storage",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "${fmtCap(totalUsedGb)} used • ${fmtCap(totalCapGb)} total",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (smartAllPassed) {
+                        Surface(
+                            color = androidx.compose.ui.graphics.Color(0xFF34D399).copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFF34D399).copy(alpha = 0.30f)),
+                            modifier = Modifier.clickable { onOpenSmartSection() }
+                        ) {
+                            Text(
+                                text = "● SMART Passed",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = androidx.compose.ui.graphics.Color(0xFF34D399),
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "$diskPct% used",
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                            color = androidx.compose.ui.graphics.Color(0xFF38BDF8),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
-
-                LinearProgressIndicator(
-                    progress = { server.diskUsageFraction },
-                    color = if (diskPct >= 85) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(9.dp)
-                        .clip(RoundedCornerShape(50))
-                )
 
                 val visibleDisks = if (disksExpanded) server.disks else server.disks.take(3)
                 if (visibleDisks.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        visibleDisks.forEach { disk ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        visibleDisks.take(3).forEach { disk ->
                             val dPct = (disk.usageFraction * 100f).toInt()
                             val dColor = when {
                                 dPct >= 88 -> StatusColors.stopped
                                 dPct >= 75 -> StatusColors.paused
-                                else -> MaterialTheme.colorScheme.primary
+                                !disk.isLocal -> androidx.compose.ui.graphics.Color(0xFF2DD4BF)
+                                else -> androidx.compose.ui.graphics.Color(0xFF38BDF8)
+                            }
+                            val shortMount = when {
+                                disk.mountPoint == "/" -> "/"
+                                !disk.isLocal -> "cloud"
+                                else -> disk.mountPoint.substringAfterLast('/').ifBlank { disk.mountPoint }.take(8)
+                            }
+                            val pillLabel = if (!disk.isLocal) "cloud" else disk.filesystem.takeIf { it.isNotBlank() }?.take(6) ?: "ext4"
+                            val shortCap: (Float) -> String = { gb ->
+                                if (gb >= 1000f) String.format(Locale.US, "%.0fT", gb / 1024f) else String.format(Locale.US, "%.0fG", gb)
                             }
                             Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+                                color = androidx.compose.ui.graphics.Color(0xFF161E30),
                                 shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, StatusColors.frostedBorder.copy(alpha = 0.55f)),
-                                modifier = Modifier.fillMaxWidth()
+                                border = BorderStroke(1.dp, StatusColors.frostedBorder),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Surface(
+                                        color = androidx.compose.ui.graphics.Color(0x1F94A3B8),
+                                        shape = RoundedCornerShape(6.dp)
                                     ) {
-                                        Row(
-                                            modifier = Modifier.weight(1f),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = disk.mountPoint,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false)
-                                            )
-                                            val pillLabel = if (!disk.isLocal) "Cloud" else disk.filesystem.takeIf { it.isNotBlank() }?.take(10)
-                                            if (pillLabel != null) {
-                                                Surface(
-                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                                                    shape = RoundedCornerShape(6.dp)
-                                                ) {
-                                                    Text(
-                                                        text = pillLabel.uppercase(Locale.US),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
                                         Text(
-                                            text = "$dPct%",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                            color = dColor,
-                                            fontWeight = FontWeight.Bold
+                                            text = pillLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                         )
                                     }
+                                    Text(
+                                        text = shortMount,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "$dPct%",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                        color = dColor,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                     LinearProgressIndicator(
                                         progress = { disk.usageFraction },
                                         color = dColor,
-                                        trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                        trackColor = androidx.compose.ui.graphics.Color(0xFF1D2638),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(6.dp)
+                                            .height(7.dp)
                                             .clip(RoundedCornerShape(50))
                                     )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = String.format(Locale.US, "%.0f / %.0f GB", disk.usedGb, disk.totalGb),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            text = String.format(Locale.US, "%.0f GB free", disk.freeGb.coerceAtLeast(0f)),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                                    Text(
+                                        text = "${shortCap(disk.usedGb)} / ${shortCap(disk.totalGb)}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
                                 }
                             }
                         }
-                        if (server.disks.size > 3) {
-                            Text(
-                                text = if (disksExpanded) "Show fewer drives ▴" else "Show all ${server.disks.size} drives ▾",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.clickable { disksExpanded = !disksExpanded }
-                            )
-                        }
+                    }
+                    if (server.disks.size > 3) {
+                        Text(
+                            text = if (disksExpanded) "Show fewer drives ▴" else "Show all ${server.disks.size} drives ▾",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = androidx.compose.ui.graphics.Color(0xFF38BDF8),
+                            modifier = Modifier.clickable { disksExpanded = !disksExpanded }
+                        )
                     }
                 } else {
                     Text(

@@ -2,6 +2,14 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [5.0.0] - 2026-12-27
+### Redesigned (Obsidian Bento v5.0)
+- **Settings Hub Full Obsidian Redesign (`ServerConfigSheet.kt`)**: Deep `#07090F` obsidian canvas, **Hero Server Status card** (`MGS`, URL, `● Online • Agent vX.Y.Z`, `Test Connection` + `Update Agent` pills), grouped inset frosted bento cards with **36dp tinted icon squircles**, inset hairline dividers, and inline status pills (`● Active`, `● On`, `Material You`).
+- **16-Bar Illuminated GPU Equalizer Card (`OverviewTab.kt`)**: Replaced the plain progress bar and awkward chip underneath with a symmetrical **16-bar cyan/teal equalizer meter** and an inline **`N app(s) ›`** pill in the header opening a **GPU Details** sheet listing all attached/active containers.
+- **3-Column Elevated Storage Sub-Cards (`ServerOverviewCard.kt`)**: Replaced stacked drive rows with 3 side-by-side frosted sub-cards (`/`, `drive1`, `cloud`), filesystem pills, bold `%`, thick glowing bars, total used/capacity headline, and a clickable **`● SMART Passed`** emerald pill.
+- **Redesigned `Data Usage` Dialog (`OverviewTab.kt`)**: Frosted Obsidian modal with `Set Limit` pill, **3 KPI pills** (`Today` / `7 Days` / `Month`), Download/Upload legend, **`Services | LAN Devices`** segmented tabs, and proportional **Sky Cyan / Soft Indigo** split bars.
+- **Horizontal `Uptime Kuma` Pills & 2-Column `Bookmarks` Grid (`OverviewTab.kt`, `BookmarksCard.kt`)**: Compact side-by-side status pills and quick-launch tiles keeping Overview calm and scannable.
+
 ## [4.5.0] - 2026-12-27
 ### Added & Redesigned
 - **Full-Screen Categorized Settings Hub (Option A)**: Replaced the long scrollable Settings bottom sheet with a clean full-screen **Settings** hub featuring grouped bento rows (**Connection & Agent**, **Alerts & Webhooks**, **Backups & Recovery**, **Security & Appearance**, **About & App Updates**) and focused sub-pages with back navigation.

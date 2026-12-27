@@ -682,7 +682,7 @@ internal fun LazyListScope.overviewTabItems(
                                                         .clip(RoundedCornerShape(50))
                                                 )
                                                 Text(
-                                                    text = "${(frac * 100).toInt()}% of ${u.capGb.toInt()} GB ISP cap • Tap for breakdown",
+                                                    text = "${(frac * 100).toInt()}% of ${if (u.capGb >= 1000.0) "${"%.2f".format(u.capGb / 1024.0)} TB" else "${u.capGb.toInt()} GB"} ›",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -720,59 +720,174 @@ internal fun LazyListScope.overviewTabItems(
                                         )
                                     }
                                     if (showDetailDialog) {
-                                        androidx.compose.material3.AlertDialog(
+                                        var usageTab by remember { mutableStateOf("services") }
+                                        val sky = androidx.compose.ui.graphics.Color(0xFF38BDF8)
+                                        val indigo = androidx.compose.ui.graphics.Color(0xFF818CF8)
+                                        androidx.compose.ui.window.Dialog(
                                             onDismissRequest = { showDetailDialog = false },
-                                            title = { Text("Data Usage Breakdown") },
-                                            text = {
-                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    Text(
-                                                        text = "Today: ${"%.2f".format(u.todayRxGb + u.todayTxGb)} GB • 7d: ${"%.1f".format(u.days7RxGb + u.days7TxGb)} GB • Month: ${"%.2f".format(u.monthTotalGb)} GB",
-                                                        style = MaterialTheme.typography.bodySmall
-                                                    )
-                                                    Text(
-                                                        text = "Download (sky): ${"%.2f".format(u.monthRxGb)} GB • Upload (indigo): ${"%.2f".format(u.monthTxGb)} GB",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                    if (u.services.isEmpty()) {
-                                                        Text("No per-service usage recorded yet (updates every 60s).", style = MaterialTheme.typography.bodySmall)
-                                                    } else {
-                                                        Text("Top Services (This Month)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                                                        u.services.take(8).forEach { s ->
-                                                            Row(
-                                                                modifier = Modifier.fillMaxWidth(),
-                                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+                                        ) {
+                                            androidx.compose.material3.Surface(
+                                                color = androidx.compose.ui.graphics.Color(0xFF0A0F1B),
+                                                shape = RoundedCornerShape(24.dp),
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1F94A3B8)),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 24.dp)
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(18.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            "Data Usage",
+                                                            style = MaterialTheme.typography.titleLarge,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = androidx.compose.ui.graphics.Color.White
+                                                        )
+                                                        Row(
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            androidx.compose.material3.Surface(
+                                                                color = androidx.compose.ui.graphics.Color(0xFF161E30),
+                                                                shape = RoundedCornerShape(50),
+                                                                border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1F94A3B8)),
+                                                                modifier = Modifier.clickable {
+                                                                    showDetailDialog = false
+                                                                    showCapDialog = true
+                                                                }
                                                             ) {
-                                                                Text(s.id, style = MaterialTheme.typography.bodySmall, maxLines = 1, modifier = Modifier.weight(1f))
                                                                 Text(
-                                                                    "↓ ${"%.2f".format(s.monthRxGb)} • ↑ ${"%.2f".format(s.monthTxGb)} GB",
-                                                                    style = MaterialTheme.typography.labelSmall
+                                                                    "Set Limit",
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = sky,
+                                                                    fontWeight = FontWeight.SemiBold,
+                                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                                                 )
+                                                            }
+                                                            TextButton(onClick = { showDetailDialog = false }) { Text("Done") }
+                                                        }
+                                                    }
+                                                    // 3 KPI pills
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        listOf(
+                                                            "Today" to "${"%.1f".format(u.todayRxGb + u.todayTxGb)} GB",
+                                                            "7 Days" to "${"%.1f".format(u.days7RxGb + u.days7TxGb)} GB",
+                                                            "Month" to "${"%.1f".format(u.monthTotalGb)} GB"
+                                                        ).forEach { (lbl, v) ->
+                                                            androidx.compose.material3.Surface(
+                                                                color = androidx.compose.ui.graphics.Color(0xFF121A2B),
+                                                                shape = RoundedCornerShape(14.dp),
+                                                                border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1A94A3B8)),
+                                                                modifier = Modifier.weight(1f)
+                                                            ) {
+                                                                Column(
+                                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                                ) {
+                                                                    Text(lbl, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                    Text(v, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold)
+                                                                }
                                                             }
                                                         }
                                                     }
-                                                    val lan = uiState.lanDevicesStatus
-                                                    if (lan.configured && lan.devices.isNotEmpty()) {
-                                                        Text("Network Devices (ntopng)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                                                        lan.devices.take(8).forEach { d ->
-                                                            Row(
-                                                                modifier = Modifier.fillMaxWidth(),
-                                                                horizontalArrangement = Arrangement.SpaceBetween
-                                                            ) {
-                                                                Text(d.hostname.ifBlank { d.ip }, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                                                Text(
-                                                                    if (d.totalGb >= 1.0) "${"%.2f".format(d.totalGb)} GB" else "${(d.totalGb * 1024).toInt()} MB",
-                                                                    style = MaterialTheme.typography.labelSmall
-                                                                )
+                                                    // Legend row
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                        Text("● Download ${"%.2f".format(u.monthRxGb)} GB", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = sky)
+                                                        Text("● Upload ${"%.2f".format(u.monthTxGb)} GB", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = indigo)
+                                                    }
+                                                    // Segmented toggle
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        FilterChip(
+                                                            selected = usageTab == "services",
+                                                            onClick = { usageTab = "services" },
+                                                            label = { Text("Services (${u.services.size})") }
+                                                        )
+                                                        if (uiState.lanDevicesStatus.configured) {
+                                                            FilterChip(
+                                                                selected = usageTab == "lan",
+                                                                onClick = { usageTab = "lan" },
+                                                                label = { Text("LAN Devices (${uiState.lanDevicesStatus.devices.size})") }
+                                                            )
+                                                        }
+                                                    }
+                                                    // List card
+                                                    androidx.compose.material3.Surface(
+                                                        color = androidx.compose.ui.graphics.Color(0xFF101624),
+                                                        shape = RoundedCornerShape(16.dp),
+                                                        border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1A94A3B8)),
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        Column(
+                                                            modifier = Modifier.padding(12.dp),
+                                                            verticalArrangement = Arrangement.spacedBy(9.dp)
+                                                        ) {
+                                                            if (usageTab == "services") {
+                                                                if (u.services.isEmpty()) {
+                                                                    Text("No per-service usage recorded yet (updates every 60s).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                } else {
+                                                                    val maxS = u.services.maxOf { it.monthTotalGb }.coerceAtLeast(0.001)
+                                                                    u.services.take(8).forEach { s ->
+                                                                        val rxF = (s.monthRxGb / maxS).toFloat().coerceIn(0f, 1f)
+                                                                        val txF = (s.monthTxGb / maxS).toFloat().coerceIn(0f, 1f)
+                                                                        val remF = (1f - rxF - txF).coerceAtLeast(0f)
+                                                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                                                Text(s.id, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
+                                                                                Text("↓ ${"%.2f".format(s.monthRxGb)} • ↑ ${"%.2f".format(s.monthTxGb)} GB", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                            }
+                                                                            Row(
+                                                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(androidx.compose.ui.graphics.Color(0xFF1D2638)),
+                                                                                horizontalArrangement = Arrangement.spacedBy(1.dp)
+                                                                            ) {
+                                                                                if (rxF > 0f) androidx.compose.foundation.layout.Box(Modifier.fillMaxHeight().weight(rxF.coerceAtLeast(0.01f)).background(sky))
+                                                                                if (txF > 0f) androidx.compose.foundation.layout.Box(Modifier.fillMaxHeight().weight(txF.coerceAtLeast(0.01f)).background(indigo))
+                                                                                if (remF > 0.001f) Spacer(Modifier.weight(remF))
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            } else {
+                                                                val devs = uiState.lanDevicesStatus.devices
+                                                                if (devs.isEmpty()) {
+                                                                    Text("No active LAN devices reported.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                } else {
+                                                                    val maxD = devs.maxOf { it.totalGb }.coerceAtLeast(0.001)
+                                                                    devs.take(8).forEach { d ->
+                                                                        val rxF = (d.rxGb / maxD).toFloat().coerceIn(0f, 1f)
+                                                                        val txF = (d.txGb / maxD).toFloat().coerceIn(0f, 1f)
+                                                                        val remF = (1f - rxF - txF).coerceAtLeast(0f)
+                                                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                                                Text((if (d.active) "● " else "○ ") + d.hostname.ifBlank { d.ip }, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                                                                Text(if (d.totalGb >= 1.0) "${"%.2f".format(d.totalGb)} GB" else "${(d.totalGb * 1024).toInt()} MB", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                            }
+                                                                            Row(
+                                                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(androidx.compose.ui.graphics.Color(0xFF1D2638)),
+                                                                                horizontalArrangement = Arrangement.spacedBy(1.dp)
+                                                                            ) {
+                                                                                if (rxF > 0f) androidx.compose.foundation.layout.Box(Modifier.fillMaxHeight().weight(rxF.coerceAtLeast(0.01f)).background(sky))
+                                                                                if (txF > 0f) androidx.compose.foundation.layout.Box(Modifier.fillMaxHeight().weight(txF.coerceAtLeast(0.01f)).background(indigo))
+                                                                                if (remF > 0.001f) Spacer(Modifier.weight(remF))
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
                                                             }
                                                         }
                                                     }
                                                 }
-                                            },
-                                            confirmButton = {
-                                                TextButton(onClick = { showDetailDialog = false }) { Text("Close") }
                                             }
-                                        )
+                                        }
                                     }
                                 }
                                 "kuma" -> {
@@ -808,26 +923,33 @@ internal fun LazyListScope.overviewTabItems(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             } else {
-                                                km.monitors.forEach { m ->
-                                                    val isUp = m.status == "up"
-                                                    Row(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.SpaceBetween
-                                                    ) {
-                                                        Text(m.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                                                        val stats = buildString {
-                                                            if (m.pingMs != null) append("${m.pingMs}ms")
-                                                            if (m.uptime24h != null) {
-                                                                if (isNotEmpty()) append(" • ")
-                                                                append("${"%.1f".format(m.uptime24h)}%")
+                                                androidx.compose.foundation.layout.FlowRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    km.monitors.forEach { m ->
+                                                        val isUp = m.status == "up"
+                                                        val dotCol = if (isUp) androidx.compose.ui.graphics.Color(0xFF34D399) else io.github.mgs1994.nodevigil.ui.theme.StatusColors.stopped
+                                                        val stat = if (m.pingMs != null) "${m.pingMs}ms" else if (m.uptime24h != null) "${"%.1f".format(m.uptime24h)}%" else m.status.uppercase()
+                                                        androidx.compose.material3.Surface(
+                                                            color = androidx.compose.ui.graphics.Color(0xFF161E30),
+                                                            shape = RoundedCornerShape(50),
+                                                            border = androidx.compose.foundation.BorderStroke(1.dp, io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedBorder)
+                                                        ) {
+                                                            Row(
+                                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                                verticalAlignment = Alignment.CenterVertically
+                                                            ) {
+                                                                androidx.compose.foundation.layout.Box(
+                                                                    modifier = Modifier
+                                                                        .size(7.dp)
+                                                                        .background(dotCol, CircleShape)
+                                                                )
+                                                                Text(m.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                                                                Text(stat, style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = dotCol)
                                                             }
-                                                            if (isEmpty()) append(m.status.uppercase())
                                                         }
-                                                        Text(
-                                                            text = stats,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = if (isUp) io.github.mgs1994.nodevigil.ui.theme.StatusColors.running else io.github.mgs1994.nodevigil.ui.theme.StatusColors.stopped
-                                                        )
                                                     }
                                                 }
                                             }
@@ -1059,15 +1181,20 @@ internal fun LazyListScope.overviewTabItems(
                                 "gpu" -> {
                                     uiState.server?.gpu?.let { g ->
                                         val util = (g.utilPercent ?: 0f).coerceIn(0f, 100f)
+                                        var showGpuSheet by remember { mutableStateOf(false) }
+                                        val totalBars = 16
+                                        val litBars = kotlin.math.ceil((util / 100f) * totalBars).toInt().coerceIn(0, totalBars)
                                         androidx.compose.material3.Surface(
                                             color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedCardBg,
                                             shape = RoundedCornerShape(20.dp),
                                             border = androidx.compose.foundation.BorderStroke(1.dp, io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedBorder),
-                                            modifier = Modifier.fillMaxWidth()
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { showGpuSheet = true }
                                         ) {
                                             Column(
                                                 modifier = Modifier.padding(16.dp),
-                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                verticalArrangement = Arrangement.spacedBy(12.dp)
                                             ) {
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
@@ -1075,68 +1202,125 @@ internal fun LazyListScope.overviewTabItems(
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Column(modifier = Modifier.weight(1f)) {
-                                                        Text("GPU • ${g.vendor}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                                        Text(g.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                                        Text(
+                                                            "GPU",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                        Text(
+                                                            "${g.vendor} GPU",
+                                                            style = MaterialTheme.typography.titleMedium,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
                                                     }
-                                                    Text(
-                                                        "${util.toInt()}%",
-                                                        style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                                                        color = androidx.compose.ui.graphics.Color(0xFF38BDF8),
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                }
-                                                androidx.compose.material3.LinearProgressIndicator(
-                                                    progress = { util / 100f },
-                                                    color = androidx.compose.ui.graphics.Color(0xFF38BDF8),
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(7.dp)
-                                                        .clip(RoundedCornerShape(50))
-                                                )
-                                                val meta = buildString {
-                                                    if (g.memoryTotalMb != null) append("VRAM ${(g.memoryUsedMb ?: 0f).toInt()} / ${g.memoryTotalMb.toInt()} MB")
-                                                    if (g.tempC != null) {
-                                                        if (isNotEmpty()) append(" • ")
-                                                        append("${g.tempC.toInt()}°C")
-                                                    }
-                                                    if (g.powerW != null) {
-                                                        if (isNotEmpty()) append(" • ")
-                                                        append("${g.powerW.toInt()}W")
-                                                    }
-                                                }
-                                                if (meta.isNotBlank()) {
-                                                    Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                }
-                                                if (g.services.isNotEmpty()) {
-                                                    androidx.compose.foundation.layout.FlowRow(
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
                                                     ) {
-                                                        g.services.forEach { gs ->
-                                                            val isActive = gs.state == "active"
-                                                            val accent = if (isActive) androidx.compose.ui.graphics.Color(0xFF38BDF8) else MaterialTheme.colorScheme.onSurfaceVariant
-                                                            val label = when {
-                                                                gs.memoryMb != null -> "${gs.name} • ${gs.memoryMb.toInt()} MB"
-                                                                gs.engine.isNotBlank() -> "${gs.name} • ${gs.engine}"
-                                                                isActive -> "${gs.name} • active"
-                                                                else -> "${gs.name} • passthrough"
-                                                            }
+                                                        if (g.services.isNotEmpty()) {
                                                             androidx.compose.material3.Surface(
+                                                                color = androidx.compose.ui.graphics.Color(0xFF161E30),
                                                                 shape = RoundedCornerShape(50),
-                                                                color = accent.copy(alpha = 0.12f),
-                                                                border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.28f))
+                                                                border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1F94A3B8))
                                                             ) {
                                                                 Text(
-                                                                    text = if (isActive) "● $label" else "○ $label",
+                                                                    text = "${g.services.size} ${if (g.services.size == 1) "app" else "apps"} ›",
                                                                     style = MaterialTheme.typography.labelSmall,
-                                                                    color = if (isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                                                    color = androidx.compose.ui.graphics.Color(0xFF38BDF8),
+                                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                                                 )
                                                             }
                                                         }
+                                                        Text(
+                                                            "${util.toInt()}%",
+                                                            style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                                                            color = androidx.compose.ui.graphics.Color(0xFF38BDF8),
+                                                            fontWeight = FontWeight.Bold
+                                                        )
                                                     }
                                                 }
+                                                // Clean 16-bar illuminated equalizer frequency meter
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(22.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    for (i in 0 until totalBars) {
+                                                        val isLit = i < litBars
+                                                        val barCol = if (isLit) {
+                                                            if (i % 2 == 0) androidx.compose.ui.graphics.Color(0xFF38BDF8)
+                                                            else androidx.compose.ui.graphics.Color(0xFF2DD4BF)
+                                                        } else {
+                                                            androidx.compose.ui.graphics.Color(0xFF1D2638)
+                                                        }
+                                                        androidx.compose.foundation.layout.Box(
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .fillMaxHeight()
+                                                                .background(barCol, RoundedCornerShape(4.dp))
+                                                        )
+                                                    }
+                                                }
+                                                val meta = buildString {
+                                                    append(g.name)
+                                                    if (g.memoryTotalMb != null) append(" • ${(g.memoryUsedMb ?: 0f).toInt()}/${g.memoryTotalMb.toInt()} MB")
+                                                    if (g.tempC != null) append(" • ${g.tempC.toInt()}°C")
+                                                    if (g.powerW != null) append(" • ${g.powerW.toInt()}W")
+                                                }
+                                                Text(
+                                                    meta,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
                                             }
+                                        }
+                                        if (showGpuSheet) {
+                                            androidx.compose.material3.AlertDialog(
+                                                onDismissRequest = { showGpuSheet = false },
+                                                title = { Text("${g.vendor} GPU Details") },
+                                                text = {
+                                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        Text(g.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                        Text("Utilization: ${util.toInt()}%", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                                        if (g.services.isEmpty()) {
+                                                            Text("No containers attached to this GPU.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                        } else {
+                                                            HorizontalDivider()
+                                                            Text("Attached Services", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                                            g.services.forEach { gs ->
+                                                                val isAct = gs.state == "active"
+                                                                val tag = when {
+                                                                    gs.memoryMb != null -> "${gs.memoryMb.toInt()} MB"
+                                                                    gs.engine.isNotBlank() -> gs.engine
+                                                                    else -> gs.state
+                                                                }
+                                                                Row(
+                                                                    modifier = Modifier.fillMaxWidth(),
+                                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                                ) {
+                                                                    Text(
+                                                                        (if (isAct) "● " else "○ ") + gs.name,
+                                                                        style = MaterialTheme.typography.bodySmall,
+                                                                        fontWeight = FontWeight.Medium
+                                                                    )
+                                                                    Text(
+                                                                        tag,
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = if (isAct) androidx.compose.ui.graphics.Color(0xFF38BDF8) else MaterialTheme.colorScheme.onSurfaceVariant
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                confirmButton = {
+                                                    TextButton(onClick = { showGpuSheet = false }) { Text("Close") }
+                                                }
+                                            )
                                         }
                                     }
                                 }

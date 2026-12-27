@@ -1,5 +1,11 @@
 package io.github.mgs1994.nodevigil.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -156,8 +162,17 @@ fun ServerConfigSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        val obsidianBg = Color(0xFF07090F)
+        val bentoCardBg = Color(0xFF101624)
+        val bentoBorder = Color(0x1F94A3B8)
+        val sky = Color(0xFF38BDF8)
+        val indigo = Color(0xFF818CF8)
+        val emerald = Color(0xFF34D399)
+        val amber = Color(0xFFF59E0B)
+        val slate = Color(0xFF94A3B8)
+
         Surface(
-            color = MaterialTheme.colorScheme.background,
+            color = obsidianBg,
             modifier = Modifier.fillMaxSize()
         ) {
             Column(
@@ -170,97 +185,320 @@ fun ServerConfigSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         if (activeSection != null) {
-                            IconButton(onClick = { activeSection = null }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Back"
-                                )
+                            Surface(
+                                color = bentoCardBg,
+                                shape = CircleShape,
+                                border = BorderStroke(1.dp, bentoBorder),
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                IconButton(onClick = { activeSection = null }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Back",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                         Text(
                             text = activeSection?.let { sectionTitles[it] } ?: "Settings",
                             style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(start = if (activeSection == null) 8.dp else 0.dp)
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
                         )
                     }
-                    IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close")
+                    Surface(
+                        color = bentoCardBg,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, bentoBorder),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
-                HorizontalDivider(color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedBorder)
 
                 if (activeSection == null) {
+                    @Composable
+                    fun SettingRow(
+                        badgeText: String,
+                        badgeColor: Color,
+                        title: String,
+                        trailingText: String = "",
+                        trailingPillColor: Color? = null,
+                        onClick: () -> Unit
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onClick)
+                                .padding(horizontal = 14.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .background(badgeColor.copy(alpha = 0.14f), RoundedCornerShape(11.dp))
+                            ) {
+                                Text(
+                                    text = badgeText,
+                                    color = badgeColor,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFFE2E8F0),
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (trailingText.isNotBlank()) {
+                                if (trailingPillColor != null) {
+                                    Surface(
+                                        color = trailingPillColor.copy(alpha = 0.14f),
+                                        shape = RoundedCornerShape(50),
+                                        border = BorderStroke(1.dp, trailingPillColor.copy(alpha = 0.30f))
+                                    ) {
+                                        Text(
+                                            text = trailingText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = trailingPillColor,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = trailingText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = slate
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "›",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = Color(0xFF64748B)
+                            )
+                        }
+                    }
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .padding(bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        val connSub = if (useDemoMode) "Demo Mode active" else (normalizedUrl.ifBlank { sshHost.ifBlank { "Tap to configure" } })
-                        val rows = listOf(
-                            Triple("connection", "Connection & Agent", connSub),
-                            Triple("alerts", "Alerts & Webhooks", "Telegram, ntfy, Discord, thresholds & quiet hours"),
-                            Triple("backups", "Backups & Recovery", "Scheduled /config backups & snapshot manager"),
-                            Triple("security", "Security & Appearance", "WoL, biometrics, Material You & NV1 export"),
-                            Triple("about", "About & App Updates", "Installed v$currentAppVersion")
-                        )
-                        rows.forEach { (key, title, subtitle) ->
-                            Surface(
-                                color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedCardBg,
-                                shape = RoundedCornerShape(18.dp),
-                                border = BorderStroke(1.dp, io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedBorder),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { activeSection = key }
+                        // Hero Server Status Card
+                        Surface(
+                            color = bentoCardBg,
+                            shape = RoundedCornerShape(20.dp),
+                            border = BorderStroke(1.dp, bentoBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(46.dp)
+                                            .background(sky.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
                                     ) {
+                                        Text("▤", color = sky, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
-                                            text = title,
+                                            text = serverStatus?.name?.ifBlank { "NodeVigil" } ?: "NodeVigil",
                                             style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
                                         )
                                         Text(
-                                            text = subtitle,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            text = if (useDemoMode) "Demo Mode" else normalizedUrl.ifBlank { sshHost.ifBlank { "Not configured" } },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = slate,
                                             maxLines = 1
                                         )
+                                        val pillColor = if (serverStatus != null) emerald else amber
+                                        val pillText = if (serverStatus != null) {
+                                            "● Online • Agent v${serverStatus.agentVersion ?: "?"}"
+                                        } else if (useDemoMode) {
+                                            "● Demo"
+                                        } else {
+                                            "● Setup Needed"
+                                        }
+                                        Text(
+                                            text = pillText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = pillColor,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
                                     }
-                                    Text(
-                                        text = "›",
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(start = 12.dp)
-                                    )
+                                }
+                                if (connectionMode == io.github.mgs1994.nodevigil.data.repository.ConnectionMode.AGENT && !useDemoMode) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        if (onTestConnection != null) {
+                                            Surface(
+                                                color = Color(0xFF172033),
+                                                shape = RoundedCornerShape(50),
+                                                border = BorderStroke(1.dp, bentoBorder),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clickable(enabled = !isTestingConnection) { onTestConnection() }
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp)) {
+                                                    Text(
+                                                        text = if (isTestingConnection) "Testing…" else "Test Connection",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = Color(0xFFE2E8F0)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        if (onUpdateAgent != null && serverStatus?.readOnly != true) {
+                                            Surface(
+                                                color = sky.copy(alpha = 0.14f),
+                                                shape = RoundedCornerShape(50),
+                                                border = BorderStroke(1.dp, sky.copy(alpha = 0.30f)),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clickable(enabled = !isUpdatingAgent) { onUpdateAgent() }
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp)) {
+                                                    Text(
+                                                        text = if (isUpdatingAgent) "Updating…" else "Update Agent",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = sky,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
-                        if (connectionMode == io.github.mgs1994.nodevigil.data.repository.ConnectionMode.AGENT && onUpdateAgent != null && !useDemoMode && serverStatus?.readOnly != true) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            OutlinedButton(
-                                onClick = onUpdateAgent,
-                                enabled = !isUpdatingAgent,
+
+                        // CONNECTION Group
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                "CONNECTION",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF64748B),
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
+                            Surface(
+                                color = bentoCardBg,
+                                shape = RoundedCornerShape(20.dp),
+                                border = BorderStroke(1.dp, bentoBorder),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(if (isUpdatingAgent) "Updating Server Agent..." else "Update Server Agent Now (v${serverStatus?.agentVersion ?: "?"})")
+                                Column {
+                                    SettingRow("◈", sky, "Server Profiles", "${profiles.size.coerceAtLeast(1)} saved") {
+                                        activeSection = "connection"
+                                    }
+                                    HorizontalDivider(color = bentoBorder, modifier = Modifier.padding(start = 62.dp))
+                                    SettingRow(
+                                        "⇄", indigo, "Connection & Auth",
+                                        if (connectionMode == io.github.mgs1994.nodevigil.data.repository.ConnectionMode.SSH) "SSH" else "Agent"
+                                    ) { activeSection = "connection" }
+                                    HorizontalDivider(color = bentoBorder, modifier = Modifier.padding(start = 62.dp))
+                                    SettingRow("⚡", amber, "Wake-on-LAN", if (wolMac.isNotBlank()) "Configured" else "Not set") {
+                                        activeSection = "security"
+                                    }
+                                }
+                            }
+                        }
+
+                        // ALERTS & BACKUPS Group
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                "ALERTS & BACKUPS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF64748B),
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
+                            Surface(
+                                color = bentoCardBg,
+                                shape = RoundedCornerShape(20.dp),
+                                border = BorderStroke(1.dp, bentoBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column {
+                                    val whSet = !webhookConfig?.webhookUrl.isNullOrBlank()
+                                    SettingRow(
+                                        "◈", indigo, "Push Webhooks",
+                                        if (whSet) "● Active" else "Configure",
+                                        trailingPillColor = if (whSet) emerald else null
+                                    ) { activeSection = "alerts" }
+                                    HorizontalDivider(color = bentoBorder, modifier = Modifier.padding(start = 62.dp))
+                                    SettingRow(
+                                        "☾", amber, "Quiet Hours",
+                                        if (currentConfig.quietHoursEnabled) "● On" else "Off",
+                                        trailingPillColor = if (currentConfig.quietHoursEnabled) sky else null
+                                    ) { activeSection = "alerts" }
+                                    HorizontalDivider(color = bentoBorder, modifier = Modifier.padding(start = 62.dp))
+                                    SettingRow(
+                                        "⛨", emerald, "Backups & Restore",
+                                        if (backupSchedule?.enabled == true) "Every ${backupSchedule.intervalHours}h" else "Manual"
+                                    ) { activeSection = "backups" }
+                                }
+                            }
+                        }
+
+                        // APP & SYSTEM Group
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                "APP & SYSTEM",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF64748B),
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
+                            Surface(
+                                color = bentoCardBg,
+                                shape = RoundedCornerShape(20.dp),
+                                border = BorderStroke(1.dp, bentoBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column {
+                                    SettingRow(
+                                        "◐", indigo, "Appearance & Security",
+                                        if (dynamicColorsEnabled) "Material You" else "Obsidian"
+                                    ) { activeSection = "security" }
+                                    HorizontalDivider(color = bentoBorder, modifier = Modifier.padding(start = 62.dp))
+                                    SettingRow("↑", slate, "App Updates", "v$currentAppVersion") {
+                                        activeSection = "about"
+                                    }
+                                }
                             }
                         }
                     }
