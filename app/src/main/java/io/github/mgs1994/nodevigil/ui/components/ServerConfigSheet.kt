@@ -1,14 +1,22 @@
 package io.github.mgs1994.nodevigil.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -135,21 +143,136 @@ fun ServerConfigSheet(
         (connectionMode == io.github.mgs1994.nodevigil.data.repository.ConnectionMode.SSH && sshHost.isNotBlank() && sshUser.isNotBlank()) ||
         (connectionMode == io.github.mgs1994.nodevigil.data.repository.ConnectionMode.AGENT && (normalizedUrl.startsWith("http://") || normalizedUrl.startsWith("https://")))
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .imePadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+    var activeSection by remember { mutableStateOf<String?>(null) }
+    val sectionTitles = mapOf(
+        "connection" to "Connection & Agent",
+        "alerts" to "Alerts & Webhooks",
+        "backups" to "Backups & Recovery",
+        "security" to "Security & Appearance",
+        "about" to "About & Updates"
+    )
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.background,
+            modifier = Modifier.fillMaxSize()
         ) {
-            Text(
-                text = "Server Connection",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (activeSection != null) {
+                            IconButton(onClick = { activeSection = null }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back"
+                                )
+                            }
+                        }
+                        Text(
+                            text = activeSection?.let { sectionTitles[it] } ?: "Settings",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(start = if (activeSection == null) 8.dp else 0.dp)
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close")
+                    }
+                }
+                HorizontalDivider(color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedBorder)
+
+                if (activeSection == null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        val connSub = if (useDemoMode) "Demo Mode active" else (normalizedUrl.ifBlank { sshHost.ifBlank { "Tap to configure" } })
+                        val rows = listOf(
+                            Triple("connection", "Connection & Agent", connSub),
+                            Triple("alerts", "Alerts & Webhooks", "Telegram, ntfy, Discord, thresholds & quiet hours"),
+                            Triple("backups", "Backups & Recovery", "Scheduled /config backups & snapshot manager"),
+                            Triple("security", "Security & Appearance", "WoL, biometrics, Material You & NV1 export"),
+                            Triple("about", "About & App Updates", "Installed v$currentAppVersion")
+                        )
+                        rows.forEach { (key, title, subtitle) ->
+                            Surface(
+                                color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedCardBg,
+                                shape = RoundedCornerShape(18.dp),
+                                border = BorderStroke(1.dp, io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { activeSection = key }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = title,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Text(
+                                        text = "›",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(start = 12.dp)
+                                    )
+                                }
+                            }
+                        }
+                        if (connectionMode == io.github.mgs1994.nodevigil.data.repository.ConnectionMode.AGENT && onUpdateAgent != null && !useDemoMode && serverStatus?.readOnly != true) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            OutlinedButton(
+                                onClick = onUpdateAgent,
+                                enabled = !isUpdatingAgent,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (isUpdatingAgent) "Updating Server Agent..." else "Update Server Agent Now (v${serverStatus?.agentVersion ?: "?"})")
+                            }
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (activeSection == "connection") {
 
             if (serverStatus != null && !currentConfig.useDemoMode && connectionMode == io.github.mgs1994.nodevigil.data.repository.ConnectionMode.AGENT) {
                 Surface(
@@ -642,6 +765,8 @@ fun ServerConfigSheet(
                 }
             }
 
+                        }
+                        if (activeSection == "backups") {
             if (connectionMode == io.github.mgs1994.nodevigil.data.repository.ConnectionMode.AGENT && onSaveBackupSchedule != null && !useDemoMode) {
                 var schedEnabled by remember(backupSchedule) { mutableStateOf(backupSchedule?.enabled ?: false) }
                 var schedInterval by remember(backupSchedule) { mutableStateOf(backupSchedule?.intervalHours ?: 24) }
@@ -709,6 +834,8 @@ fun ServerConfigSheet(
                 }
             }
 
+                        }
+                        if (activeSection == "alerts") {
             if (onSaveQuietHours != null) {
                 var qEnabled by remember(currentConfig) { mutableStateOf(currentConfig.quietHoursEnabled) }
                 var qStart by remember(currentConfig) { mutableIntStateOf(currentConfig.quietHoursStartHour) }
@@ -876,6 +1003,8 @@ fun ServerConfigSheet(
                 }
             }
 
+                        }
+                        if (activeSection == "connection") {
             if (connectionMode == io.github.mgs1994.nodevigil.data.repository.ConnectionMode.AGENT && onUpdateAgent != null && !useDemoMode && serverStatus?.readOnly != true) {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
@@ -896,7 +1025,8 @@ fun ServerConfigSheet(
                     Text(if (isUpdatingAgent) "Updating Agent..." else "Update Server Agent Now")
                 }
             }
-
+                        }
+                        if (activeSection == "security") {
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             Text(
                 text = "Wake-on-LAN & Security",
@@ -1113,6 +1243,8 @@ fun ServerConfigSheet(
                 )
             }
 
+                        }
+                        if (activeSection == "about") {
             if (io.github.mgs1994.nodevigil.BuildConfig.ENABLE_SELF_UPDATE) {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
@@ -1205,6 +1337,10 @@ fun ServerConfigSheet(
                     }
                 }
             }
+            }
+                        }
+                    }
+                }
             }
         }
     }

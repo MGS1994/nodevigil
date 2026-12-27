@@ -904,13 +904,21 @@ class SecurityRegressionTests(unittest.TestCase):
             },
             {
                 "ip": "192.168.1.42", "mac": "aa:00:00:00:00:04", "name": "I2405",
-                "is_localhost": True, "bytes": {"total": 2_200_000_000, "sent": 180_000_000, "recvd": 2_020_000_000},
+                "is_localhost": True, "is_broadcast_domain": True,
+                "bytes": {"total": 2_200_000_000, "sent": 180_000_000, "recvd": 2_020_000_000},
                 "thpt": {"bps": 12_500_000.0, "pps": 1200.0},
+            },
+            {
+                "ip": "192.168.1.33", "mac": "aa:00:00:00:00:05", "name": "$b6804cc0-1bb3-318b-d344-58d0071702e2 [Google TV]",
+                "is_localhost": True, "is_broadcast_domain": True,
+                "bytes": {"total": 16_908_493, "sent": 1_281_580, "recvd": 15_626_913},
+                "thpt": {"bps": 0.0, "pps": 0.0},
             },
         ]
         devs, sum_bps = server_agent._parse_ntopng_hosts(raw_hosts, {"byIp": {}, "byMac": {}}, host_ips={"192.168.1.7"})
-        self.assertEqual(len(devs), 1)
+        self.assertEqual(len(devs), 2)
         self.assertEqual(devs[0]["hostname"], "I2405")
+        self.assertEqual(devs[1]["hostname"], "Google TV")
         self.assertGreater(devs[0]["rxGb"], 1.8)
         self.assertGreater(devs[0]["txGb"], 0.1)
         self.assertEqual(devs[0]["rxMbps"], 12.5)

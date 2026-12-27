@@ -2,6 +2,15 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [4.5.0] - 2026-12-27
+### Added & Redesigned
+- **Full-Screen Categorized Settings Hub (Option A)**: Replaced the long scrollable Settings bottom sheet with a clean full-screen **Settings** hub featuring grouped bento rows (**Connection & Agent**, **Alerts & Webhooks**, **Backups & Recovery**, **Security & Appearance**, **About & App Updates**) and focused sub-pages with back navigation.
+- **Compact `Customize Overview` Dialog with Presets**: Replaced the cluttered inline layout mode with a sleek **`Customize`** button under a `Modules` header, featuring **1-tap presets** (`Minimal`, `Homelab`, `Full`), compact single-line reorder rows (`↑` / `↓`), and **Show / Hide** switches.
+### Fixed
+- **`ntopng 7.0` Empty LAN Devices Fix (`server_agent.py`)**: Removed the incorrect `is_broadcast_domain` exclusion (in `ntopng 7.0`, `is_broadcast_domain` is `true` for real Layer 2 LAN clients like `I2405` and `Google TV`).
+- **Cleaner Device Names (`server_agent.py`)**: Strips noisy mDNS/Cast UUID prefixes such as `$b6804cc0-... [Google TV]` → `Google TV`.
+- **Cleaner Overview Preview**: Caps the **Network Devices (LAN)** Overview card to the top 6 devices to keep Overview scannable.
+
 ## [4.4.1] - 2026-12-27
 ### Fixed
 - **`ntopng 7.0` Exact Field Parsing (`server_agent.py`)**: Fixed download bytes key (`bytes.recvd` instead of `rcvd`) so full device downloads show accurately in **Sky Cyan (`#38BDF8`)**, fixed live host throughput key (`thpt.bps`), and computed live **`LAN`** RX/TX Mbps from `interface/data.lua` `bytes_download` / `bytes_upload` deltas (falling back to `throughput_bps`).

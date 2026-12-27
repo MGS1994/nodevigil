@@ -344,44 +344,111 @@ internal fun LazyListScope.overviewTabItems(
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                var showCustomizeDialog by remember { mutableStateOf(false) }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (editMode) {
-                        TextButton(onClick = { viewModel.resetOverviewLayout() }) {
-                            Text("Reset")
-                        }
-                        Button(onClick = {
-                            editMode = false
-                            draggingTile = null
-                            dragOffsetY = 0f
-                        }) {
-                            Text("Done")
-                        }
-                    } else {
-                        TextButton(onClick = { editMode = true }) {
-                            Text("Edit Layout")
-                        }
+                    Text(
+                        text = "Modules",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(onClick = { showCustomizeDialog = true }) {
+                        Text("Customize")
                     }
                 }
 
-                if (editMode && hidden.any { it in knownKeys }) {
-                    androidx.compose.foundation.layout.FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        hidden.filter { it in knownKeys }.forEach { hk ->
-                            androidx.compose.material3.FilterChip(
-                                selected = false,
-                                onClick = {
-                                    viewModel.updateOverviewLayout(orderedKeys, hidden - hk)
-                                },
-                                label = { Text("+ ${tileLabels[hk] ?: hk}") }
-                            )
+                if (showCustomizeDialog) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { showCustomizeDialog = false },
+                        title = { Text("Customize Overview") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    "Presets",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = {
+                                            viewModel.updateOverviewLayout(
+                                                knownKeys,
+                                                setOf("bookmarks", "kuma", "lan_devices", "gpu")
+                                            )
+                                        },
+                                        label = { Text("Minimal") }
+                                    )
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = {
+                                            viewModel.updateOverviewLayout(
+                                                listOf("data_usage", "gpu", "kuma", "bookmarks", "lan_devices"),
+                                                setOf("lan_devices")
+                                            )
+                                        },
+                                        label = { Text("Homelab") }
+                                    )
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { viewModel.updateOverviewLayout(knownKeys, emptySet()) },
+                                        label = { Text("Full") }
+                                    )
+                                }
+                                HorizontalDivider()
+                                orderedKeys.forEachIndexed { rIdx, key ->
+                                    val isVisible = key !in hidden
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = tileLabels[key] ?: key,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(
+                                            enabled = rIdx > 0,
+                                            onClick = {
+                                                val next = orderedKeys.toMutableList()
+                                                val tmp = next[rIdx]
+                                                next[rIdx] = next[rIdx - 1]
+                                                next[rIdx - 1] = tmp
+                                                viewModel.updateOverviewLayout(next, hidden)
+                                            }
+                                        ) { Text("↑") }
+                                        TextButton(
+                                            enabled = rIdx < orderedKeys.lastIndex,
+                                            onClick = {
+                                                val next = orderedKeys.toMutableList()
+                                                val tmp = next[rIdx]
+                                                next[rIdx] = next[rIdx + 1]
+                                                next[rIdx + 1] = tmp
+                                                viewModel.updateOverviewLayout(next, hidden)
+                                            }
+                                        ) { Text("↓") }
+                                        androidx.compose.material3.Switch(
+                                            checked = isVisible,
+                                            onCheckedChange = { show ->
+                                                val nextHidden = if (show) hidden - key else hidden + key
+                                                viewModel.updateOverviewLayout(orderedKeys, nextHidden)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Button(onClick = { showCustomizeDialog = false }) { Text("Done") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { viewModel.resetOverviewLayout() }) { Text("Reset") }
                         }
-                    }
+                    )
                 }
 
                 orderedKeys.forEachIndexed { idx, tileKey ->
@@ -859,7 +926,7 @@ internal fun LazyListScope.overviewTabItems(
                                                 )
                                             } else {
                                                 val maxDev = lan.devices.maxOf { it.totalGb }.coerceAtLeast(0.001)
-                                                lan.devices.take(10).forEach { d ->
+                                                lan.devices.take(6).forEach { d ->
                                                     val rxF = (d.rxGb / maxDev).toFloat().coerceIn(0f, 1f)
                                                     val txF = (d.txGb / maxDev).toFloat().coerceIn(0f, 1f)
                                                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {

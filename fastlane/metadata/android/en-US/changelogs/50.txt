@@ -1,0 +1,4 @@
+- Redesigned Settings into a full-screen categorized hub (Connection & Agent, Alerts & Webhooks, Backups & Recovery, Security & Appearance, About & Updates)
+- Added compact Customize Overview dialog with 1-tap presets (Minimal, Homelab, Full), ↑/↓ reordering, and Show/Hide switches
+- Fixed ntopng 7.0 empty LAN device list (removed incorrect is_broadcast_domain exclusion)
+- Cleaned up noisy mDNS/Cast device names (e.g. "$uuid [Google TV]" -> "Google TV") and capped Overview preview to top 6 devices

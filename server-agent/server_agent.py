@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "4.4.1"
+AGENT_VERSION = "4.5.0"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -3759,7 +3759,7 @@ def _parse_ntopng_hosts(raw_list, leases, host_ips=None):
     for h in raw_list or []:
         if not isinstance(h, dict):
             continue
-        if h.get("is_broadcast") or h.get("is_multicast") or h.get("is_broadcast_domain"):
+        if h.get("is_broadcast") or h.get("is_multicast"):
             continue
         if h.get("is_localhost") is False:
             continue
@@ -3768,6 +3768,10 @@ def _parse_ntopng_hosts(raw_list, leases, host_ips=None):
             continue
         mac = str(h.get("mac") or "").strip().lower()
         raw_name = str(h.get("name") or "").strip()
+        # Clean noisy Cast/mDNS prefixes like "$b6804cc0-... [Google TV]" -> "Google TV"
+        m_bracket = re.match(r"^\$[0-9a-f-]{8,}\s*\[([^\]]+)\]$", raw_name, re.I)
+        if m_bracket:
+            raw_name = m_bracket.group(1).strip()
         friendly = leases["byIp"].get(ip) or leases["byMac"].get(mac) or raw_name or ip
         b_obj = h.get("bytes") if isinstance(h.get("bytes"), dict) else {}
         # ntopng 7.0 uses "recvd" (not "rcvd")
