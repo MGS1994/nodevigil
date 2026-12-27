@@ -832,6 +832,33 @@ class SecurityRegressionTests(unittest.TestCase):
                 self.assertEqual(len(summary["services"]), 1)
                 self.assertEqual(summary["services"][0]["id"], "jellyfin")
 
+    def test_v432_arrow_net_summary_and_raw_counters(self):
+        self.assertEqual(server_agent._parse_size_to_bytes("250MB ↓"), 250 * 1000 ** 2)
+        self.assertEqual(server_agent._parse_size_to_bytes("70MiB ↑"), 70 * 1024 ** 2)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = os.path.join(tmpdir, "history.db")
+            cap_path = os.path.join(tmpdir, "cap.json")
+            with mock.patch.object(server_agent, "_HISTORY_DB_PATH", db_path), \
+                 mock.patch.object(server_agent, "_DATA_USAGE_CONFIG_PATH", cap_path):
+                server_agent._init_history_db()
+                server_agent._SVC_NET_PREV.clear()
+                server_agent._prev_svc_net.clear()
+                server_agent._SVC_NET_LAST_TS = 0.0
+                server_agent._record_service_data_usage([{"id": "qbittorrent", "netSummary": "1.0GiB ↓ / 500MiB ↑"}])
+                server_agent._SVC_NET_LAST_TS = 0.0
+                server_agent._record_service_data_usage([{"id": "qbittorrent", "netSummary": "2.5GiB ↓ / 1.0GiB ↑"}])
+                # Raw counter path from get_stats_map()
+                server_agent._prev_svc_net["sonarr"] = (1.0, 100_000_000, 20_000_000)
+                server_agent._SVC_NET_LAST_TS = 0.0
+                server_agent._record_service_data_usage([{"id": "sonarr", "netSummary": ""}])
+                server_agent._prev_svc_net["sonarr"] = (3.0, 600_000_000, 120_000_000)
+                server_agent._SVC_NET_LAST_TS = 0.0
+                server_agent._record_service_data_usage([{"id": "sonarr", "netSummary": ""}])
+                summary = server_agent.get_network_usage_summary()
+                ids = {s["id"] for s in summary["services"]}
+                self.assertIn("qbittorrent", ids)
+                self.assertIn("sonarr", ids)
+
 
 if __name__ == "__main__":
     unittest.main()

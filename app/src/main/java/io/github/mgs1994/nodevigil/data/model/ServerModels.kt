@@ -336,6 +336,15 @@ data class BookmarkProbe(
 )
 
 @Immutable
+data class GpuServiceUsage(
+    val name: String,
+    val pid: Int? = null,
+    val memoryMb: Float? = null,
+    val engine: String = "",
+    val state: String = "active"
+)
+
+@Immutable
 data class GpuInfo(
     val vendor: String = "",
     val name: String = "",
@@ -343,7 +352,8 @@ data class GpuInfo(
     val memoryUsedMb: Float? = null,
     val memoryTotalMb: Float? = null,
     val tempC: Float? = null,
-    val powerW: Float? = null
+    val powerW: Float? = null,
+    val services: List<GpuServiceUsage> = emptyList()
 )
 
 @Immutable

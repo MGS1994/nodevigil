@@ -524,39 +524,72 @@ internal fun LazyListScope.overviewTabItems(
                                                 )
                                             }
                                             if (u.daily.isNotEmpty()) {
-                                                val recent = u.daily.takeLast(14)
-                                                val maxDay = recent.maxOf { (it.rxGb + it.txGb) }.coerceAtLeast(0.01)
+                                                val dayMap = u.daily.associateBy { it.day }
+                                                val cal = java.util.Calendar.getInstance()
+                                                val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                                                val slots = (13 downTo 0).map { offset ->
+                                                    val c = cal.clone() as java.util.Calendar
+                                                    c.add(java.util.Calendar.DAY_OF_YEAR, -offset)
+                                                    val key = fmt.format(c.time)
+                                                    dayMap[key] ?: io.github.mgs1994.nodevigil.data.model.DailyDataUsage(key, 0.0, 0.0)
+                                                }
+                                                val maxDay = slots.maxOf { (it.rxGb + it.txGb) }.coerceAtLeast(0.01)
+                                                val rxBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                    listOf(
+                                                        androidx.compose.ui.graphics.Color(0xFF38BDF8),
+                                                        androidx.compose.ui.graphics.Color(0x7A38BDF8)
+                                                    )
+                                                )
+                                                val txBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                    listOf(
+                                                        androidx.compose.ui.graphics.Color(0xFF818CF8),
+                                                        androidx.compose.ui.graphics.Color(0x73818CF8)
+                                                    )
+                                                )
                                                 Row(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .height(44.dp),
-                                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                        .height(48.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                     verticalAlignment = Alignment.Bottom
                                                 ) {
-                                                    recent.forEach { d ->
+                                                    slots.forEach { d ->
                                                         val rxF = (d.rxGb / maxDay).toFloat().coerceIn(0f, 1f)
                                                         val txF = (d.txGb / maxDay).toFloat().coerceIn(0f, 1f)
                                                         Column(
                                                             modifier = Modifier
                                                                 .weight(1f)
                                                                 .fillMaxHeight(),
-                                                            verticalArrangement = Arrangement.Bottom
+                                                            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom),
+                                                            horizontalAlignment = Alignment.CenterHorizontally
                                                         ) {
-                                                            if (rxF > 0f) {
+                                                            if (rxF <= 0f && txF <= 0f) {
                                                                 androidx.compose.foundation.layout.Box(
                                                                     modifier = Modifier
-                                                                        .fillMaxWidth()
-                                                                        .height((rxF * 42f).coerceAtLeast(2f).dp)
-                                                                        .background(androidx.compose.ui.graphics.Color(0xFF38BDF8), RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
+                                                                        .width(12.dp)
+                                                                        .height(2.dp)
+                                                                        .background(
+                                                                            androidx.compose.ui.graphics.Color(0x2E94A3B8),
+                                                                            RoundedCornerShape(2.dp)
+                                                                        )
                                                                 )
-                                                            }
-                                                            if (txF > 0f) {
-                                                                androidx.compose.foundation.layout.Box(
-                                                                    modifier = Modifier
-                                                                        .fillMaxWidth()
-                                                                        .height((txF * 42f).coerceAtLeast(2f).dp)
-                                                                        .background(androidx.compose.ui.graphics.Color(0xFF10B981), RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp))
-                                                                )
+                                                            } else {
+                                                                if (rxF > 0f) {
+                                                                    androidx.compose.foundation.layout.Box(
+                                                                        modifier = Modifier
+                                                                            .width(14.dp)
+                                                                            .height((rxF * 42f).coerceAtLeast(3f).dp)
+                                                                            .background(rxBrush, RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 2.dp, bottomEnd = 2.dp))
+                                                                    )
+                                                                }
+                                                                if (txF > 0f) {
+                                                                    androidx.compose.foundation.layout.Box(
+                                                                        modifier = Modifier
+                                                                            .width(14.dp)
+                                                                            .height((txF * 42f).coerceAtLeast(3f).dp)
+                                                                            .background(txBrush, RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
+                                                                    )
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -625,7 +658,7 @@ internal fun LazyListScope.overviewTabItems(
                                                         style = MaterialTheme.typography.bodySmall
                                                     )
                                                     Text(
-                                                        text = "Download (cyan): ${"%.2f".format(u.monthRxGb)} GB • Upload (green): ${"%.2f".format(u.monthTxGb)} GB",
+                                                        text = "Download (sky): ${"%.2f".format(u.monthRxGb)} GB • Upload (indigo): ${"%.2f".format(u.monthTxGb)} GB",
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
@@ -819,6 +852,35 @@ internal fun LazyListScope.overviewTabItems(
                                                 }
                                                 if (meta.isNotBlank()) {
                                                     Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                                if (g.services.isNotEmpty()) {
+                                                    androidx.compose.foundation.layout.FlowRow(
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        g.services.forEach { gs ->
+                                                            val isActive = gs.state == "active"
+                                                            val accent = if (isActive) androidx.compose.ui.graphics.Color(0xFF38BDF8) else MaterialTheme.colorScheme.onSurfaceVariant
+                                                            val label = when {
+                                                                gs.memoryMb != null -> "${gs.name} • ${gs.memoryMb.toInt()} MB"
+                                                                gs.engine.isNotBlank() -> "${gs.name} • ${gs.engine}"
+                                                                isActive -> "${gs.name} • active"
+                                                                else -> "${gs.name} • passthrough"
+                                                            }
+                                                            androidx.compose.material3.Surface(
+                                                                shape = RoundedCornerShape(50),
+                                                                color = accent.copy(alpha = 0.12f),
+                                                                border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.28f))
+                                                            ) {
+                                                                Text(
+                                                                    text = if (isActive) "● $label" else "○ $label",
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = if (isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }

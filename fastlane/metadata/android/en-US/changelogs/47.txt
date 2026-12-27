@@ -1,0 +1,4 @@
+- Fixed per-service Data Usage recording (now uses raw container RX/TX byte counters and tolerates ↓/↑ arrows)
+- Redesigned Data Usage chart with Sky Cyan (Download) + Soft Indigo (Upload) palette, vertical fade, rounded caps, and fixed 14-day slots
+- Faster live GPU refresh (1.5s cache TTL + Intel gt_act_freq_mhz support)
+- Added active GPU services detection (Intel/AMD /dev/dri + NVIDIA compute apps with non-root passthrough fallback) on Android and :8085 Command Deck

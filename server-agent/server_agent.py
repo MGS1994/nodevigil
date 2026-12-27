@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "4.3.1"
+AGENT_VERSION = "4.3.2"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -3188,14 +3188,140 @@ _DATA_USAGE_LOCK = threading.Lock()
 
 
 _GPU_CACHE = (0.0, None)
+_GPU_SVC_CACHE = (0.0, [])
+_DOCKER_ID_NAME_CACHE = (0.0, {})
 _SVC_NET_PREV = {}
 _SVC_NET_LAST_TS = 0.0
+
+
+def _get_docker_id_to_name_map():
+    global _DOCKER_ID_NAME_CACHE
+    now = time.time()
+    if now - _DOCKER_ID_NAME_CACHE[0] < 15.0:
+        return _DOCKER_ID_NAME_CACHE[1]
+    mapping = {}
+    rc, out, _ = run_cmd(["docker", "ps", "--no-trunc", "--format", "{{.ID}}\t{{.Names}}"], timeout=4)
+    if rc == 0 and out:
+        for line in out.splitlines():
+            parts = line.split("\t", 1)
+            if len(parts) == 2 and parts[0].strip() and parts[1].strip():
+                mapping[parts[0].strip()] = parts[1].strip()
+    _DOCKER_ID_NAME_CACHE = (now, mapping)
+    return mapping
+
+
+def _pid_to_container_name(pid, id_map):
+    try:
+        with open(f"/proc/{pid}/cgroup", "r", encoding="utf-8", errors="ignore") as f:
+            cg = f.read()
+        for m in re.finditer(r"([0-9a-f]{64})", cg):
+            cid = m.group(1)
+            if cid in id_map:
+                return id_map[cid]
+    except Exception:
+        pass
+    return None
+
+
+def _get_gpu_services(vendor):
+    global _GPU_SVC_CACHE
+    now = time.time()
+    if now - _GPU_SVC_CACHE[0] < 3.0:
+        return _GPU_SVC_CACHE[1]
+    results = []
+    seen = set()
+    id_map = _get_docker_id_to_name_map()
+    if vendor == "NVIDIA" and shutil.which("nvidia-smi"):
+        rc, out, _ = run_cmd(
+            ["nvidia-smi", "--query-compute-apps=pid,process_name,used_memory", "--format=csv,noheader,nounits"],
+            timeout=3,
+        )
+        if rc == 0 and out.strip():
+            for line in out.strip().splitlines():
+                parts = [p.strip() for p in line.split(",")]
+                if len(parts) < 3:
+                    continue
+                try:
+                    pid = int(parts[0])
+                except Exception:
+                    continue
+                cname = _pid_to_container_name(pid, id_map) or os.path.basename(parts[1] or f"pid-{pid}")
+                try:
+                    mem_mb = round(float(parts[2]), 1)
+                except Exception:
+                    mem_mb = None
+                key = (cname, "active")
+                if key in seen:
+                    continue
+                seen.add(key)
+                results.append({"name": cname, "pid": pid, "memoryMb": mem_mb, "engine": "", "state": "active"})
+    elif vendor in ("Intel", "AMD") and os.path.isdir("/proc"):
+        had_fd_access = False
+        try:
+            for entry in os.listdir("/proc"):
+                if not entry.isdigit():
+                    continue
+                pid = int(entry)
+                fd_dir = f"/proc/{pid}/fd"
+                try:
+                    fds = os.listdir(fd_dir)
+                    had_fd_access = True
+                except Exception:
+                    continue
+                dri_fd = None
+                for fd in fds:
+                    try:
+                        target = os.readlink(f"{fd_dir}/{fd}")
+                    except Exception:
+                        continue
+                    if "/dev/dri/renderD" in target or "/dev/dri/card" in target:
+                        dri_fd = fd
+                        break
+                if dri_fd is None:
+                    continue
+                cname = _pid_to_container_name(pid, id_map)
+                if not cname:
+                    continue
+                engine = ""
+                try:
+                    with open(f"/proc/{pid}/fdinfo/{dri_fd}", "r", encoding="utf-8", errors="ignore") as f:
+                        finfo = f.read()
+                    for eng in ("video", "video-enhance", "render", "compute"):
+                        m = re.search(rf"drm-engine-{eng}:\s*([0-9]+)", finfo)
+                        if m and int(m.group(1)) > 0:
+                            engine = eng
+                            break
+                except Exception:
+                    pass
+                key = (cname, "active")
+                if key in seen:
+                    continue
+                seen.add(key)
+                results.append({"name": cname, "pid": pid, "memoryMb": None, "engine": engine, "state": "active"})
+        except Exception:
+            pass
+        # Non-root fallback: list running containers with /dev/dri passed through
+        if not results and id_map:
+            rc, out, _ = run_cmd(
+                ["docker", "inspect", "--format", "{{.Name}}\t{{range .HostConfig.Devices}}{{.PathOnHost}} {{end}}"] + list(id_map.keys())[:40],
+                timeout=4,
+            )
+            if rc == 0 and out:
+                for line in out.splitlines():
+                    parts = line.split("\t", 1)
+                    if len(parts) == 2 and "/dev/dri" in parts[1]:
+                        cname = parts[0].strip().lstrip("/")
+                        if cname and (cname, "passthrough") not in seen:
+                            seen.add((cname, "passthrough"))
+                            results.append({"name": cname, "pid": None, "memoryMb": None, "engine": "", "state": "passthrough"})
+    _GPU_SVC_CACHE = (now, results)
+    return results
 
 
 def get_gpu_status():
     global _GPU_CACHE
     now = time.time()
-    if now - _GPU_CACHE[0] < 5.0:
+    if now - _GPU_CACHE[0] < 1.5:
         return _GPU_CACHE[1]
     gpu = None
     # 1. NVIDIA (nvidia-smi)
@@ -3251,16 +3377,18 @@ def get_gpu_status():
                     break
         except Exception:
             pass
-    # 3. Intel iGPU sysfs frequency ratio fallback
+    # 3. Intel iGPU sysfs frequency ratio (prefer gt_act_freq_mhz for burst responsiveness)
     if gpu is None and os.path.isdir("/sys/class/drm"):
         try:
             for entry in sorted(os.listdir("/sys/class/drm")):
                 if not re.match(r"^card\d+$", entry):
                     continue
+                act_p = os.path.join("/sys/class/drm", entry, "gt_act_freq_mhz")
                 cur_p = os.path.join("/sys/class/drm", entry, "gt_cur_freq_mhz")
                 max_p = os.path.join("/sys/class/drm", entry, "gt_max_freq_mhz")
-                if os.path.isfile(cur_p) and os.path.isfile(max_p):
-                    cur_f = float(open(cur_p).read().strip())
+                freq_p = act_p if os.path.isfile(act_p) else cur_p
+                if os.path.isfile(freq_p) and os.path.isfile(max_p):
+                    cur_f = float(open(freq_p).read().strip())
                     max_f = max(1.0, float(open(max_p).read().strip()))
                     gpu = {
                         "vendor": "Intel",
@@ -3274,12 +3402,14 @@ def get_gpu_status():
                     break
         except Exception:
             pass
+    if gpu is not None:
+        gpu["services"] = _get_gpu_services(gpu.get("vendor", ""))
     _GPU_CACHE = (now, gpu)
     return gpu
 
 
 def _parse_size_to_bytes(val_str):
-    s = str(val_str or "").strip()
+    s = re.sub(r"[↓↑]", "", str(val_str or "")).strip()
     m = re.match(r"^([0-9]+(?:\.[0-9]+)?)\s*([KMGTP]?i?B)?$", s, re.I)
     if not m:
         return 0
@@ -3306,12 +3436,18 @@ def _record_service_data_usage(services):
     deltas = []
     for svc in services or []:
         sid = str(svc.get("id") or "").strip()
-        net_sum = str(svc.get("netSummary") or "")
-        if not sid or "/" not in net_sum:
+        if not sid:
             continue
-        left, right = net_sum.split("/", 1)
-        rx_b = _parse_size_to_bytes(left)
-        tx_b = _parse_size_to_bytes(right)
+        raw = _prev_svc_net.get(sid)
+        if raw is not None and len(raw) == 3:
+            rx_b, tx_b = int(raw[1]), int(raw[2])
+        else:
+            net_sum = str(svc.get("netSummary") or "")
+            if "/" not in net_sum:
+                continue
+            left, right = net_sum.split("/", 1)
+            rx_b = _parse_size_to_bytes(left)
+            tx_b = _parse_size_to_bytes(right)
         prev = _SVC_NET_PREV.get(sid)
         _SVC_NET_PREV[sid] = (rx_b, tx_b)
         if prev is None:
@@ -3929,10 +4065,13 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
   .edit-mode .ov-tile:active { cursor:grabbing; opacity:.82; }
   .drv-card { background:var(--subcard); border:1px solid rgba(148,163,184,.10); border-radius:12px; padding:10px 12px; margin-top:8px; }
   .fs-pill { font-size:10px; padding:1px 7px; border-radius:6px; background:rgba(148,163,184,.14); color:var(--muted); text-transform:uppercase; font-weight:600; }
-  .bar-chart { display:flex; align-items:flex-end; gap:4px; height:52px; margin-top:8px; }
-  .bar-col { flex:1; display:flex; flex-direction:column; justify-content:flex-end; gap:1px; height:100%; min-width:4px; }
-  .bar-rx { background:var(--cyan); border-radius:3px 3px 0 0; min-height:1px; }
-  .bar-tx { background:var(--green); border-radius:0 0 2px 2px; min-height:1px; }
+  .bar-chart { display:flex; align-items:flex-end; justify-content:space-between; gap:6px; height:52px; margin-top:8px; padding:4px 0 0; background-image:linear-gradient(to bottom,rgba(148,163,184,.08) 1px,transparent 1px); background-size:100% 33.3%; }
+  .bar-col { flex:1; max-width:26px; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:2px; height:100%; min-width:4px; }
+  .bar-rx { width:100%; max-width:18px; background:linear-gradient(180deg,#38BDF8,rgba(56,189,248,.48)); border-radius:4px 4px 2px 2px; min-height:2px; }
+  .bar-tx { width:100%; max-width:18px; background:linear-gradient(180deg,#818CF8,rgba(129,140,248,.45)); border-radius:2px 2px 4px 4px; min-height:2px; }
+  .bar-empty { width:100%; max-width:14px; height:2px; border-radius:2px; background:rgba(148,163,184,.18); }
+  .gpu-svc-chip { display:inline-flex; align-items:center; gap:5px; font-size:11px; padding:3px 9px; border-radius:999px; background:rgba(56,189,248,.10); border:1px solid rgba(56,189,248,.22); color:var(--text); }
+  .gpu-svc-chip.pass { background:rgba(148,163,184,.10); border-color:rgba(148,163,184,.22); color:var(--muted); }
   @media (max-width:980px) { .bento-4 { grid-template-columns:repeat(2,minmax(0,1fr)); } }
   @media (max-width:820px) {
     .shell { grid-template-columns:1fr; }
@@ -4111,6 +4250,7 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
         </div>
         <div class="bar-track"><div id="gpuBar" class="bar-fill" style="width:0%;background:var(--cyan);"></div></div>
         <div class="sub" id="gpuMeta" style="margin-top:6px;"></div>
+        <div id="gpuServices" class="row-l" style="margin-top:8px;flex-wrap:wrap;gap:6px;"></div>
       </div>
 
       <div class="glass card ov-tile" data-tile="network">
@@ -4308,12 +4448,12 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
   <div class="row"><span id="kumaMsg" class="sub"></span><div class="row-l"><button class="btn red" onclick="clearKumaCfg()">Clear</button><button class="btn green" onclick="saveKumaCfg()">Save</button></div></div>
 </div>
 
-<div id="usageModal" class="glass card modal-card hidden" style="max-width:680px;">
+<div id="usageModal" class="glass card modal-card hidden" style="max-width:660px;height:auto;max-height:85vh;overflow:auto;">
   <div class="row"><strong>Data Usage Breakdown</strong><div class="row-l"><button class="btn ghost" onclick="openCapModal()">Set ISP Cap</button><button class="btn red" onclick="closeAllModals()">Close</button></div></div>
   <div class="row-l" id="usageSummaryPills"></div>
   <div>
-    <div class="sub" style="margin-bottom:4px;">14-Day Daily Usage (<span style="color:var(--cyan);">■ Download</span> &nbsp;<span style="color:var(--green);">■ Upload</span>)</div>
-    <div id="usageFullBars" class="bar-chart" style="height:120px;"></div>
+    <div class="sub" style="margin-bottom:6px;">14-Day Daily Usage (<span style="color:#38BDF8;">■ Download</span> &nbsp;<span style="color:#818CF8;">■ Upload</span>)</div>
+    <div id="usageFullBars" class="bar-chart" style="height:128px;"></div>
     <div id="usageDayLabels" class="row" style="font-size:10px;color:var(--dim);margin-top:4px;"></div>
   </div>
   <div>
@@ -4502,12 +4642,29 @@ async function refreshAll() {
   if (km) renderKuma(km);
   checkLatestJob();
 }
+function pad14Days(daily) {
+  const map = {};
+  (daily || []).forEach(d => { if (d && d.day) map[d.day] = d; });
+  const out = [];
+  const now = new Date();
+  for (let i = 13; i >= 0; i--) {
+    const dt = new Date(now.getTime() - i * 86400000);
+    const key = dt.toISOString().slice(0, 10);
+    out.push(map[key] || { day: key, rxGb: 0, txGb: 0 });
+  }
+  return out;
+}
 function renderBarHtml(daily) {
-  const maxTot = Math.max(0.01, ...daily.map(d => Number(d.rxGb||0) + Number(d.txGb||0)));
-  return daily.map(d => {
+  const slots = pad14Days(daily);
+  const maxTot = Math.max(0.01, ...slots.map(d => Number(d.rxGb||0) + Number(d.txGb||0)));
+  return slots.map(d => {
     const rx = Number(d.rxGb||0), tx = Number(d.txGb||0);
-    const rxH = Math.round((rx / maxTot) * 100), txH = Math.round((tx / maxTot) * 100);
-    return `<div class="bar-col" title="${esc(d.day)}: ↓ ${rx.toFixed(2)} GB • ↑ ${tx.toFixed(2)} GB"><div class="bar-rx" style="height:${rxH}%;"></div><div class="bar-tx" style="height:${txH}%;"></div></div>`;
+    if (rx <= 0 && tx <= 0) {
+      return `<div class="bar-col" title="${esc(d.day)}: 0.00 GB"><div class="bar-empty"></div></div>`;
+    }
+    const rxH = rx > 0 ? Math.max(3, Math.round((rx / maxTot) * 96)) : 0;
+    const txH = tx > 0 ? Math.max(3, Math.round((tx / maxTot) * 96)) : 0;
+    return `<div class="bar-col" title="${esc(d.day)}: ↓ ${rx.toFixed(2)} GB • ↑ ${tx.toFixed(2)} GB">${rxH?`<div class="bar-rx" style="height:${rxH}%;"></div>`:''}${txH?`<div class="bar-tx" style="height:${txH}%;"></div>`:''}</div>`;
   }).join('');
 }
 function renderDataUsage(u) {
@@ -4534,13 +4691,14 @@ function openUsageModal() {
     `<span class="pill upd">Today ${(Number(u.todayRxGb||0)+Number(u.todayTxGb||0)).toFixed(2)} GB</span>` +
     `<span class="pill upd">7d ${(Number(u.days7RxGb||0)+Number(u.days7TxGb||0)).toFixed(1)} GB</span>` +
     `<span class="pill run">Month ${Number(u.monthTotalGb||0).toFixed(2)} GB</span>`;
+  const slots = pad14Days(daily);
   document.getElementById('usageFullBars').innerHTML = renderBarHtml(daily);
-  document.getElementById('usageDayLabels').innerHTML = daily.length ? `<span>${esc(daily[0].day.slice(5))}</span><span>${esc(daily[daily.length-1].day.slice(5))}</span>` : '';
+  document.getElementById('usageDayLabels').innerHTML = `<span>${esc(slots[0].day.slice(5))}</span><span>${esc(slots[slots.length-1].day.slice(5))}</span>`;
   const svcs = u.services || [];
   const maxS = Math.max(0.01, ...svcs.map(x => Number(x.monthTotalGb||0)));
   document.getElementById('usageSvcList').innerHTML = svcs.map(x => {
     const pct = Math.round((Number(x.monthTotalGb||0) / maxS) * 100);
-    return `<div style="margin:7px 0;"><div class="row"><strong style="color:var(--text);">${esc(x.id)}</strong><span>↓ ${Number(x.monthRxGb||0).toFixed(2)} • ↑ ${Number(x.monthTxGb||0).toFixed(2)} GB</span></div><div class="bar-track" style="height:5px;"><div class="bar-fill" style="width:${pct}%;background:var(--cyan);"></div></div></div>`;
+    return `<div style="margin:7px 0;"><div class="row"><strong style="color:var(--text);">${esc(x.id)}</strong><span>↓ ${Number(x.monthRxGb||0).toFixed(2)} • ↑ ${Number(x.monthTxGb||0).toFixed(2)} GB</span></div><div class="bar-track" style="height:5px;"><div class="bar-fill" style="width:${pct}%;background:linear-gradient(90deg,#38BDF8,#818CF8);"></div></div></div>`;
   }).join('') || 'No per-service usage recorded yet (updates every 60s).';
   document.getElementById('usageModal').classList.remove('hidden');
 }
@@ -4639,6 +4797,16 @@ function applySnapshot(data) {
       g.tempC != null ? `${Math.round(g.tempC)}°C` : '',
       g.powerW != null ? `${g.powerW.toFixed(0)}W` : ''
     ].filter(Boolean).join(' • ');
+    const gSvcs = g.services || [];
+    const gSvcsEl = document.getElementById('gpuServices');
+    if (gSvcsEl) {
+      gSvcsEl.innerHTML = gSvcs.map(x => {
+        const isAct = x.state === 'active';
+        const dotCol = isAct ? '#38BDF8' : '#64748B';
+        const tag = x.memoryMb != null ? `${Math.round(x.memoryMb)} MB` : (x.engine || (isAct ? 'active' : 'passthrough'));
+        return `<span class="gpu-svc-chip ${isAct?'':'pass'}"><span class="dot" style="width:6px;height:6px;background:${dotCol};"></span><strong>${esc(x.name)}</strong><span>• ${esc(tag)}</span></span>`;
+      }).join('');
+    }
   } else { gpuCard.classList.add('hidden'); }
 
   const disks = (s.disks && s.disks.length) ? s.disks : [{ mountPoint:'/', filesystem:'', usedGb:s.diskUsedGb, totalGb:s.diskTotalGb, freeGb:Math.max(0, s.diskTotalGb - s.diskUsedGb) }];

@@ -600,6 +600,21 @@ fun HostToolsContent(
                                 if (meta.isNotBlank()) {
                                     Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
+                                if (g.services.isNotEmpty()) {
+                                    val svcText = g.services.joinToString(" • ") { gs ->
+                                        val tag = when {
+                                            gs.memoryMb != null -> "${gs.memoryMb.toInt()} MB"
+                                            gs.engine.isNotBlank() -> gs.engine
+                                            else -> gs.state
+                                        }
+                                        "${gs.name} ($tag)"
+                                    }
+                                    Text(
+                                        text = "Services: $svcText",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }

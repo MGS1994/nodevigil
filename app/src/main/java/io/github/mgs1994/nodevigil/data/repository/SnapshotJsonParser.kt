@@ -67,6 +67,25 @@ internal object SnapshotJsonParser {
             osUpdatesCount = srv.optInt("osUpdatesCount", 0),
             rebootRequired = srv.optBoolean("rebootRequired", false),
             gpu = srv.optJSONObject("gpu")?.let { g ->
+                val svcList = buildList {
+                    val arr = g.optJSONArray("services")
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.optJSONObject(i) ?: continue
+                            val nm = obj.optString("name", "").trim()
+                            if (nm.isEmpty()) continue
+                            add(
+                                io.github.mgs1994.nodevigil.data.model.GpuServiceUsage(
+                                    name = nm,
+                                    pid = if (obj.isNull("pid")) null else obj.optInt("pid"),
+                                    memoryMb = if (obj.isNull("memoryMb")) null else obj.optDouble("memoryMb").toFloat(),
+                                    engine = obj.optString("engine", ""),
+                                    state = obj.optString("state", "active")
+                                )
+                            )
+                        }
+                    }
+                }
                 io.github.mgs1994.nodevigil.data.model.GpuInfo(
                     vendor = g.optString("vendor", ""),
                     name = g.optString("name", ""),
@@ -74,7 +93,8 @@ internal object SnapshotJsonParser {
                     memoryUsedMb = if (g.isNull("memoryUsedMb")) null else g.optDouble("memoryUsedMb").toFloat(),
                     memoryTotalMb = if (g.isNull("memoryTotalMb")) null else g.optDouble("memoryTotalMb").toFloat(),
                     tempC = if (g.isNull("tempC")) null else g.optDouble("tempC").toFloat(),
-                    powerW = if (g.isNull("powerW")) null else g.optDouble("powerW").toFloat()
+                    powerW = if (g.isNull("powerW")) null else g.optDouble("powerW").toFloat(),
+                    services = svcList
                 )
             },
             usedHostPorts = buildList {

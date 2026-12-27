@@ -2,6 +2,13 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [4.3.2] - 2026-12-27
+### Fixed & Improved
+- **Per-Service Data Usage Recording (`server_agent.py`)**: Feed raw integer `rx_b, tx_b` counters from `get_stats_map()` directly into `_record_service_data_usage()` (and strip `↓`/`↑` arrows in `_parse_size_to_bytes()` fallback), fixing the bug where real container `netSummary` strings silently recorded `0` bytes.
+- **Data Usage Chart Palette & 14-Day Layout (`:8085` + Android)**: Switched to **Sky Cyan (`#38BDF8`)** for Download and **Soft Indigo (`#818CF8`, matching the Memory gauge)** for Upload with subtle top-to-bottom opacity fade, always-14-day slot padding (so day 1 never stretches full-width), rounded pill caps, `2px` gap, faint gridlines, and tighter modal height.
+- **Faster Live GPU Refresh (`server_agent.py`)**: Lowered `_GPU_CACHE` TTL from `5.0s` to `1.5s` so GPU updates on every 2s snapshot tick, and preferred Intel iGPU `gt_act_freq_mhz` with `gt_cur_freq_mhz` fallback.
+- **GPU Active Services Detection (`:8085` + Android)**: Detects containers using the GPU via `/proc/<pid>/fd` + `/proc/<pid>/cgroup` + `/proc/<pid>/fdinfo` for **Intel/AMD** (`/dev/dri`, with `HostConfig.Devices` `passthrough` fallback for non-root agents) and `nvidia-smi --query-compute-apps` for **NVIDIA**, rendered as compact chips inside the **GPU** card and summary line in **Host → System**.
+
 ## [4.3.1] - 2026-12-26
 ### Added & Redesigned
 - **Uptime Kuma API Key Mode (`GET /metrics`) & In-App `Configure` UI**: Paste an optional Uptime Kuma API key (reads `/metrics` via HTTP Basic Auth without needing a public status page) alongside existing Status Page slug mode, with clear HTTP `404`/`401` error messages and an in-app **Configure / Clear** button directly on Android's **Uptime Kuma** card and `:8085` modal.
