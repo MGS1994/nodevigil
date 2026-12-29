@@ -462,7 +462,7 @@ class HttpServerRepository(
 
     override suspend fun updateServerAgent(): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val body = if (io.github.mgs1994.nodevigil.BuildConfig.IS_BETA) """{"channel":"beta"}""" else null
+            val body = if (io.github.mgs1994.nodevigil.BuildConfig.IS_BETA) """{"channel":"beta"}""" else "{}"
             val json = requestJson("POST", "$baseUrl/api/agent/self-update", readTimeoutSec = 30, jsonBody = body)
             json.optString("message", "Agent updated. Restarting...")
         }
