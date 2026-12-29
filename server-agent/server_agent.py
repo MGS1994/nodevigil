@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "5.1.8.beta"
+AGENT_VERSION = "5.1.9.beta"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -5568,16 +5568,22 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
 
       <div class="glass card ov-tile" data-tile="lan_devices" id="lanDevicesCard">
         <div class="row" style="margin-bottom:8px;">
-          <span class="label">Network Devices (LAN)</span>
-          <button class="btn ghost" style="padding:3px 9px;font-size:11px;" onclick="openNtopngModal()">Configure</button>
+          <div class="row-l" style="gap:8px;">
+            <span class="label">Devices</span>
+            <span id="lanLivePill" class="pill run hidden" style="font-size:10.5px;"></span>
+          </div>
+          <button class="btn ghost" style="padding:3px 10px;font-size:11px;" onclick="openNtopngModal()">Manage</button>
         </div>
-        <div id="lanDevicesList" class="sub">Optional: connect ntopng + Pi-hole DHCP for per-device LAN usage.</div>
+        <div id="lanDevicesList" class="hair-list sub">Optional: enable Kernel Counters or ntopng in Manage for per-device LAN usage.</div>
       </div>
 
       <div class="glass card ov-tile" data-tile="bookmarks">
         <div class="row" style="margin-bottom:10px;">
-          <div><span class="label">Homelab Bookmarks &amp; Built-In Probes</span><div class="sub">Checked every 60s with 24h uptime %</div></div>
-          <button class="btn" onclick="toggleBmForm()">+ Add Bookmark</button>
+          <div class="row-l" style="gap:8px;"><span class="label">Bookmarks</span><span class="sub" style="margin:0;font-size:11px;">Probed every 60s</span></div>
+          <div class="row-l" style="gap:6px;">
+            <button id="bmEditBtn" class="btn ghost" style="padding:4px 10px;font-size:11px;" onclick="toggleBmEdit()">Edit</button>
+            <button class="btn" style="padding:4px 10px;font-size:11px;" onclick="toggleBmForm()">+ Add</button>
+          </div>
         </div>
         <div id="bmForm" class="row-l hidden" style="margin-bottom:12px;">
           <input id="bmTitle" placeholder="Title (e.g. Proxmox)" style="flex:1;min-width:150px;" />
@@ -6058,16 +6064,24 @@ function renderLanDevices(lan) {
   const toggle = document.getElementById('netSrcToggle');
   const el = document.getElementById('lanDevicesList');
   if (toggle) toggle.classList.toggle('hidden', !lan.configured);
+  const livePill = document.getElementById('lanLivePill');
   if (!lan.configured) {
-    if (el) el.innerHTML = 'Optional: click Configure to connect ntopng + Pi-hole DHCP.';
+    if (livePill) livePill.classList.add('hidden');
+    if (el) el.innerHTML = '<div class="hair-row">Optional: click Manage to enable Kernel Counters or ntopng.</div>';
     if (netSrc === 'lan') { netSrc = 'server'; }
     return;
   }
   if (lan.error) {
-    if (el) el.innerHTML = `<span style="color:var(--red);">${esc(lan.error)}</span>`;
+    if (livePill) livePill.classList.add('hidden');
+    if (el) el.innerHTML = `<div class="hair-row" style="color:var(--red);">${esc(lan.error)}</div>`;
     return;
   }
   const devs = lan.devices || [];
+  const liveCount = devs.filter(d => d.active || (Number(d.rxMbps||0) + Number(d.txMbps||0)) > 0.05).length;
+  if (livePill) {
+    livePill.classList.toggle('hidden', !devs.length);
+    livePill.textContent = `● ${liveCount} live`;
+  }
   const maxTot = Math.max(1, ...devs.map(d => Number(d.totalBytes != null ? d.totalBytes : (d.totalGb || 0) * 1073741824)));
   if (el) {
     el.innerHTML = devs.slice(0, 10).map(d => {
@@ -6076,10 +6090,11 @@ function renderLanDevices(lan) {
       const totB = Number(d.totalBytes != null ? d.totalBytes : (rxB + txB));
       const rxP = Math.round((rxB / maxTot) * 100);
       const txP = Math.round((txB / maxTot) * 100);
-      const dot = d.active ? '#38BDF8' : '#64748B';
-      const speed = (d.rxMbps + d.txMbps) > 0.05 ? ` • ↓${d.rxMbps.toFixed(1)} ↑${d.txMbps.toFixed(1)} Mbps` : '';
-      return `<div style="margin:7px 0;"><div class="row"><div class="row-l" style="min-width:0;flex-wrap:nowrap;"><span class="dot" style="width:6px;height:6px;background:${dot};"></span><strong style="color:var(--text);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(d.hostname || d.ip)}</strong></div><span class="sub" style="font-size:11px;">${fmtDevBytes(totB, true)}${speed}</span></div><div style="display:flex;height:4px;border-radius:4px;overflow:hidden;background:rgba(148,163,184,.12);margin-top:4px;gap:1px;"><div style="width:${rxP}%;background:#38BDF8;"></div><div style="width:${txP}%;background:#818CF8;"></div></div></div>`;
-    }).join('') || 'No active LAN devices reported yet.';
+      const dot = d.active ? 'var(--green)' : '#64748B';
+      const speed = (d.rxMbps + d.txMbps) > 0.05 ? ` • ${(d.rxMbps+d.txMbps).toFixed(1)} Mbps` : '';
+      const dk = encodeURIComponent(d.mac || d.ip || '');
+      return `<div class="hair-row" style="cursor:pointer;" onclick="openDeviceModal(decodeURIComponent('${dk}'))"><div class="row"><div class="row-l" style="min-width:0;flex-wrap:nowrap;gap:7px;"><span class="dot" style="width:6px;height:6px;background:${dot};"></span><strong style="color:var(--text);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(d.hostname || d.ip)}</strong>${d.ip && d.hostname ? `<span class="sub" style="margin:0;font-family:ui-monospace,monospace;font-size:10.5px;">${esc(d.ip)}</span>` : ''}</div><span style="font-family:ui-monospace,monospace;font-size:11.5px;color:var(--text);white-space:nowrap;">${fmtDevBytes(totB, true)}${speed ? `<span style="color:var(--cyan);font-size:10.5px;">${speed}</span>` : ''}</span></div><div style="display:flex;height:4px;border-radius:4px;overflow:hidden;background:rgba(148,163,184,.12);margin-top:6px;gap:1px;"><div style="width:${rxP}%;background:#38BDF8;"></div><div style="width:${txP}%;background:#818CF8;"></div></div></div>`;
+    }).join('') || '<div class="hair-row">No active LAN devices reported yet.</div>';
   }
   if (netSrc === 'lan' && histRange === 'live') {
     const rx = Number(lan.rxMbps || 0), tx = Number(lan.txMbps || 0);
@@ -6301,14 +6316,22 @@ function applySnapshot(data) {
   renderServices();
   renderLogChips();
 }
+let bmEditMode = false;
+function toggleBmEdit() {
+  bmEditMode = !bmEditMode;
+  const btn = document.getElementById('bmEditBtn');
+  if (btn) btn.textContent = bmEditMode ? 'Done' : 'Edit';
+  renderBookmarks();
+}
 function renderBookmarks() {
   const el = document.getElementById('bmList');
-  if (!bookmarks.length) { el.innerHTML = '<div class="sub">No bookmarks yet. Click "+ Add Bookmark" to pin your Router, Proxmox, NAS, or CasaOS.</div>'; return; }
+  if (!bookmarks.length) { el.innerHTML = '<div class="sub">No bookmarks yet. Click "+ Add" to pin your Router, Proxmox, NAS, or CasaOS.</div>'; return; }
   el.innerHTML = bookmarks.map(b => {
     const p = probesById[b.id];
-    const dot = !p || p.ok === null ? '' : `<span class="dot" style="background:${p.ok?'var(--green)':'var(--red)'};"></span>`;
-    const meta = !p || p.ok === null ? '' : `<span class="sub" style="color:${p.ok?'var(--green)':'var(--red)'};">${p.ok ? p.latencyMs+'ms' : (esc(p.error)||'Down')}${p.uptime24h!=null ? ' • '+p.uptime24h.toFixed(1)+'%' : ''}</span>`;
-    return `<div class="subcard row"><div style="min-width:0;"><div class="row-l">${dot}<strong style="font-size:13.5px;">${esc(b.title)}</strong>${b.tag?`<span class="pill upd">${esc(b.tag)}</span>`:''}${meta}</div><div class="sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(b.url)}</div></div><div class="row-l"><a class="btn" href="${esc(b.url)}" target="_blank" rel="noopener">Open ↗</a><button class="btn red" onclick="delBookmark('${esc(b.id)}')">✕</button></div></div>`;
+    const dot = !p || p.ok === null ? '' : `<span class="dot" style="width:7px;height:7px;background:${p.ok?'var(--green)':'var(--red)'};"></span>`;
+    const meta = !p || p.ok === null ? '' : `<span class="sub" style="margin:0;color:${p.ok?'var(--green)':'var(--red)'};">${p.ok ? p.latencyMs+'ms' : (esc(p.error)||'Down')}${p.uptime24h!=null ? ' • '+p.uptime24h.toFixed(1)+'%' : ''}</span>`;
+    const delBtn = bmEditMode ? `<button class="btn red" style="padding:4px 8px;font-size:11px;" onclick="delBookmark('${esc(b.id)}')">✕</button>` : '';
+    return `<div class="subcard row" style="gap:10px;"><div style="min-width:0;flex:1;"><div class="row-l" style="flex-wrap:nowrap;gap:6px;">${dot}<strong style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(b.title)}</strong>${b.tag?`<span class="pill upd" style="font-size:10px;">${esc(b.tag)}</span>`:''}</div><div class="sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,monospace;font-size:11px;">${esc(b.url)}</div>${meta?meta:''}</div><div class="row-l" style="flex-wrap:nowrap;gap:5px;flex-shrink:0;"><a class="btn" style="padding:5px 10px;font-size:11.5px;white-space:nowrap;" href="${esc(b.url)}" target="_blank" rel="noopener">Open ↗</a>${delBtn}</div></div>`;
   }).join('');
 }
 function toggleBmForm() { document.getElementById('bmForm').classList.toggle('hidden'); }
@@ -7241,7 +7264,7 @@ class AgentHandler(BaseHTTPRequestHandler):
                 self._audit("agent_self_update", f"server_agent.py ({channel})")
                 base_raw = f"https://raw.githubusercontent.com/MGS1994/nodevigil/{channel}/server-agent"
                 raw_url = f"{base_raw}/server_agent.py"
-                req = urllib.request.Request(raw_url, headers={"User-Agent": "server-monitor-agent"})
+                req = urllib.request.Request(raw_url, headers={"User-Agent": "server-monitor-agent", "Cache-Control": "no-cache", "Pragma": "no-cache"})
                 with urllib.request.urlopen(req, timeout=20) as resp:
                     if resp.status != 200:
                         return self._send_json(502, {"error": f"GitHub download returned HTTP {resp.status}"})
@@ -7250,7 +7273,7 @@ class AgentHandler(BaseHTTPRequestHandler):
                     return self._send_json(502, {"error": "Downloaded agent file is unexpectedly small"})
                 if not ALLOW_UNSIGNED_AGENT_UPDATE:
                     sig_url = f"{base_raw}/server_agent.py.sig"
-                    sig_req = urllib.request.Request(sig_url, headers={"User-Agent": "server-monitor-agent"})
+                    sig_req = urllib.request.Request(sig_url, headers={"User-Agent": "server-monitor-agent", "Cache-Control": "no-cache", "Pragma": "no-cache"})
                     with urllib.request.urlopen(sig_req, timeout=15) as sresp:
                         if sresp.status != 200:
                             return self._send_json(502, {"error": f"Signature download returned HTTP {sresp.status}"})
