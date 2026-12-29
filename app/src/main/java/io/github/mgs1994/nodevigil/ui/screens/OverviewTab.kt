@@ -1429,7 +1429,7 @@ private fun formatLanBytes(bytes: Long): String {
     }
 }
 
-@Composable
+@androidx.compose.runtime.Composable
 private fun LanDeviceDetailDialog(
     device: io.github.mgs1994.nodevigil.data.model.NetworkDeviceInfo,
     viewModel: ServerMonitorViewModel,
@@ -1443,7 +1443,7 @@ private fun LanDeviceDetailDialog(
     var aliasInput by remember(devKey, device.alias) { mutableStateOf(device.alias) }
     var saving by remember { mutableStateOf(false) }
 
-    LaunchedEffect(devKey) {
+    androidx.compose.runtime.LaunchedEffect(devKey) {
         loading = true
         viewModel.fetchLanDeviceHistory(devKey, 14) { hist ->
             history = hist

@@ -814,7 +814,7 @@ fun ServerConfigSheet(
                                             listOf("ntopng" to "ntopng", "kernel" to "Kernel", "off" to "Off").forEach { (key, label) ->
                                                 val sel = lanMode == key
                                                 Surface(
-                                                    color = if (sel) SkyAccent else SurfaceHigh,
+                                                    color = if (sel) SkyAccent else Color(0xFF161E30),
                                                     shape = RoundedCornerShape(50),
                                                     modifier = Modifier
                                                         .weight(1f)
