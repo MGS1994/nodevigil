@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "5.1.5.beta"
+AGENT_VERSION = "5.1.6.beta"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()

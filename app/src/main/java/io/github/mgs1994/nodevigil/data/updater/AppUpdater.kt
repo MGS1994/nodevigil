@@ -24,6 +24,8 @@ data class AppReleaseInfo(
 object AppUpdater {
     private const val LATEST_RELEASE_API =
         "https://api.github.com/repos/MGS1994/nodevigil/releases/latest"
+    private const val RELEASES_LIST_API =
+        "https://api.github.com/repos/MGS1994/nodevigil/releases?per_page=15"
     private const val PREFS_NAME = "nodevigil_updater"
     private const val KEY_LAST_CHECK_MS = "last_check_ms"
     private const val KEY_DISMISSED_VER = "dismissed_ver"
@@ -65,8 +67,10 @@ object AppUpdater {
 
     suspend fun checkForUpdate(context: Context): Result<AppReleaseInfo> = withContext(Dispatchers.IO) {
         runCatching {
+            val isBetaBuild = io.github.mgs1994.nodevigil.BuildConfig.IS_BETA
+            val apiUrl = if (isBetaBuild) RELEASES_LIST_API else LATEST_RELEASE_API
             val req = Request.Builder()
-                .url(LATEST_RELEASE_API)
+                .url(apiUrl)
                 .header("Accept", "application/vnd.github+json")
                 .build()
             val body = client.newCall(req).execute().use { resp ->
@@ -74,27 +78,29 @@ object AppUpdater {
                 if (!resp.isSuccessful) throw IOException("GitHub API ${resp.code}")
                 text
             }
-            val json = JSONObject(body)
-            val tag = json.optString("tag_name", "").removePrefix("v").trim()
-            val notes = json.optString("body", "")
-            val assets = json.optJSONArray("assets")
-            var apkUrl = ""
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val a = assets.getJSONObject(i)
-                    val url = a.optString("browser_download_url", "")
-                    val name = a.optString("name", url).lowercase()
-                    if (url.endsWith(".apk", ignoreCase = true) &&
-                        !name.contains("-fdroid") &&
-                        !name.startsWith("store-")
-                    ) {
-                        apkUrl = url
+            val json = if (isBetaBuild) {
+                val arr = org.json.JSONArray(body)
+                var chosen: JSONObject? = null
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    if (item.optBoolean("draft", false)) continue
+                    val tagLower = item.optString("tag_name", "").lowercase()
+                    val isPre = item.optBoolean("prerelease", false) || tagLower.contains("beta")
+                    if (!isPre) continue
+                    if (findApkUrl(item, wantBeta = true).isNotBlank()) {
+                        chosen = item
                         break
                     }
                 }
+                chosen ?: throw IOException("No beta release with APK found")
+            } else {
+                JSONObject(body)
             }
+            val tag = json.optString("tag_name", "").removePrefix("v").trim()
+            val notes = json.optString("body", "")
+            val apkUrl = findApkUrl(json, wantBeta = isBetaBuild)
             if (tag.isBlank() || apkUrl.isBlank()) {
-                throw IOException("No APK asset found in latest release")
+                throw IOException(if (isBetaBuild) "No beta APK asset found" else "No APK asset found in latest release")
             }
             val current = currentVersionName(context).removePrefix("v").trim()
             AppReleaseInfo(
@@ -104,6 +110,21 @@ object AppUpdater {
                 isNewer = isVersionNewer(tag, current)
             )
         }
+    }
+
+    private fun findApkUrl(releaseJson: JSONObject, wantBeta: Boolean): String {
+        val assets = releaseJson.optJSONArray("assets") ?: return ""
+        for (i in 0 until assets.length()) {
+            val a = assets.optJSONObject(i) ?: continue
+            val url = a.optString("browser_download_url", "")
+            val name = a.optString("name", url).lowercase()
+            if (!url.endsWith(".apk", ignoreCase = true) || name.contains("-fdroid") || name.startsWith("store-")) {
+                continue
+            }
+            if (wantBeta && name.contains("beta")) return url
+            if (!wantBeta && !name.contains("beta")) return url
+        }
+        return ""
     }
 
     suspend fun downloadAndInstall(context: Context, downloadUrl: String): Result<Unit> = withContext(Dispatchers.IO) {

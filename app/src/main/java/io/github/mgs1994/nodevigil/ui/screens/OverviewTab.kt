@@ -616,160 +616,417 @@ internal fun LazyListScope.overviewTabItems(
                                         var usageTab by remember { mutableStateOf("services") }
                                         val sky = androidx.compose.ui.graphics.Color(0xFF38BDF8)
                                         val indigo = androidx.compose.ui.graphics.Color(0xFF818CF8)
+                                        val emerald = androidx.compose.ui.graphics.Color(0xFF34D399)
+                                        val muted = androidx.compose.ui.graphics.Color(0xFF94A3B8)
+                                        val borderSubtle = androidx.compose.ui.graphics.Color(0x1F94A3B8)
+                                        val trackColor = androidx.compose.ui.graphics.Color(0xFF1D2638)
+                                        val lanStats = uiState.lanDevicesStatus
+                                        val showLanTotals = usageTab == "lan" && lanStats.configured
+                                        val liveDeviceCount = lanStats.devices.count { it.active }
+                                        val capFrac = if (u.capGb > 0.0) (u.monthTotalGb / u.capGb).toFloat().coerceIn(0f, 1f) else 0f
+                                        val cycleSub = buildString {
+                                            if (u.cycleStart.isNotBlank() && u.cycleEnd.isNotBlank()) {
+                                                append("Cycle ${u.cycleStart.takeLast(5)} – ${u.cycleEnd.takeLast(5)}")
+                                            } else {
+                                                append("Billing Cycle")
+                                            }
+                                            if (u.capGb > 0.0) {
+                                                val capTxt = if (u.capGb >= 1000.0) "${"%.2f".format(u.capGb / 1024.0)} TB" else "${u.capGb.toInt()} GB"
+                                                append(" • ${(capFrac * 100).toInt()}% of $capTxt")
+                                            }
+                                        }
+                                        val kpiToday = if (showLanTotals) {
+                                            formatLanBytes(lanStats.todayRxBytes + lanStats.todayTxBytes)
+                                        } else {
+                                            "${"%.1f".format(u.todayRxGb + u.todayTxGb)} GB"
+                                        }
+                                        val kpi7d = if (showLanTotals) {
+                                            formatLanBytes(lanStats.days7RxBytes + lanStats.days7TxBytes)
+                                        } else {
+                                            "${"%.1f".format(u.days7RxGb + u.days7TxGb)} GB"
+                                        }
+                                        val kpiMonth = if (showLanTotals) {
+                                            formatLanBytes(lanStats.monthRxBytes + lanStats.monthTxBytes)
+                                        } else {
+                                            "${"%.1f".format(u.monthTotalGb)} GB"
+                                        }
+                                        val dlLegend = if (showLanTotals) formatLanBytes(lanStats.monthRxBytes) else "${"%.2f".format(u.monthRxGb)} GB"
+                                        val ulLegend = if (showLanTotals) formatLanBytes(lanStats.monthTxBytes) else "${"%.2f".format(u.monthTxGb)} GB"
+
                                         androidx.compose.ui.window.Dialog(
                                             onDismissRequest = { showDetailDialog = false },
                                             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
                                         ) {
                                             androidx.compose.material3.Surface(
                                                 color = androidx.compose.ui.graphics.Color(0xFF0A0F1B),
-                                                shape = RoundedCornerShape(24.dp),
-                                                border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1F94A3B8)),
+                                                shape = RoundedCornerShape(26.dp),
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(horizontal = 16.dp, vertical = 24.dp)
+                                                    .padding(horizontal = 14.dp, vertical = 20.dp)
                                             ) {
                                                 Column(
-                                                    modifier = Modifier.padding(18.dp),
+                                                    modifier = Modifier
+                                                        .padding(horizontal = 18.dp, vertical = 14.dp)
+                                                        .verticalScroll(rememberScrollState()),
                                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                                 ) {
+                                                    // Subtle sheet handle
+                                                    androidx.compose.foundation.layout.Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(bottom = 2.dp),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        androidx.compose.foundation.layout.Box(
+                                                            modifier = Modifier
+                                                                .width(36.dp)
+                                                                .height(4.dp)
+                                                                .clip(RoundedCornerShape(50))
+                                                                .background(androidx.compose.ui.graphics.Color(0x3394A3B8))
+                                                        )
+                                                    }
+                                                    // Header row
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth(),
                                                         horizontalArrangement = Arrangement.SpaceBetween,
-                                                        verticalAlignment = Alignment.CenterVertically
+                                                        verticalAlignment = Alignment.Top
                                                     ) {
-                                                        Text(
-                                                            "Data Usage",
-                                                            style = MaterialTheme.typography.titleLarge,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = androidx.compose.ui.graphics.Color.White
-                                                        )
+                                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                            Text(
+                                                                "Data Usage",
+                                                                style = MaterialTheme.typography.titleLarge,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = androidx.compose.ui.graphics.Color.White
+                                                            )
+                                                            Text(
+                                                                cycleSub,
+                                                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                                color = muted
+                                                            )
+                                                        }
                                                         Row(
                                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                             verticalAlignment = Alignment.CenterVertically
                                                         ) {
                                                             androidx.compose.material3.Surface(
-                                                                color = androidx.compose.ui.graphics.Color(0xFF161E30),
+                                                                color = androidx.compose.ui.graphics.Color(0xFF141D2E),
                                                                 shape = RoundedCornerShape(50),
-                                                                border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1F94A3B8)),
+                                                                border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
                                                                 modifier = Modifier.clickable {
                                                                     showDetailDialog = false
                                                                     showCapDialog = true
                                                                 }
                                                             ) {
                                                                 Text(
-                                                                    "Set Limit",
+                                                                    "Limit",
                                                                     style = MaterialTheme.typography.labelSmall,
-                                                                    color = sky,
+                                                                    color = androidx.compose.ui.graphics.Color.White,
                                                                     fontWeight = FontWeight.SemiBold,
-                                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                                                 )
                                                             }
-                                                            TextButton(onClick = { showDetailDialog = false }) { Text("Done") }
+                                                            androidx.compose.material3.Surface(
+                                                                color = androidx.compose.ui.graphics.Color(0xFF141D2E),
+                                                                shape = androidx.compose.foundation.shape.CircleShape,
+                                                                border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
+                                                                modifier = Modifier
+                                                                    .size(30.dp)
+                                                                    .clickable { showDetailDialog = false }
+                                                            ) {
+                                                                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                                                    Text(
+                                                                        "✕",
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = muted,
+                                                                        fontWeight = FontWeight.Bold
+                                                                    )
+                                                                }
+                                                            }
                                                         }
                                                     }
-                                                    // 3 KPI pills (scoped to selected tab)
-                                                    val lanStats = uiState.lanDevicesStatus
-                                                    val showLanTotals = usageTab == "lan" && lanStats.configured
-                                                    val kpiToday = if (showLanTotals) {
-                                                        formatLanBytes(lanStats.todayRxBytes + lanStats.todayTxBytes)
-                                                    } else {
-                                                        "${"%.1f".format(u.todayRxGb + u.todayTxGb)} GB"
+                                                    // Billing cycle gradient progress bar
+                                                    if (u.capGb > 0.0) {
+                                                        androidx.compose.foundation.layout.Box(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .height(6.dp)
+                                                                .clip(RoundedCornerShape(50))
+                                                                .background(trackColor)
+                                                        ) {
+                                                            if (capFrac > 0.005f) {
+                                                                androidx.compose.foundation.layout.Box(
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth(capFrac.coerceAtLeast(0.02f))
+                                                                        .fillMaxHeight()
+                                                                        .clip(RoundedCornerShape(50))
+                                                                        .background(
+                                                                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                                                                listOf(sky, indigo)
+                                                                            )
+                                                                        )
+                                                                )
+                                                            }
+                                                        }
                                                     }
-                                                    val kpi7d = if (showLanTotals) {
-                                                        formatLanBytes(lanStats.days7RxBytes + lanStats.days7TxBytes)
-                                                    } else {
-                                                        "${"%.1f".format(u.days7RxGb + u.days7TxGb)} GB"
-                                                    }
-                                                    val kpiMonth = if (showLanTotals) {
-                                                        formatLanBytes(lanStats.monthRxBytes + lanStats.monthTxBytes)
-                                                    } else {
-                                                        "${"%.1f".format(u.monthTotalGb)} GB"
-                                                    }
+                                                    // 3 elevated KPI bento cards
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth(),
                                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                     ) {
-                                                        val cycleLabel = if (u.cycleStartDay > 1) "Cycle" else "Month"
+                                                        val cycleLabel = if (u.cycleStartDay > 1) "CYCLE" else "MONTH"
                                                         listOf(
-                                                            "Today" to kpiToday,
-                                                            "7 Days" to kpi7d,
+                                                            "TODAY" to kpiToday,
+                                                            "7 DAYS" to kpi7d,
                                                             cycleLabel to kpiMonth
                                                         ).forEach { (lbl, v) ->
                                                             androidx.compose.material3.Surface(
                                                                 color = androidx.compose.ui.graphics.Color(0xFF121A2B),
                                                                 shape = RoundedCornerShape(14.dp),
-                                                                border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1A94A3B8)),
+                                                                border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
                                                                 modifier = Modifier.weight(1f)
                                                             ) {
                                                                 Column(
-                                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+                                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
                                                                 ) {
-                                                                    Text(lbl, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                                    Text(v, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold)
+                                                                    Text(
+                                                                        lbl,
+                                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                                            fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                                                            letterSpacing = androidx.compose.ui.unit.TextUnit(0.8f, androidx.compose.ui.unit.TextUnitType.Sp)
+                                                                        ),
+                                                                        color = muted,
+                                                                        fontWeight = FontWeight.Medium
+                                                                    )
+                                                                    Text(
+                                                                        v,
+                                                                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                                                        color = androidx.compose.ui.graphics.Color.White,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        maxLines = 1
+                                                                    )
                                                                 }
                                                             }
                                                         }
                                                     }
-                                                    if (u.cycleStart.isNotBlank() && u.cycleEnd.isNotBlank()) {
-                                                        Text(
-                                                            "Cycle: ${u.cycleStart} → ${u.cycleEnd} (starts day ${u.cycleStartDay})",
-                                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                        )
-                                                    }
-                                                    // Legend row
-                                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                        if (showLanTotals) {
-                                                            Text("● Download ${formatLanBytes(lanStats.monthRxBytes)}", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = sky)
-                                                            Text("● Upload ${formatLanBytes(lanStats.monthTxBytes)}", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = indigo)
-                                                        } else {
-                                                            Text("● Download ${"%.2f".format(u.monthRxGb)} GB", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = sky)
-                                                            Text("● Upload ${"%.2f".format(u.monthTxGb)} GB", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = indigo)
+                                                    // Full-width unified segmented pill switcher
+                                                    if (lanStats.configured) {
+                                                        androidx.compose.material3.Surface(
+                                                            color = androidx.compose.ui.graphics.Color(0xFF0D1320),
+                                                            shape = RoundedCornerShape(50),
+                                                            border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        ) {
+                                                            Row(
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .padding(3.dp),
+                                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                            ) {
+                                                                val svcSel = usageTab == "services"
+                                                                androidx.compose.material3.Surface(
+                                                                    color = if (svcSel) androidx.compose.ui.graphics.Color(0xFF1A2438) else androidx.compose.ui.graphics.Color.Transparent,
+                                                                    shape = RoundedCornerShape(50),
+                                                                    modifier = Modifier
+                                                                        .weight(1f)
+                                                                        .clickable { usageTab = "services" }
+                                                                ) {
+                                                                    androidx.compose.foundation.layout.Box(
+                                                                        contentAlignment = Alignment.Center,
+                                                                        modifier = Modifier.padding(vertical = 8.dp)
+                                                                    ) {
+                                                                        Text(
+                                                                            "Services",
+                                                                            style = MaterialTheme.typography.labelMedium,
+                                                                            color = if (svcSel) androidx.compose.ui.graphics.Color.White else muted,
+                                                                            fontWeight = if (svcSel) FontWeight.Bold else FontWeight.Medium
+                                                                        )
+                                                                    }
+                                                                }
+                                                                val lanSel = usageTab == "lan"
+                                                                androidx.compose.material3.Surface(
+                                                                    color = if (lanSel) androidx.compose.ui.graphics.Color(0xFF1A2438) else androidx.compose.ui.graphics.Color.Transparent,
+                                                                    shape = RoundedCornerShape(50),
+                                                                    modifier = Modifier
+                                                                        .weight(1f)
+                                                                        .clickable { usageTab = "lan" }
+                                                                ) {
+                                                                    Row(
+                                                                        verticalAlignment = Alignment.CenterVertically,
+                                                                        horizontalArrangement = Arrangement.Center,
+                                                                        modifier = Modifier.padding(vertical = 8.dp)
+                                                                    ) {
+                                                                        Text(
+                                                                            if (liveDeviceCount > 0) "Devices • $liveDeviceCount live" else "Devices (${lanStats.devices.size})",
+                                                                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                                                            color = if (lanSel) androidx.compose.ui.graphics.Color.White else muted,
+                                                                            fontWeight = if (lanSel) FontWeight.Bold else FontWeight.Medium
+                                                                        )
+                                                                        if (liveDeviceCount > 0) {
+                                                                            Spacer(Modifier.width(6.dp))
+                                                                            androidx.compose.foundation.layout.Box(
+                                                                                modifier = Modifier
+                                                                                    .size(6.dp)
+                                                                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                                                                    .background(emerald)
+                                                                            )
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
                                                         }
                                                     }
-                                                    // Segmented toggle
-                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                        FilterChip(
-                                                            selected = usageTab == "services",
-                                                            onClick = { usageTab = "services" },
-                                                            label = { Text("Services (${u.services.size})") }
-                                                        )
-                                                        if (uiState.lanDevicesStatus.configured) {
-                                                            FilterChip(
-                                                                selected = usageTab == "lan",
-                                                                onClick = { usageTab = "lan" },
-                                                                label = { Text("LAN Devices (${uiState.lanDevicesStatus.devices.size})") }
-                                                            )
-                                                        }
-                                                    }
-                                                    // List card
+                                                    // 14-Day Usage chart card
                                                     androidx.compose.material3.Surface(
                                                         color = androidx.compose.ui.graphics.Color(0xFF101624),
                                                         shape = RoundedCornerShape(16.dp),
-                                                        border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1A94A3B8)),
+                                                        border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
                                                         modifier = Modifier.fillMaxWidth()
                                                     ) {
                                                         Column(
                                                             modifier = Modifier.padding(12.dp),
-                                                            verticalArrangement = Arrangement.spacedBy(9.dp)
+                                                            verticalArrangement = Arrangement.spacedBy(10.dp)
                                                         ) {
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                                verticalAlignment = Alignment.CenterVertically
+                                                            ) {
+                                                                Text(
+                                                                    "14-Day Usage",
+                                                                    style = MaterialTheme.typography.labelLarge,
+                                                                    color = androidx.compose.ui.graphics.Color.White,
+                                                                    fontWeight = FontWeight.SemiBold
+                                                                )
+                                                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                                    Text("● ↓ $dlLegend", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = sky)
+                                                                    Text("● ↑ $ulLegend", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = indigo)
+                                                                }
+                                                            }
+                                                            val dayMap = u.daily.associateBy { it.day }
+                                                            val cal = java.util.Calendar.getInstance()
+                                                            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                                                            val slots = (13 downTo 0).map { offset ->
+                                                                val c = cal.clone() as java.util.Calendar
+                                                                c.add(java.util.Calendar.DAY_OF_YEAR, -offset)
+                                                                val key = fmt.format(c.time)
+                                                                dayMap[key] ?: io.github.mgs1994.nodevigil.data.model.DailyDataUsage(key, 0.0, 0.0)
+                                                            }
+                                                            val maxDay = slots.maxOf { it.rxGb + it.txGb }.coerceAtLeast(0.01)
+                                                            Row(
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .height(64.dp),
+                                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                                verticalAlignment = Alignment.Bottom
+                                                            ) {
+                                                                slots.forEach { d ->
+                                                                    val tot = d.rxGb + d.txGb
+                                                                    val totFrac = (tot / maxDay).toFloat().coerceIn(0f, 1f)
+                                                                    val rxRatio = if (tot > 0.0) (d.rxGb / tot).toFloat() else 0.5f
+                                                                    androidx.compose.foundation.layout.Box(
+                                                                        modifier = Modifier
+                                                                            .weight(1f)
+                                                                            .fillMaxHeight()
+                                                                            .clip(RoundedCornerShape(4.dp))
+                                                                            .background(trackColor),
+                                                                        contentAlignment = Alignment.BottomCenter
+                                                                    ) {
+                                                                        if (totFrac > 0.001f) {
+                                                                            Column(
+                                                                                modifier = Modifier
+                                                                                    .fillMaxWidth()
+                                                                                    .fillMaxHeight(totFrac.coerceAtLeast(0.06f))
+                                                                            ) {
+                                                                                val txR = (1f - rxRatio).coerceAtLeast(0f)
+                                                                                if (txR > 0.01f) {
+                                                                                    androidx.compose.foundation.layout.Box(
+                                                                                        Modifier.fillMaxWidth().weight(txR).background(indigo)
+                                                                                    )
+                                                                                }
+                                                                                if (rxRatio > 0.01f) {
+                                                                                    androidx.compose.foundation.layout.Box(
+                                                                                        Modifier.fillMaxWidth().weight(rxRatio).background(sky)
+                                                                                    )
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    // Sleek list card (Services or Devices)
+                                                    androidx.compose.material3.Surface(
+                                                        color = androidx.compose.ui.graphics.Color(0xFF101624),
+                                                        shape = RoundedCornerShape(16.dp),
+                                                        border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                                                             if (usageTab == "services") {
-                                                                if (u.services.isEmpty()) {
-                                                                    Text("No per-service usage recorded yet (updates every 60s).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                val svcs = u.services.sortedByDescending { it.monthTotalGb }
+                                                                if (svcs.isEmpty()) {
+                                                                    Text(
+                                                                        "No per-service usage recorded yet (updates every 60s).",
+                                                                        style = MaterialTheme.typography.bodySmall,
+                                                                        color = muted,
+                                                                        modifier = Modifier.padding(vertical = 10.dp)
+                                                                    )
                                                                 } else {
-                                                                    val maxS = u.services.maxOf { it.monthTotalGb }.coerceAtLeast(0.001)
-                                                                    u.services.take(8).forEach { s ->
+                                                                    val maxS = svcs.maxOf { it.monthTotalGb }.coerceAtLeast(0.001)
+                                                                    svcs.take(10).forEachIndexed { idx, s ->
                                                                         val rxF = (s.monthRxGb / maxS).toFloat().coerceIn(0f, 1f)
                                                                         val txF = (s.monthTxGb / maxS).toFloat().coerceIn(0f, 1f)
                                                                         val remF = (1f - rxF - txF).coerceAtLeast(0f)
-                                                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                                                Text(s.id, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
-                                                                                Text("↓ ${"%.2f".format(s.monthRxGb)} • ↑ ${"%.2f".format(s.monthTxGb)} GB", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                        Column(
+                                                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                                                            modifier = Modifier
+                                                                                .fillMaxWidth()
+                                                                                .padding(vertical = 8.dp)
+                                                                        ) {
+                                                                            Row(
+                                                                                modifier = Modifier.fillMaxWidth(),
+                                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                                            ) {
+                                                                                androidx.compose.material3.Surface(
+                                                                                    color = androidx.compose.ui.graphics.Color(0xFF161E30),
+                                                                                    shape = RoundedCornerShape(10.dp),
+                                                                                    modifier = Modifier.size(32.dp)
+                                                                                ) {
+                                                                                    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                                                                        Text("⬡", color = sky, style = MaterialTheme.typography.labelLarge)
+                                                                                    }
+                                                                                }
+                                                                                Column(modifier = Modifier.weight(1f)) {
+                                                                                    Text(
+                                                                                        s.id,
+                                                                                        style = MaterialTheme.typography.bodyMedium,
+                                                                                        fontWeight = FontWeight.SemiBold,
+                                                                                        color = androidx.compose.ui.graphics.Color.White,
+                                                                                        maxLines = 1,
+                                                                                        overflow = TextOverflow.Ellipsis
+                                                                                    )
+                                                                                    Text(
+                                                                                        "↓ ${"%.2f".format(s.monthRxGb)} • ↑ ${"%.2f".format(s.monthTxGb)} GB",
+                                                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                                                            fontFeatureSettings = "tnum",
+                                                                                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                                                                                        ),
+                                                                                        color = muted
+                                                                                    )
+                                                                                }
+                                                                                Text(
+                                                                                    "${"%.2f".format(s.monthTotalGb)} GB",
+                                                                                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                                                                    fontWeight = FontWeight.Bold,
+                                                                                    color = androidx.compose.ui.graphics.Color.White
+                                                                                )
                                                                             }
                                                                             Row(
-                                                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(androidx.compose.ui.graphics.Color(0xFF1D2638)),
+                                                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(trackColor),
                                                                                 horizontalArrangement = Arrangement.spacedBy(1.dp)
                                                                             ) {
                                                                                 if (rxF > 0f) androidx.compose.foundation.layout.Box(Modifier.fillMaxHeight().weight(rxF.coerceAtLeast(0.01f)).background(sky))
@@ -777,41 +1034,128 @@ internal fun LazyListScope.overviewTabItems(
                                                                                 if (remF > 0.001f) Spacer(Modifier.weight(remF))
                                                                             }
                                                                         }
+                                                                        if (idx < svcs.take(10).lastIndex) {
+                                                                            androidx.compose.foundation.layout.Box(
+                                                                                modifier = Modifier
+                                                                                    .fillMaxWidth()
+                                                                                    .height(1.dp)
+                                                                                    .background(androidx.compose.ui.graphics.Color(0x1494A3B8))
+                                                                            )
+                                                                        }
                                                                     }
                                                                 }
                                                             } else {
-                                                                val devs = uiState.lanDevicesStatus.devices
-                                                                    .sortedWith(compareByDescending<io.github.mgs1994.nodevigil.data.model.NetworkDeviceInfo> { it.totalBytes }.thenByDescending { it.rxMbps + it.txMbps })
+                                                                val devs = lanStats.devices.sortedWith(
+                                                                    compareByDescending<io.github.mgs1994.nodevigil.data.model.NetworkDeviceInfo> { it.totalBytes }
+                                                                        .thenByDescending { it.rxMbps + it.txMbps }
+                                                                )
                                                                 if (devs.isEmpty()) {
-                                                                    Text("No active LAN devices reported.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                    Text(
+                                                                        "No active LAN devices reported yet.",
+                                                                        style = MaterialTheme.typography.bodySmall,
+                                                                        color = muted,
+                                                                        modifier = Modifier.padding(vertical = 10.dp)
+                                                                    )
                                                                 } else {
                                                                     val maxD = devs.maxOf { it.totalBytes }.coerceAtLeast(1L).toDouble()
-                                                                    devs.take(10).forEach { d ->
+                                                                    devs.take(12).forEachIndexed { idx, d ->
                                                                         val rxF = (d.rxBytes / maxD).toFloat().coerceIn(0f, 1f)
                                                                         val txF = (d.txBytes / maxD).toFloat().coerceIn(0f, 1f)
                                                                         val remF = (1f - rxF - txF).coerceAtLeast(0f)
+                                                                        val displayName = d.alias.ifBlank { d.hostname.ifBlank { d.ip } }
+                                                                        val lowerName = displayName.lowercase()
+                                                                        val devGlyph = when {
+                                                                            "tv" in lowerName || "roku" in lowerName || "cast" in lowerName -> "▣"
+                                                                            "mac" in lowerName || "pc" in lowerName || "laptop" in lowerName || "desktop" in lowerName -> "▭"
+                                                                            "wiz" in lowerName || "bulb" in lowerName || "plug" in lowerName || "cam" in lowerName -> "✦"
+                                                                            else -> "▯"
+                                                                        }
                                                                         val liveMbps = d.rxMbps + d.txMbps
-                                                                        val liveTag = if (liveMbps >= 0.1f) String.format(Locale.US, " • %.1f Mbps", liveMbps) else ""
+                                                                        val subRight = if (liveMbps >= 0.1f) String.format(Locale.US, "↓ %.1f Mbps ›", liveMbps) else if (d.active) "Active ›" else "Idle ›"
                                                                         Column(
-                                                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                                            verticalArrangement = Arrangement.spacedBy(6.dp),
                                                                             modifier = Modifier
                                                                                 .fillMaxWidth()
-                                                                                .clip(RoundedCornerShape(8.dp))
+                                                                                .clip(RoundedCornerShape(10.dp))
                                                                                 .clickable { selectedLanDevice = d }
-                                                                                .padding(vertical = 2.dp)
+                                                                                .padding(vertical = 8.dp)
                                                                         ) {
-                                                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                                                Text((if (d.active) "● " else "○ ") + d.alias.ifBlank { d.hostname.ifBlank { d.ip } }, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                                                                Text(formatLanBytes(d.totalBytes) + liveTag + " ›", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                            Row(
+                                                                                modifier = Modifier.fillMaxWidth(),
+                                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                                            ) {
+                                                                                androidx.compose.material3.Surface(
+                                                                                    color = androidx.compose.ui.graphics.Color(0xFF161E30),
+                                                                                    shape = RoundedCornerShape(10.dp),
+                                                                                    modifier = Modifier.size(32.dp)
+                                                                                ) {
+                                                                                    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                                                                        Text(devGlyph, color = if (d.active) sky else muted, style = MaterialTheme.typography.labelLarge)
+                                                                                    }
+                                                                                }
+                                                                                Column(modifier = Modifier.weight(1f)) {
+                                                                                    Row(
+                                                                                        verticalAlignment = Alignment.CenterVertically,
+                                                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                                                    ) {
+                                                                                        Text(
+                                                                                            displayName,
+                                                                                            style = MaterialTheme.typography.bodyMedium,
+                                                                                            fontWeight = FontWeight.SemiBold,
+                                                                                            color = if (d.active) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0xFFCBD5E1),
+                                                                                            maxLines = 1,
+                                                                                            overflow = TextOverflow.Ellipsis
+                                                                                        )
+                                                                                        if (d.active) {
+                                                                                            androidx.compose.foundation.layout.Box(
+                                                                                                modifier = Modifier
+                                                                                                    .size(6.dp)
+                                                                                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                                                                                    .background(emerald)
+                                                                                            )
+                                                                                        }
+                                                                                    }
+                                                                                    Text(
+                                                                                        d.ip.ifBlank { d.mac.uppercase() },
+                                                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                                                            fontFeatureSettings = "tnum",
+                                                                                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                                                                                        ),
+                                                                                        color = muted,
+                                                                                        maxLines = 1
+                                                                                    )
+                                                                                }
+                                                                                Column(horizontalAlignment = Alignment.End) {
+                                                                                    Text(
+                                                                                        formatLanBytes(d.totalBytes),
+                                                                                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                                                                        fontWeight = FontWeight.Bold,
+                                                                                        color = androidx.compose.ui.graphics.Color.White
+                                                                                    )
+                                                                                    Text(
+                                                                                        subRight,
+                                                                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                                                        color = if (liveMbps >= 0.1f) sky else muted
+                                                                                    )
+                                                                                }
                                                                             }
                                                                             Row(
-                                                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(androidx.compose.ui.graphics.Color(0xFF1D2638)),
+                                                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(trackColor),
                                                                                 horizontalArrangement = Arrangement.spacedBy(1.dp)
                                                                             ) {
                                                                                 if (rxF > 0f) androidx.compose.foundation.layout.Box(Modifier.fillMaxHeight().weight(rxF.coerceAtLeast(0.01f)).background(sky))
                                                                                 if (txF > 0f) androidx.compose.foundation.layout.Box(Modifier.fillMaxHeight().weight(txF.coerceAtLeast(0.01f)).background(indigo))
                                                                                 if (remF > 0.001f) Spacer(Modifier.weight(remF))
                                                                             }
+                                                                        }
+                                                                        if (idx < devs.take(12).lastIndex) {
+                                                                            androidx.compose.foundation.layout.Box(
+                                                                                modifier = Modifier
+                                                                                    .fillMaxWidth()
+                                                                                    .height(1.dp)
+                                                                                    .background(androidx.compose.ui.graphics.Color(0x1494A3B8))
+                                                                            )
                                                                         }
                                                                     }
                                                                 }
