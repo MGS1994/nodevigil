@@ -5282,11 +5282,50 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
   .logs-box.nowrap { white-space:pre; }
   .err { color:#F87171; } .warn { color:#FBBF24; }
   .job-banner { padding:12px 16px; margin-bottom:14px; border-color:var(--border-hi); }
-  .modal-card {
-    position:fixed; inset:32px; max-width:740px; margin:auto; max-height:calc(100vh - 64px);
-    z-index:50; overflow:auto; box-shadow:0 24px 70px rgba(0,0,0,.85);
-    display:flex; flex-direction:column; gap:12px; background:var(--card-solid);
+  .modal-backdrop {
+    position:fixed; inset:0; z-index:45;
+    background:rgba(4,6,11,.72); backdrop-filter:blur(6px);
   }
+  .modal-card {
+    position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:min(94vw, 680px); max-width:94vw; max-height:88vh; height:auto;
+    z-index:50; overflow:auto; box-shadow:0 28px 80px rgba(0,0,0,.88);
+    display:flex; flex-direction:column; gap:14px; background:#0D1320;
+    border:1px solid rgba(148,163,184,.16); border-radius:18px;
+  }
+  .modal-x {
+    width:30px; height:30px; border-radius:50%; border:1px solid var(--border);
+    background:rgba(148,163,184,.08); color:var(--muted); cursor:pointer;
+    display:inline-flex; align-items:center; justify-content:center;
+    font-size:16px; line-height:1; padding:0; transition:.15s;
+  }
+  .modal-x:hover { background:rgba(148,163,184,.18); color:var(--text); }
+  .seg-bar {
+    display:flex; gap:3px; padding:3px; border-radius:999px;
+    background:#070B13; border:1px solid var(--border); width:100%;
+  }
+  .seg-btn {
+    flex:1; border:none; background:transparent; color:var(--muted);
+    padding:7px 12px; border-radius:999px; cursor:pointer;
+    font-size:12px; font-weight:600; transition:.15s;
+    display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  }
+  .seg-btn.active { background:rgba(56,189,248,.18); color:var(--cyan); }
+  .kpi-strip { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  .kpi-tile {
+    background:#080C15; border:1px solid var(--border); border-radius:12px;
+    padding:10px 12px; display:flex; flex-direction:column; gap:2px;
+  }
+  .kpi-lbl { font-size:10px; font-weight:700; letter-spacing:.07em; color:var(--dim); text-transform:uppercase; }
+  .kpi-val { font-size:17px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .hair-list { background:#080C15; border:1px solid var(--border); border-radius:14px; overflow:hidden; }
+  .hair-row { padding:10px 13px; border-bottom:1px solid rgba(148,163,184,.08); }
+  .hair-row:last-child { border-bottom:none; }
+  .svc-actions { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
+  .svc-actions .btn { padding:4px 8px; font-size:11px; border-radius:8px; }
+  .proc-row { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:10px; align-items:center; padding:8px 0; border-bottom:1px solid rgba(148,163,184,.08); }
+  .proc-row:last-child { border-bottom:none; }
+  .proc-bars { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
   .dot { width:8px; height:8px; border-radius:50%; display:inline-block; flex-shrink:0; }
   .edit-mode .ov-tile { outline:1px dashed var(--cyan); cursor:grab; }
   .edit-mode .ov-tile:active { cursor:grabbing; opacity:.82; }
@@ -5306,9 +5345,10 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
     .brand { border-bottom:none; margin-bottom:0; padding:0 8px 0 0; }
     .nav-lbl, .nav-foot { display:none; }
     .nav-btn { width:auto; padding:7px 10px; }
-    .bento-2, .bento-4 { grid-template-columns:1fr; }
+    .bento-2, .bento-4, .kpi-strip { grid-template-columns:1fr; }
     .main { padding:14px; }
-    .modal-card { inset:12px; max-height:calc(100vh - 24px); }
+    .modal-card { width:95vw; max-height:90vh; }
+    .proc-row { grid-template-columns:1fr; }
   }
 </style>
 </head>
@@ -5622,12 +5662,14 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
 </div>
 
 <!-- MODALS -->
-<div id="yamlModal" class="glass card modal-card hidden" style="max-width:920px;">
+<div id="modalBackdrop" class="modal-backdrop hidden" onclick="closeAllModals()"></div>
+
+<div id="yamlModal" class="glass card modal-card hidden" style="width:min(94vw,920px);">
   <div class="row"><strong id="yamlTitle">compose.yaml</strong>
     <div class="row-l">
       <button class="btn" onclick="switchComposeMode('yaml')">compose.yaml</button>
       <button class="btn ghost" onclick="switchComposeMode('env')">.env</button>
-      <button class="btn red" onclick="closeAllModals()">Close</button>
+      <button class="modal-x" onclick="closeAllModals()" aria-label="Close">×</button>
     </div>
   </div>
   <textarea id="yamlEditor" style="flex:1;min-height:360px;font-family:monospace;font-size:12px;"></textarea>
@@ -5640,23 +5682,23 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
   </div>
 </div>
 
-<div id="deployModal" class="glass card modal-card hidden" style="max-width:860px;">
-  <div class="row"><strong>Deploy New Compose Stack</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
+<div id="deployModal" class="glass card modal-card hidden" style="width:min(94vw,860px);">
+  <div class="row"><strong>Deploy New Compose Stack</strong><button class="modal-x" onclick="closeAllModals()" aria-label="Close">×</button></div>
   <input id="deployProj" placeholder="Stack name (e.g. uptime-kuma)" />
   <textarea id="deployYaml" style="flex:1;min-height:320px;font-family:monospace;font-size:12px;"></textarea>
   <div class="row"><span id="deployMsg" class="sub">Requires ALLOW_STACK_DEPLOY=true</span><button class="btn green" onclick="submitDeployStack()">Validate &amp; Deploy</button></div>
 </div>
 
-<div id="backupsModal" class="glass card modal-card hidden">
+<div id="backupsModal" class="glass card modal-card hidden" style="width:min(94vw,620px);">
   <div class="row"><strong>Central Backup Manager</strong>
-    <div class="row-l"><button class="btn green" onclick="runPinnedBackups()">Backup All Pinned</button><button class="btn red" onclick="closeAllModals()">Close</button></div>
+    <div class="row-l"><button class="btn green" onclick="runPinnedBackups()">Backup All Pinned</button><button class="modal-x" onclick="closeAllModals()" aria-label="Close">×</button></div>
   </div>
   <div id="backupsMeta" class="sub">Loading...</div>
   <div id="backupsList" style="display:flex;flex-direction:column;gap:8px;"></div>
 </div>
 
-<div id="webhookModal" class="glass card modal-card hidden" style="max-width:560px;max-height:520px;">
-  <div class="row"><strong>Agent Push Webhooks</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
+<div id="webhookModal" class="glass card modal-card hidden" style="width:min(94vw,540px);">
+  <div class="row"><strong>Agent Push Webhooks</strong><button class="modal-x" onclick="closeAllModals()" aria-label="Close">×</button></div>
   <div class="sub">Supports ntfy, Gotify, Discord, and Telegram (no &lt; &gt; brackets).</div>
   <input id="whUrl" placeholder="Webhook URL" style="width:100%;" />
   <div class="bento-2" style="margin-bottom:0;">
@@ -5673,8 +5715,8 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
   <div class="row"><span id="whMsg" class="sub"></span><div class="row-l"><button class="btn ghost" onclick="testWebhookCfg()">Send Test</button><button class="btn green" onclick="saveWebhookCfg()">Save</button></div></div>
 </div>
 
-<div id="limitsModal" class="glass card modal-card hidden" style="max-width:460px;max-height:360px;">
-  <div class="row"><strong id="limTitle">Resource Limits</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
+<div id="limitsModal" class="glass card modal-card hidden" style="width:min(94vw,460px);">
+  <div class="row"><strong id="limTitle">Resource Limits</strong><button class="modal-x" onclick="closeAllModals()" aria-label="Close">×</button></div>
   <div class="sub">Apply memory limit and restart policy via <code>docker update</code>.</div>
   <div><div class="sub" style="margin-bottom:4px;">Memory Limit (MB, blank/0 = unlimited)</div><input id="limMem" type="number" min="0" style="width:100%;" /></div>
   <div><div class="sub" style="margin-bottom:4px;">Restart Policy</div>
@@ -5683,8 +5725,8 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
   <div class="row"><span id="limMsg" class="sub"></span><button class="btn green" onclick="saveLimits()">Apply</button></div>
 </div>
 
-<div id="kumaModal" class="glass card modal-card hidden" style="max-width:500px;max-height:410px;">
-  <div class="row"><strong>Uptime Kuma Integration</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
+<div id="kumaModal" class="glass card modal-card hidden" style="width:min(94vw,480px);">
+  <div class="row"><strong>Uptime Kuma Integration</strong><button class="modal-x" onclick="closeAllModals()" aria-label="Close">×</button></div>
   <div class="sub">Use a Status Page slug (no API key) <strong>or</strong> an API Key (reads <code>/metrics</code> directly).</div>
   <div><div class="sub" style="margin-bottom:4px;">Uptime Kuma URL</div><input id="kumaUrl" placeholder="http://192.168.1.7:3001" style="width:100%;" /></div>
   <div><div class="sub" style="margin-bottom:4px;">Status Page Slug (if no API key)</div><input id="kumaSlug" placeholder="default" style="width:100%;" /></div>
@@ -5692,15 +5734,15 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
   <div class="row"><span id="kumaMsg" class="sub"></span><div class="row-l"><button class="btn red" onclick="clearKumaCfg()">Clear</button><button class="btn green" onclick="saveKumaCfg()">Save</button></div></div>
 </div>
 
-<div id="ntopngModal" class="glass card modal-card hidden" style="max-width:500px;height:auto;max-height:85vh;overflow:auto;">
-  <div class="row"><strong>LAN Monitor</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
-  <div class="row-l" style="gap:6px;margin:4px 0;">
-    <button id="lanSrcNtopBtn" class="btn ghost" onclick="selectLanSource('ntopng')">ntopng</button>
-    <button id="lanSrcKernelBtn" class="btn ghost" onclick="selectLanSource('kernel')">Kernel Counters</button>
-    <button id="lanSrcOffBtn" class="btn ghost" onclick="selectLanSource('off')">Off</button>
+<div id="ntopngModal" class="glass card modal-card hidden" style="width:min(94vw,480px);">
+  <div class="row"><strong>LAN Monitor</strong><button class="modal-x" onclick="closeAllModals()" aria-label="Close">×</button></div>
+  <div class="seg-bar">
+    <button id="lanSrcNtopBtn" class="seg-btn" onclick="selectLanSource('ntopng')">ntopng</button>
+    <button id="lanSrcKernelBtn" class="seg-btn" onclick="selectLanSource('kernel')">Kernel</button>
+    <button id="lanSrcOffBtn" class="seg-btn" onclick="selectLanSource('off')">Off</button>
   </div>
-  <div id="lanNtopFields">
-    <div class="sub" style="margin-bottom:6px;">Connect <strong>ntopng</strong> for per-device usage &amp; L7 app visibility (Pi-hole DHCP hostnames included).</div>
+  <div id="lanNtopFields" style="display:flex;flex-direction:column;gap:8px;">
+    <div class="sub">Connect <strong>ntopng</strong> for per-device usage &amp; L7 app visibility (Pi-hole DHCP hostnames included).</div>
     <div><div class="sub" style="margin-bottom:4px;">ntopng URL</div><input id="ntopUrl" placeholder="http://127.0.0.1:3000" style="width:100%;" /></div>
     <div><div class="sub" style="margin-bottom:4px;">Interface ID (ifid)</div><input id="ntopIfid" type="number" min="0" value="0" style="width:100%;" /></div>
     <div><div class="sub" style="margin-bottom:4px;">API Token (recommended — leave blank to keep existing)</div><input id="ntopToken" type="password" placeholder="ntopng API token" style="width:100%;" /></div>
@@ -5709,17 +5751,17 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
       <div><div class="sub" style="margin-bottom:4px;">Password (optional)</div><input id="ntopPass" type="password" placeholder="leave blank to keep" style="width:100%;" /></div>
     </div>
   </div>
-  <div id="lanKernelFields" class="hidden">
-    <div class="sub" style="margin-bottom:6px;">Zero extra RAM. Counts exact per-IP bytes via Linux <code>FORWARD</code> chain (<code>NODEVIGIL_LAN</code>) + Pi-hole DHCP names.</div>
-    <div id="kernelCapPills" class="row-l" style="margin-bottom:8px;"></div>
+  <div id="lanKernelFields" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
+    <div class="sub">Zero extra RAM. Counts exact per-IP bytes via Linux <code>FORWARD</code> chain (<code>NODEVIGIL_LAN</code>) + Pi-hole DHCP names.</div>
+    <div id="kernelCapPills" class="row-l"></div>
     <div><div class="sub" style="margin-bottom:4px;">Interface override (blank = auto-detect)</div><input id="kernelIfaceIn" placeholder="eno1" style="width:100%;" /></div>
   </div>
   <div id="lanOffFields" class="hidden"><div class="sub">LAN monitoring is disabled. Existing SQLite history is preserved.</div></div>
   <div class="row"><span id="ntopMsg" class="sub"></span><div class="row-l"><button class="btn red" onclick="clearNtopngCfg()">Clear</button><button class="btn green" onclick="saveNtopngCfg()">Save</button></div></div>
 </div>
 
-<div id="deviceModal" class="glass card modal-card hidden" style="max-width:480px;height:auto;max-height:85vh;overflow:auto;">
-  <div class="row"><strong id="devModalTitle">Device Details</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
+<div id="deviceModal" class="glass card modal-card hidden" style="width:min(94vw,480px);">
+  <div class="row"><strong id="devModalTitle">Device Details</strong><button class="modal-x" onclick="closeAllModals()" aria-label="Close">×</button></div>
   <div id="devModalMeta" class="row-l" style="gap:6px;flex-wrap:wrap;"></div>
   <div class="row" style="gap:8px;align-items:center;"><input id="devAliasIn" placeholder="Custom nickname (blank = auto)" style="flex:1;" /><button class="btn green" onclick="saveDeviceAlias()">Save Name</button></div>
   <div class="sub" style="margin-top:4px;">14-Day Usage (Download Cyan / Upload Indigo)</div>
@@ -5727,29 +5769,43 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
   <div id="devHistMsg" class="sub"></div>
 </div>
 
-<div id="usageModal" class="glass card modal-card hidden" style="max-width:660px;height:auto;max-height:85vh;overflow:auto;">
-  <div class="row"><strong>Data Usage Breakdown</strong><div class="row-l"><button class="btn ghost" onclick="openCapModal()">Set ISP Cap</button><button class="btn red" onclick="closeAllModals()">Close</button></div></div>
-  <div class="row-l" id="usageSummaryPills"></div>
+<div id="usageModal" class="glass card modal-card hidden" style="width:min(94vw,660px);">
+  <div class="row">
+    <strong style="font-size:17px;">Data Usage</strong>
+    <div class="row-l">
+      <button class="btn ghost" style="padding:5px 11px;font-size:11.5px;" onclick="openCapModal()">Set Cap</button>
+      <button class="modal-x" onclick="closeAllModals()" aria-label="Close">×</button>
+    </div>
+  </div>
+  <div class="seg-bar">
+    <button id="usageTabSvcBtn" class="seg-btn active" onclick="switchUsageTab('svc')">Services</button>
+    <button id="usageTabLanBtn" class="seg-btn" onclick="switchUsageTab('lan')">Devices</button>
+  </div>
+  <div id="usageCycleWrap" class="hidden">
+    <div class="row" style="font-size:11.5px;color:var(--muted);margin-bottom:5px;"><span id="usageCycleText"></span><span id="usageCyclePct" style="color:var(--text);font-weight:600;"></span></div>
+    <div class="bar-track" style="height:6px;margin-top:0;"><div id="usageCycleFill" class="bar-fill" style="width:0%;background:linear-gradient(90deg,#38BDF8,#818CF8);"></div></div>
+  </div>
+  <div id="usageSummaryPills" class="kpi-strip"></div>
   <div>
-    <div class="sub" style="margin-bottom:6px;">14-Day Daily Usage (<span style="color:#38BDF8;">■ Download</span> &nbsp;<span style="color:#818CF8;">■ Upload</span>)</div>
-    <div id="usageFullBars" class="bar-chart" style="height:128px;"></div>
+    <div class="row" style="margin-bottom:6px;"><span class="label" style="font-size:10.5px;">14-Day Daily Usage</span><span class="sub" style="font-size:11px;margin:0;"><span style="color:#38BDF8;">● Download</span> &nbsp;<span style="color:#818CF8;">● Upload</span></span></div>
+    <div id="usageFullBars" class="bar-chart" style="height:124px;"></div>
     <div id="usageDayLabels" class="row" style="font-size:10px;color:var(--dim);margin-top:4px;"></div>
   </div>
-  <div>
-    <div class="label" style="margin-bottom:6px;">Top Services by Data Usage (This Month)</div>
-    <div id="usageSvcList" class="sub">No per-service usage recorded yet (updates every 60s).</div>
+  <div id="usageSvcSection">
+    <div class="label" style="margin-bottom:6px;font-size:10.5px;">Services</div>
+    <div id="usageSvcList" class="hair-list sub">No per-service usage recorded yet (updates every 60s).</div>
   </div>
   <div id="usageLanSection" class="hidden">
-    <div class="label" style="margin-bottom:6px;">Network Devices (ntopng)</div>
-    <div id="usageLanList" class="sub"></div>
+    <div class="label" style="margin-bottom:6px;font-size:10.5px;">LAN Devices</div>
+    <div id="usageLanList" class="hair-list sub"></div>
   </div>
 </div>
 
-<div id="capModal" class="glass card modal-card hidden" style="max-width:420px;height:auto;">
-  <div class="row"><strong>ISP Data Cap &amp; Billing Cycle</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
+<div id="capModal" class="glass card modal-card hidden" style="width:min(94vw,420px);">
+  <div class="row"><strong>ISP Data Cap &amp; Billing Cycle</strong><button class="modal-x" onclick="closeAllModals()" aria-label="Close">×</button></div>
   <div class="sub">Set a monthly GB target (0 to disable; alerts fire at 80% &amp; 95%).</div>
   <input id="capGbIn" type="number" min="0" step="1" placeholder="e.g. 1000" style="width:100%;" />
-  <div class="sub" style="margin-top:6px;">Billing cycle start day (1–28)</div>
+  <div class="sub" style="margin-top:4px;">Billing cycle start day (1–28)</div>
   <input id="cycleDayIn" type="number" min="1" max="28" step="1" value="1" style="width:100%;" />
   <div class="row"><span id="capMsg" class="sub"></span><button class="btn green" onclick="saveCapGb()">Save</button></div>
 </div>
@@ -5778,7 +5834,19 @@ function login() {
 }
 function logout() { localStorage.removeItem(LS_KEY); token = ''; location.reload(); }
 function closeAllModals() {
-  ['yamlModal','deployModal','backupsModal','webhookModal','limitsModal','kumaModal','ntopngModal','capModal','usageModal'].forEach(id => document.getElementById(id).classList.add('hidden'));
+  ['yamlModal','deployModal','backupsModal','webhookModal','limitsModal','kumaModal','ntopngModal','deviceModal','capModal','usageModal'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+  });
+  const bd = document.getElementById('modalBackdrop');
+  if (bd) bd.classList.add('hidden');
+}
+function openModal(id) {
+  closeAllModals();
+  const bd = document.getElementById('modalBackdrop');
+  if (bd) bd.classList.remove('hidden');
+  const el = document.getElementById(id);
+  if (el) el.classList.remove('hidden');
 }
 let lastUsage = null, lastLanDevices = null, netSrc = 'server', lanRxHist = [], lanTxHist = [], ovEditMode = false, dragTile = null;
 function setNetSrc(src) {
@@ -6029,13 +6097,53 @@ function renderLanDevices(lan) {
     }
   }
 }
-function openUsageModal() {
+let usageTab = 'svc';
+function switchUsageTab(tab) {
+  usageTab = tab;
+  document.getElementById('usageTabSvcBtn').classList.toggle('active', tab === 'svc');
+  document.getElementById('usageTabLanBtn').classList.toggle('active', tab === 'lan');
+  document.getElementById('usageSvcSection').classList.toggle('hidden', tab !== 'svc');
+  document.getElementById('usageLanSection').classList.toggle('hidden', tab !== 'lan');
+  if (lastUsage) renderUsageModalBody();
+}
+function renderUsageModalBody() {
   if (!lastUsage) return;
-  const u = lastUsage, daily = (u.daily||[]).slice(-14);
+  const u = lastUsage;
+  const lDevs = (lastLanDevices && lastLanDevices.configured) ? (lastLanDevices.devices || []) : [];
+  const liveCount = lDevs.filter(x => x.active || (Number(x.rxMbps||0) + Number(x.txMbps||0)) > 0.05).length;
+  const lanBtn = document.getElementById('usageTabLanBtn');
+  if (lanBtn) {
+    lanBtn.innerHTML = lDevs.length ? `Devices <span style="color:var(--green);font-size:11px;">• ${liveCount} live</span>` : 'Devices';
+  }
+  const todayGb = usageTab === 'lan' && lastLanDevices && lastLanDevices.todayTotalBytes != null
+    ? Number(lastLanDevices.todayTotalBytes) / 1073741824
+    : (Number(u.todayRxGb||0) + Number(u.todayTxGb||0));
+  const d7Gb = usageTab === 'lan' && lastLanDevices && lastLanDevices.days7TotalBytes != null
+    ? Number(lastLanDevices.days7TotalBytes) / 1073741824
+    : (Number(u.days7RxGb||0) + Number(u.days7TxGb||0));
+  const cycGb = usageTab === 'lan' && lastLanDevices && lastLanDevices.monthTotalBytes != null
+    ? Number(lastLanDevices.monthTotalBytes) / 1073741824
+    : Number(u.monthTotalGb||0);
+  const cap = Number(u.capGb || 0);
+  const cycWrap = document.getElementById('usageCycleWrap');
+  if (cap > 0 && usageTab === 'svc') {
+    const pct = Math.min(100, Math.round((cycGb / cap) * 100));
+    cycWrap.classList.remove('hidden');
+    document.getElementById('usageCycleText').textContent = u.cycleLabel ? `Cycle ${u.cycleLabel}` : 'Current billing cycle';
+    document.getElementById('usageCyclePct').textContent = `${pct}% of ${cap} GB cap`;
+    const fill = document.getElementById('usageCycleFill');
+    fill.style.width = pct + '%';
+    fill.style.background = pct >= 90 ? 'var(--red)' : (pct >= 75 ? 'var(--amber)' : 'linear-gradient(90deg,#38BDF8,#818CF8)');
+  } else {
+    cycWrap.classList.add('hidden');
+  }
   document.getElementById('usageSummaryPills').innerHTML =
-    `<span class="pill upd">Today ${(Number(u.todayRxGb||0)+Number(u.todayTxGb||0)).toFixed(2)} GB</span>` +
-    `<span class="pill upd">7d ${(Number(u.days7RxGb||0)+Number(u.days7TxGb||0)).toFixed(1)} GB</span>` +
-    `<span class="pill run">Month ${Number(u.monthTotalGb||0).toFixed(2)} GB</span>`;
+    `<div class="kpi-tile"><span class="kpi-lbl">Today</span><span class="kpi-val" style="color:var(--cyan);">${fmtDevBytes(todayGb, false)}</span></div>` +
+    `<div class="kpi-tile"><span class="kpi-lbl">7 Days</span><span class="kpi-val">${fmtDevBytes(d7Gb, false)}</span></div>` +
+    `<div class="kpi-tile"><span class="kpi-lbl">Cycle</span><span class="kpi-val">${fmtDevBytes(cycGb, false)}</span></div>`;
+  const daily = (usageTab === 'lan' && lastLanDevices && (lastLanDevices.daily||[]).length)
+    ? lastLanDevices.daily.slice(-14)
+    : (u.daily||[]).slice(-14);
   const slots = pad14Days(daily);
   document.getElementById('usageFullBars').innerHTML = renderBarHtml(daily);
   document.getElementById('usageDayLabels').innerHTML = `<span>${esc(slots[0].day.slice(5))}</span><span>${esc(slots[slots.length-1].day.slice(5))}</span>`;
@@ -6043,25 +6151,31 @@ function openUsageModal() {
   const maxS = Math.max(0.01, ...svcs.map(x => Number(x.monthTotalGb||0)));
   document.getElementById('usageSvcList').innerHTML = svcs.map(x => {
     const pct = Math.round((Number(x.monthTotalGb||0) / maxS) * 100);
-    return `<div style="margin:7px 0;"><div class="row"><strong style="color:var(--text);">${esc(x.id)}</strong><span>↓ ${Number(x.monthRxGb||0).toFixed(2)} • ↑ ${Number(x.monthTxGb||0).toFixed(2)} GB</span></div><div class="bar-track" style="height:5px;"><div class="bar-fill" style="width:${pct}%;background:linear-gradient(90deg,#38BDF8,#818CF8);"></div></div></div>`;
-  }).join('') || 'No per-service usage recorded yet (updates every 60s).';
-  const lanSec = document.getElementById('usageLanSection');
+    return `<div class="hair-row"><div class="row"><strong style="color:var(--text);font-size:12.5px;">${esc(x.id)}</strong><span style="font-family:ui-monospace,monospace;font-size:11.5px;color:var(--muted);">↓ ${fmtDevBytes(x.monthRxGb||0, false)} &nbsp;↑ ${fmtDevBytes(x.monthTxGb||0, false)}</span></div><div class="bar-track" style="height:4px;margin-top:6px;"><div class="bar-fill" style="width:${pct}%;background:linear-gradient(90deg,#38BDF8,#818CF8);"></div></div></div>`;
+  }).join('') || '<div class="hair-row">No per-service usage recorded yet (updates every 60s).</div>';
   const lanList = document.getElementById('usageLanList');
-  if (lastLanDevices && lastLanDevices.configured && (lastLanDevices.devices||[]).length) {
-    lanSec.classList.remove('hidden');
-    const lDevs = lastLanDevices.devices;
+  if (lDevs.length) {
     const maxD = Math.max(1, ...lDevs.map(x => Number(x.totalBytes || (x.totalGb||0)*1073741824)));
-    lanList.innerHTML = lDevs.slice(0, 10).map(x => {
+    lanList.innerHTML = lDevs.slice(0, 12).map(x => {
       const rxB = Number(x.rxBytes != null ? x.rxBytes : (x.rxGb||0)*1073741824);
       const txB = Number(x.txBytes != null ? x.txBytes : (x.txGb||0)*1073741824);
       const rxP = Math.round((rxB/maxD)*100), txP = Math.round((txB/maxD)*100);
       const sp = Number(x.rxMbps||0) + Number(x.txMbps||0);
-      const spBadge = sp >= 0.1 ? ` • ${sp.toFixed(1)} Mbps` : '';
+      const spBadge = sp >= 0.1 ? ` <span style="color:#38BDF8;font-weight:500;font-size:11px;">• ${sp.toFixed(1)} Mbps</span>` : '';
+      const dotCol = x.active ? 'var(--green)' : 'var(--dim)';
       const dk = encodeURIComponent(x.mac || x.ip || '');
-      return `<div style="margin:7px 0;cursor:pointer;" onclick="openDeviceModal(decodeURIComponent('${dk}'))"><div class="row"><strong style="color:var(--text);">${esc(x.hostname||x.ip)}${spBadge ? `<span style="color:#38BDF8;font-weight:400;font-size:11px;">${spBadge}</span>` : ''}</strong><span>↓ ${fmtDevBytes(rxB, true)} • ↑ ${fmtDevBytes(txB, true)}</span></div><div style="display:flex;height:4px;border-radius:4px;overflow:hidden;background:rgba(148,163,184,.12);gap:1px;"><div style="width:${rxP}%;background:#38BDF8;"></div><div style="width:${txP}%;background:#818CF8;"></div></div></div>`;
+      return `<div class="hair-row" style="cursor:pointer;" onclick="openDeviceModal(decodeURIComponent('${dk}'))"><div class="row"><div class="row-l" style="min-width:0;flex-wrap:nowrap;"><span class="dot" style="width:6px;height:6px;background:${dotCol};"></span><strong style="color:var(--text);font-size:12.5px;">${esc(x.hostname||x.ip)}</strong>${spBadge}</div><span style="font-family:ui-monospace,monospace;font-size:11.5px;color:var(--muted);">↓ ${fmtDevBytes(rxB, true)} &nbsp;↑ ${fmtDevBytes(txB, true)}</span></div><div style="display:flex;height:4px;border-radius:4px;overflow:hidden;background:rgba(148,163,184,.12);gap:1px;margin-top:6px;"><div style="width:${rxP}%;background:#38BDF8;"></div><div style="width:${txP}%;background:#818CF8;"></div></div></div>`;
     }).join('');
-  } else if (lanSec) { lanSec.classList.add('hidden'); }
-  document.getElementById('usageModal').classList.remove('hidden');
+  } else {
+    lanList.innerHTML = '<div class="hair-row">No LAN device data yet. Configure Kernel Counters or ntopng in LAN Monitor.</div>';
+  }
+}
+function openUsageModal() {
+  if (!lastUsage) return;
+  renderUsageModalBody();
+  document.getElementById('usageSvcSection').classList.toggle('hidden', usageTab !== 'svc');
+  document.getElementById('usageLanSection').classList.toggle('hidden', usageTab !== 'lan');
+  openModal('usageModal');
 }
 function renderKuma(km) {
   const el = document.getElementById('kumaList');
@@ -6256,9 +6370,9 @@ function renderSvcCard(s, host) {
       ${s.oomKilled ? `<span class="pill stop">OOMKilled</span>` : ''}
       ${run && memLimit === 0 ? `<span class="pill warn">Unlimited RAM</span>` : ''}
     </div>
-    <div class="row-l">
+    <div class="svc-actions">
       ${run ? `<button class="btn ghost" onclick="svcAct('${esc(s.id)}','pause')">Pause</button><button class="btn red" onclick="svcAct('${esc(s.id)}','stop')">Stop</button>` : `<button class="btn green" onclick="svcAct('${esc(s.id)}','start')">Start</button>`}
-      <button class="btn ghost" onclick="svcAct('${esc(s.id)}','restart')">Restart</button>
+      <button class="btn ghost" title="Restart" onclick="svcAct('${esc(s.id)}','restart')">↻</button>
       <button class="btn ghost" onclick="openLimitsModal('${esc(s.id)}','${esc(s.name)}',${memLimit},'${esc(s.restartPolicy||'unless-stopped')}')">Limits</button>
       ${!run || s.crashLoop ? `<button class="btn" onclick="svcAct('${esc(s.id)}','rollback')">Rollback</button>` : ''}
       ${s.availableUpdateVersion ? `<button class="btn green" onclick="svcAct('${esc(s.id)}','update/start')">Update</button>` : ''}
@@ -6351,7 +6465,7 @@ function renderMultiLogs() {
     return `<div class="${(low.includes('err')||low.includes('fail'))?'err':(low.includes('warn')?'warn':'')}">${esc(l)}</div>`;
   }).join('') || 'No matching log lines.';
 }
-async function viewYaml(proj) { curComposeProj = proj; await switchComposeMode('yaml'); document.getElementById('yamlModal').classList.remove('hidden'); }
+async function viewYaml(proj) { curComposeProj = proj; await switchComposeMode('yaml'); openModal('yamlModal'); }
 async function switchComposeMode(mode) {
   curComposeMode = mode; document.getElementById('yamlMsg').textContent = 'Loading...';
   document.getElementById('yamlApplyBtn').style.display = mode === 'yaml' ? '' : 'none';
@@ -6375,7 +6489,7 @@ function openDeployModal() {
   document.getElementById('deployProj').value = '';
   document.getElementById('deployYaml').value = "services:\n  app:\n    image: louislam/uptime-kuma:2\n    restart: unless-stopped\n    ports:\n      - \"3001:3001\"\n    volumes:\n      - \"./data:/app/data\"\n";
   document.getElementById('deployMsg').textContent = 'Requires ALLOW_STACK_DEPLOY=true';
-  document.getElementById('deployModal').classList.remove('hidden');
+  openModal('deployModal');
 }
 async function submitDeployStack() {
   const project = document.getElementById('deployProj').value.trim(), content = document.getElementById('deployYaml').value;
@@ -6394,11 +6508,22 @@ async function fetchHost() {
     api('/api/host/systemd').catch(()=>({units:[]})),
     api('/api/tailscale').catch(()=>({installed:false,peers:[]}))
   ]);
-  document.getElementById('smartList').innerHTML = (sm.drives||[]).map(d => `<div style="margin:6px 0;"><strong>${esc(d.device)}</strong> (${esc(d.size)}) — <span style="color:${d.health==='PASSED'?'var(--green)':'var(--amber)'}">${esc(d.health)}</span> ${d.temperatureC?'• '+d.temperatureC+'°C':''}</div>`).join('') || 'No SMART drives reported.';
-  document.getElementById('procList').innerHTML = (pr.processes||[]).slice(0,10).map(p => `<div style="margin:5px 0;"><strong>${esc(p.name)}</strong> (PID ${p.pid}) — CPU ${p.cpuPercent.toFixed(1)}% • MEM ${p.memoryPercent.toFixed(1)}%</div>`).join('') || 'No processes.';
-  document.getElementById('systemdList').innerHTML = (sysd.units||[]).slice(0,14).map(u => `<div class="row" style="margin:5px 0;"><span><strong>${esc(u.unit)}</strong> <span class="sub">(${esc(u.activeState)})</span></span><button class="btn ghost" style="padding:3px 9px;font-size:11px;" onclick="api('/api/host/systemd/${encodeURIComponent(u.unit)}/restart',{method:'POST'}).then(fetchHost)">Restart</button></div>`).join('') || 'No systemd units.';
+  document.getElementById('smartList').innerHTML = (sm.drives||[]).map(d => {
+    const ok = String(d.health||'').toUpperCase() === 'PASSED';
+    const meta = [d.size, d.model, d.tempC!=null ? Math.round(d.tempC)+'°C' : '', d.powerOnHours!=null ? Number(d.powerOnHours).toLocaleString()+'h' : ''].filter(Boolean).join(' • ');
+    return `<div class="hair-row row" style="padding:9px 0;border-bottom:1px solid rgba(148,163,184,.08);"><div style="min-width:0;"><strong style="font-size:13px;">${esc(d.device)}</strong><div class="sub">${esc(meta)}</div></div><span class="pill ${ok?'run':'warn'}">${esc(d.health)}</span></div>`;
+  }).join('') || 'No SMART drives reported.';
+  document.getElementById('procList').innerHTML = (pr.processes||[]).slice(0,10).map(p => {
+    const name = p.command || p.name || 'unknown';
+    const cpu = Number(p.cpuPercent||0), mem = Number(p.memoryPercent||0);
+    return `<div class="proc-row"><div style="min-width:0;"><strong style="font-size:12.5px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(name)}</strong><span class="sub" style="font-family:ui-monospace,monospace;font-size:11px;">PID ${p.pid}</span></div><div class="proc-bars"><div><div class="row" style="font-size:10.5px;"><span class="sub">CPU</span><span style="color:var(--cyan);font-weight:600;">${cpu.toFixed(1)}%</span></div><div class="bar-track" style="height:4px;margin-top:3px;"><div class="bar-fill" style="width:${Math.min(100,cpu)}%;background:var(--cyan);"></div></div></div><div><div class="row" style="font-size:10.5px;"><span class="sub">MEM</span><span style="color:var(--indigo);font-weight:600;">${mem.toFixed(1)}%</span></div><div class="bar-track" style="height:4px;margin-top:3px;"><div class="bar-fill" style="width:${Math.min(100,mem)}%;background:var(--indigo);"></div></div></div></div></div>`;
+  }).join('') || 'No processes.';
+  document.getElementById('systemdList').innerHTML = (sysd.units||[]).slice(0,14).map(u => {
+    const isUp = u.activeState === 'active';
+    return `<div class="row" style="padding:7px 0;border-bottom:1px solid rgba(148,163,184,.08);"><div class="row-l"><span class="dot" style="width:7px;height:7px;background:${isUp?'var(--green)':'var(--red)'};"></span><strong>${esc(u.unit)}</strong><span class="sub">${esc(u.activeState)}</span></div><button class="btn ghost" style="padding:3px 9px;font-size:11px;" onclick="api('/api/host/systemd/${encodeURIComponent(u.unit)}/restart',{method:'POST'}).then(fetchHost)">↻ Restart</button></div>`;
+  }).join('') || 'No systemd units.';
   document.getElementById('tsList').innerHTML = ts.installed
-    ? (`<div class="sub" style="margin-bottom:8px;">This node: <strong>${esc(ts.selfIp||'?')}</strong> (${esc(ts.selfDns||'')})</div>` + ((ts.peers||[]).map(p => `<div style="margin:5px 0;"><span class="dot" style="background:${p.online?'var(--green)':'var(--dim)'};margin-right:6px;"></span><strong>${esc(p.name)}</strong> (${esc(p.ip)}) • ${esc(p.os)} ${p.relay?'• DERP '+esc(p.relay):'• Direct'}</div>`).join('') || 'No peers.'))
+    ? (`<div class="sub" style="margin-bottom:8px;">This node: <strong style="color:var(--text);font-family:ui-monospace,monospace;">${esc(ts.selfIp||'?')}</strong> ${ts.selfDns?`• ${esc(ts.selfDns)}`:''}</div>` + ((ts.peers||[]).map(p => `<div class="row" style="padding:6px 0;border-bottom:1px solid rgba(148,163,184,.08);"><div class="row-l" style="min-width:0;flex-wrap:nowrap;"><span class="dot" style="width:7px;height:7px;background:${p.online?'var(--green)':'var(--dim)'};"></span><strong>${esc(p.name)}</strong><span class="sub" style="font-family:ui-monospace,monospace;font-size:11px;">${esc(p.ip)}</span></div><span class="sub" style="color:${p.relay?'var(--muted)':'var(--green)'};">${p.relay?'DERP '+esc(p.relay):'Direct'}</span></div>`).join('') || 'No peers.'))
     : 'Tailscale not installed or not running.';
 }
 async function scanTopDisk() {
@@ -6414,7 +6539,7 @@ async function scanTopDisk() {
   finally { btn.textContent = 'Scan Folders'; btn.disabled = false; }
 }
 async function openBackupsModal() {
-  document.getElementById('backupsModal').classList.remove('hidden'); document.getElementById('backupsMeta').textContent = 'Loading...';
+  openModal('backupsModal'); document.getElementById('backupsMeta').textContent = 'Loading...';
   try {
     const res = await api('/api/backups'); const list = res.backups || [];
     document.getElementById('backupsMeta').textContent = `${list.length} snapshot(s) • Total ${Number(res.totalSizeMb||0).toFixed(2)} MB`;
@@ -6431,7 +6556,7 @@ async function deleteBackupFile(filename) {
   catch (e) { document.getElementById('backupsMeta').textContent = 'Error: '+e.message; }
 }
 async function openWebhookModal() {
-  document.getElementById('webhookModal').classList.remove('hidden'); document.getElementById('whMsg').textContent = 'Loading...';
+  openModal('webhookModal'); document.getElementById('whMsg').textContent = 'Loading...';
   try {
     const cfg = await api('/api/webhooks/config');
     document.getElementById('whUrl').value = cfg.webhookUrl || '';
@@ -6467,7 +6592,7 @@ function openLimitsModal(id, name, memMb, rp) {
   document.getElementById('limMem').value = memMb > 0 ? memMb : '';
   document.getElementById('limRestart').value = rp || 'unless-stopped';
   document.getElementById('limMsg').textContent = '';
-  document.getElementById('limitsModal').classList.remove('hidden');
+  openModal('limitsModal');
 }
 async function saveLimits() {
   document.getElementById('limMsg').textContent = 'Applying...';
@@ -6476,7 +6601,7 @@ async function saveLimits() {
   catch (e) { document.getElementById('limMsg').textContent = 'Error: '+e.message; }
 }
 async function openKumaModal() {
-  document.getElementById('kumaModal').classList.remove('hidden'); document.getElementById('kumaMsg').textContent = 'Loading...';
+  openModal('kumaModal'); document.getElementById('kumaMsg').textContent = 'Loading...';
   try {
     const cfg = await api('/api/kuma/config');
     document.getElementById('kumaUrl').value = cfg.kumaUrl||'';
@@ -6500,15 +6625,15 @@ async function clearKumaCfg() {
 let curLanSource = 'off', curDeviceKey = '';
 function selectLanSource(src) {
   curLanSource = src;
-  document.getElementById('lanSrcNtopBtn').style.borderColor = src==='ntopng' ? '#38BDF8' : '';
-  document.getElementById('lanSrcKernelBtn').style.borderColor = src==='kernel' ? '#38BDF8' : '';
-  document.getElementById('lanSrcOffBtn').style.borderColor = src==='off' ? '#38BDF8' : '';
+  document.getElementById('lanSrcNtopBtn').classList.toggle('active', src==='ntopng');
+  document.getElementById('lanSrcKernelBtn').classList.toggle('active', src==='kernel');
+  document.getElementById('lanSrcOffBtn').classList.toggle('active', src==='off');
   document.getElementById('lanNtopFields').classList.toggle('hidden', src!=='ntopng');
   document.getElementById('lanKernelFields').classList.toggle('hidden', src!=='kernel');
   document.getElementById('lanOffFields').classList.toggle('hidden', src!=='off');
 }
 async function openNtopngModal() {
-  document.getElementById('ntopngModal').classList.remove('hidden'); document.getElementById('ntopMsg').textContent = 'Loading...';
+  openModal('ntopngModal'); document.getElementById('ntopMsg').textContent = 'Loading...';
   try {
     const cfg = await api('/api/ntopng/config');
     selectLanSource(cfg.lanSource || (cfg.ntopngUrl ? 'ntopng' : 'off'));
@@ -6547,7 +6672,7 @@ async function clearNtopngCfg() {
 }
 async function openDeviceModal(key) {
   curDeviceKey = key;
-  document.getElementById('deviceModal').classList.remove('hidden');
+  openModal('deviceModal');
   document.getElementById('devHistMsg').textContent = 'Loading...';
   try {
     const h = await api('/api/network/devices/' + encodeURIComponent(key) + '/history?days=14');
@@ -6569,7 +6694,7 @@ async function saveDeviceAlias() {
   } catch (e) { document.getElementById('devHistMsg').textContent = 'Error: '+e.message; }
 }
 async function openCapModal() {
-  document.getElementById('capModal').classList.remove('hidden'); document.getElementById('capMsg').textContent = '';
+  openModal('capModal'); document.getElementById('capMsg').textContent = '';
   const u = await api('/api/network/usage').catch(()=>({capGb:0,cycleStartDay:1}));
   document.getElementById('capGbIn').value = u.capGb > 0 ? u.capGb : '';
   document.getElementById('cycleDayIn').value = u.cycleStartDay || 1;
