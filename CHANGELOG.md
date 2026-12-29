@@ -2,6 +2,15 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [5.1.2] - 2026-12-29
+### Added & Fixed
+- **SQLite Daily Persistence for LAN Devices (`server_agent.py` `v5.1.2`)**: Added `lan_device_data_usage_daily` table (90-day retention, keyed by `(day, device_key)` using server local timezone e.g. IST) with restart-safe 60s delta recording and background polling so idle devices stay visible and totals survive `ntopng` restarts.
+- **Tab-Specific Data Usage KPIs & Exact Byte Precision (`ServerModels.kt`, `HttpServerRepository.kt`, `OverviewTab.kt`, `:8085`)**: Switched **Today / 7 Days / Month** KPIs and legend to match the active tab (**Services** vs **LAN Devices**), added `formatLanBytes()` / upgraded `fmtDevBytes()` (`KB` / `MB` / `GB` — no more `0 MB` rounding), sorted LAN devices by total usage descending, and showed live speed inline (`• X.X Mbps`).
+- **Complete Router / AP IP Filtering (`server_agent.py`)**: Automatically removes default gateway IPs (`ip route show default`, optional `excludedIps` in `ntopng_config.json`) and unnamed static `.254` AP nodes from LAN Devices while keeping named DHCP clients at `.254`.
+- **Single-NIC Gateway Double-Count Fix (`server_agent.py`)**: Added `_adjust_gateway_net_deltas()` so forwarded LAN traffic on a single-NIC gateway (e.g. `eno1`) is not double-counted in `data_usage_daily`.
+- **WoL Placeholder Wrap Fix (`ServerConfigSheet.kt`)**: Stacked **WoL MAC** and **Broadcast** fields vertically at full width and clamped `BentoField` placeholders to a single line with ellipsis overflow.
+- **Automated CI Agent Signing (`.github/workflows/ci-release.yml`)**: Automatically signs `server-agent/server_agent.py.sig` using `AGENT_SIGNING_KEY_PEM` on non-PR runs (`chmod 600` + `if: always()` cleanup), verifies it strictly, and commits the refreshed `.sig` back to `main` (`[skip ci]`).
+
 ## [5.1.1] - 2026-12-27
 ### Fixed
 - **Fixed Overlapping Rows on Settings Hub (`ServerConfigSheet.kt`)**: Wrapped `BentoGroup` `Surface` content in a vertical `Column` so grouped Settings rows stack cleanly without overlapping.

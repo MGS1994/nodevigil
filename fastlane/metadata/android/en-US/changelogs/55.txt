@@ -1,0 +1,7 @@
+- Persistent LAN device usage in SQLite (lan_device_data_usage_daily) with 90-day retention & server local timezone (IST) rollups
+- Tab-specific Today / 7 Days / Month KPIs & Download/Upload legend inside Data Usage modal (Services vs LAN Devices)
+- Exact KB / MB / GB byte formatting (fixes 0 MB rounding on small traffic) & sorting by total usage with inline live Mbps
+- Automatically removes router/gateway IPs & unnamed static .254 AP nodes from LAN Devices list
+- Prevents single-NIC gateway forwarding double-counting in server Data Usage
+- Stacked Wake-on-LAN MAC & Broadcast fields full width so placeholders never wrap
+- Automated ECDSA signing of server_agent.py.sig in GitHub Actions CI (AGENT_VERSION 5.1.2)
