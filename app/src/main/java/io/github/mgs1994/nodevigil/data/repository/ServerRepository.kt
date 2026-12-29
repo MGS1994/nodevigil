@@ -116,8 +116,8 @@ interface ServerRepository {
     suspend fun fetchNetworkUsage(): Result<io.github.mgs1994.nodevigil.data.model.NetworkUsageSummary> =
         Result.success(io.github.mgs1994.nodevigil.data.model.NetworkUsageSummary())
 
-    suspend fun saveNetworkUsageCap(capGb: Double): Result<Double> =
-        Result.success(capGb)
+    suspend fun saveNetworkUsageCap(capGb: Double, cycleStartDay: Int? = null): Result<Pair<Double, Int>> =
+        Result.success(capGb to (cycleStartDay ?: 1))
 
     suspend fun fetchKumaStatus(): Result<io.github.mgs1994.nodevigil.data.model.KumaStatusInfo> =
         Result.success(io.github.mgs1994.nodevigil.data.model.KumaStatusInfo())
@@ -128,12 +128,20 @@ interface ServerRepository {
     suspend fun fetchNetworkDevices(): Result<io.github.mgs1994.nodevigil.data.model.NetworkDevicesStatus> =
         Result.success(io.github.mgs1994.nodevigil.data.model.NetworkDevicesStatus())
 
+    suspend fun fetchLanDeviceHistory(deviceKey: String, days: Int = 14): Result<io.github.mgs1994.nodevigil.data.model.LanDeviceHistory> =
+        Result.success(io.github.mgs1994.nodevigil.data.model.LanDeviceHistory(deviceKey = deviceKey))
+
+    suspend fun saveLanDeviceAlias(deviceKey: String, alias: String): Result<String> =
+        Result.success(alias.trim())
+
     suspend fun saveNtopngConfig(
         ntopngUrl: String,
         ifid: Int = 0,
         ntopngToken: String? = null,
         ntopngUser: String? = null,
-        ntopngPassword: String? = null
+        ntopngPassword: String? = null,
+        lanSource: String? = null,
+        kernelIface: String? = null
     ): Result<Unit> = Result.success(Unit)
 
     suspend fun fetchDiagnosticLogs(): Result<String> =

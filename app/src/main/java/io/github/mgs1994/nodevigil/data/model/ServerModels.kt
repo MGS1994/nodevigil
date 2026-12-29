@@ -385,6 +385,9 @@ data class NetworkUsageSummary(
     val monthTxGb: Double = 0.0,
     val monthTotalGb: Double = 0.0,
     val capGb: Double = 0.0,
+    val cycleStartDay: Int = 1,
+    val cycleStart: String = "",
+    val cycleEnd: String = "",
     val daily: List<DailyDataUsage> = emptyList(),
     val services: List<ServiceDataUsage> = emptyList()
 )
@@ -413,6 +416,7 @@ data class NetworkDeviceInfo(
     val ip: String = "",
     val mac: String = "",
     val hostname: String = "",
+    val alias: String = "",
     val rxBytes: Long = 0L,
     val txBytes: Long = 0L,
     val totalBytes: Long = 0L,
@@ -430,8 +434,35 @@ data class NetworkDeviceInfo(
 )
 
 @Immutable
+data class LanDeviceDailyUsage(
+    val day: String = "",
+    val rxBytes: Long = 0L,
+    val txBytes: Long = 0L
+)
+
+@Immutable
+data class LanDeviceHistory(
+    val deviceKey: String = "",
+    val ip: String = "",
+    val mac: String = "",
+    val hostname: String = "",
+    val alias: String = "",
+    val firstSeenMs: Long = 0L,
+    val lastSeenMs: Long = 0L,
+    val daily: List<LanDeviceDailyUsage> = emptyList()
+)
+
+@Immutable
 data class NetworkDevicesStatus(
     val configured: Boolean = false,
+    val lanSource: String = "off",
+    val kernelIface: String = "",
+    val defaultIface: String = "",
+    val kernelIpForward: Boolean = false,
+    val kernelIptablesOk: Boolean = false,
+    val cycleStartDay: Int = 1,
+    val cycleStart: String = "",
+    val cycleEnd: String = "",
     val ntopngUrl: String = "",
     val ifid: Int = 0,
     val ntopngUser: String = "",
@@ -456,7 +487,8 @@ data class WebhookConfigInfo(
     val memThreshold: Int = 92,
     val diskThreshold: Int = 90,
     val notifyUpdates: Boolean = false,
-    val notifyBackupFailure: Boolean = true
+    val notifyBackupFailure: Boolean = true,
+    val notifyNewDevice: Boolean = true
 )
 
 @Immutable

@@ -1026,6 +1026,85 @@ class SecurityRegressionTests(unittest.TestCase):
                     self.assertEqual(adj_rx, 3_500_000)
                     self.assertEqual(adj_tx, 600_000)
 
+    def test_v513_kernel_counters_billing_cycle_aliases_and_alerts(self):
+        # 1. Billing cycle boundary calculation (day >= startDay vs day < startDay)
+        import datetime as _dt
+        d_after = _dt.datetime(2026, 12, 20, 12, 0).timestamp()
+        self.assertEqual(server_agent._compute_billing_cycle(15, d_after), ("2026-12-15", "2027-01-14"))
+        d_before = _dt.datetime(2026, 12, 10, 12, 0).timestamp()
+        self.assertEqual(server_agent._compute_billing_cycle(15, d_before), ("2026-11-15", "2026-12-14"))
+        self.assertEqual(server_agent._compute_billing_cycle(1, d_before), ("2026-12-01", "2026-12-31"))
+        # Clamped to 1..28
+        self.assertEqual(server_agent._compute_billing_cycle(31, d_after), ("2026-11-28", "2026-12-27"))
+
+        # 2. iptables -nvx -L NODEVIGIL_LAN parser
+        sample_ipt = "\n".join([
+            "Chain NODEVIGIL_LAN (1 references)",
+            "    pkts      bytes target     prot opt in     out     source               destination",
+            "     120   15000000 RETURN     0    --  *      *       0.0.0.0/0            192.168.1.35",
+            "      40    2000000 RETURN     0    --  *      *       192.168.1.35         0.0.0.0/0",
+            "       5     500000 RETURN     0    --  *      *       0.0.0.0/0            192.168.1.50",
+        ])
+        parsed = server_agent._parse_iptables_lan_counters(sample_ipt)
+        self.assertEqual(parsed["192.168.1.35"], (15_000_000, 2_000_000))
+        self.assertEqual(parsed["192.168.1.50"], (500_000, 0))
+
+        # 3. Data-cap alerts (80% & 95% fire once per cycle), aliases, history, and new-device alerts
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = os.path.join(tmpdir, "history.db")
+            sent = []
+            def _fake_webhook(title, body, severity="info"):
+                sent.append((title, body, severity))
+
+            with mock.patch.object(server_agent, "_HISTORY_DB_PATH", db_path), \
+                 mock.patch.object(server_agent, "_LAN_DEV_PREV", {}), \
+                 mock.patch.object(server_agent, "_LAN_DEV_LAST_TS", 0.0), \
+                 mock.patch.object(server_agent, "_LAN_FWD_DELTA_PENDING", [0, 0]), \
+                 mock.patch.object(server_agent, "send_push_webhook", side_effect=_fake_webhook), \
+                 mock.patch.object(server_agent, "_get_webhook_config", return_value={"notifyNewDevice": True}):
+                server_agent._init_history_db()
+
+                # Data-cap alerts: 75% -> none; 82% -> 80% warning; repeat 85% -> none; 96% -> 95% critical
+                server_agent._check_data_cap_alerts("2026-12-15", 75.0, 100.0, now_ts=d_after)
+                self.assertEqual(len(sent), 0)
+                server_agent._check_data_cap_alerts("2026-12-15", 82.0, 100.0, now_ts=d_after)
+                self.assertEqual(len(sent), 1)
+                self.assertIn("80%", sent[0][0])
+                server_agent._check_data_cap_alerts("2026-12-15", 85.0, 100.0, now_ts=d_after)
+                self.assertEqual(len(sent), 1)
+                server_agent._check_data_cap_alerts("2026-12-15", 96.0, 100.0, now_ts=d_after)
+                self.assertEqual(len(sent), 2)
+                self.assertEqual(sent[1][2], "critical")
+
+                # New-device alerts: first poll seeds silently; second poll alerts only new MAC
+                sent.clear()
+                server_agent._check_new_lan_devices([
+                    {"mac": "aa:bb:cc:dd:ee:01", "ip": "192.168.1.10", "hostname": "PhoneA"},
+                    {"mac": "aa:bb:cc:dd:ee:02", "ip": "192.168.1.11", "hostname": "TV"},
+                ], now_ms=1000)
+                self.assertEqual(len(sent), 0)
+                server_agent._check_new_lan_devices([
+                    {"mac": "aa:bb:cc:dd:ee:01", "ip": "192.168.1.10", "hostname": "PhoneA"},
+                    {"mac": "aa:bb:cc:dd:ee:03", "ip": "192.168.1.12", "hostname": "LaptopNew"},
+                ], now_ms=2000)
+                self.assertEqual(len(sent), 1)
+                self.assertIn("LaptopNew", sent[0][1])
+
+                # Device alias overrides DHCP / existing hostname & appears in 14-day history
+                server_agent._record_lan_device_usage([
+                    {"ip": "192.168.1.10", "mac": "aa:bb:cc:dd:ee:01", "hostname": "PhoneA", "rxBytes": 1000, "txBytes": 500}
+                ], force=True, now=d_after)
+                server_agent._record_lan_device_usage([
+                    {"ip": "192.168.1.10", "mac": "aa:bb:cc:dd:ee:01", "hostname": "PhoneA", "rxBytes": 6000, "txBytes": 2500}
+                ], force=True, now=d_after + 60)
+                server_agent._save_device_alias("aa:bb:cc:dd:ee:01", "My iQOO")
+                hist = server_agent._get_lan_device_history("aa:bb:cc:dd:ee:01", days=14, now=d_after + 120)
+                self.assertEqual(hist["alias"], "My iQOO")
+                self.assertEqual(hist["hostname"], "My iQOO")
+                self.assertEqual(len(hist["daily"]), 1)
+                self.assertEqual(hist["daily"][0]["rxBytes"], 5000)
+                self.assertEqual(hist["daily"][0]["txBytes"], 2000)
+
 
 if __name__ == "__main__":
     unittest.main()
