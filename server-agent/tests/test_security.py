@@ -1188,5 +1188,25 @@ class SecurityRegressionTests(unittest.TestCase):
                 self.assertEqual(after_restart["todayTxBytes"], 1300)
 
 
+    def test_v518_parse_ps_processes_with_spaces(self):
+        sample = "\n".join([
+            "    PID %CPU %MEM COMMAND",
+            "   1234  4.2  1.5 Isolated Web Co",
+            "   2345  1.0  0.3 Web Content",
+            "    bad line here",
+            "   3456  0.5  0.2 python3",
+        ])
+        procs = server_agent._parse_ps_processes(sample)
+        self.assertEqual(len(procs), 3)
+        self.assertEqual(procs[0], {
+            "pid": 1234,
+            "command": "Isolated Web Co",
+            "cpuPercent": 4.2,
+            "memoryPercent": 1.5,
+        })
+        self.assertEqual(procs[1]["command"], "Web Content")
+        self.assertEqual(procs[2]["command"], "python3")
+
+
 if __name__ == "__main__":
     unittest.main()

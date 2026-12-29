@@ -876,7 +876,7 @@ fun ServerConfigSheet(
                                                 }
                                                 if (!lanDevicesStatus.kernelIptablesOk) {
                                                     BentoPillButton("Copy Setup Command", Modifier.fillMaxWidth()) {
-                                                        val setupCmd = "SVC=\$(systemctl list-unit-files --type=service | awk '/^(server-monitor-agent|nodevigil-agent)\\.service/{print \$1; exit}') && sudo mkdir -p \"/etc/systemd/system/\${SVC}.d\" && printf '[Service]\\nAmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW\\nCapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW\\nNoNewPrivileges=false\\nEnvironment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\\n' | sudo tee \"/etc/systemd/system/\${SVC}.d/kernel-lan.conf\" && sudo systemctl daemon-reload && sudo systemctl restart \"\$SVC\" && sudo systemctl is-active \"\$SVC\""
+                                                        val setupCmd = "SVC=\$(systemctl list-unit-files --type=service | awk '/^(server-monitor-agent|nodevigil-agent)\\.service/{print \$1; exit}') && sudo mkdir -p \"/etc/systemd/system/\${SVC}.d\" && printf '[Service]\\nAmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW\\nNoNewPrivileges=false\\nEnvironment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\\n' | sudo tee \"/etc/systemd/system/\${SVC}.d/kernel-lan.conf\" && sudo systemctl daemon-reload && sudo systemctl restart \"\$SVC\" && sudo systemctl is-active \"\$SVC\""
                                                         clipMgr.setText(androidx.compose.ui.text.AnnotatedString(setupCmd))
                                                     }
                                                 }

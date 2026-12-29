@@ -134,6 +134,9 @@ Type=simple
 User=$RUN_USER
 WorkingDirectory=$INSTALL_DIR
 EnvironmentFile=$ENV_FILE
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
+NoNewPrivileges=false
 ExecStart=/usr/bin/python3 $INSTALL_DIR/server_agent.py
 Restart=always
 RestartSec=5
@@ -143,6 +146,19 @@ StandardError=append:$INSTALL_DIR/server_agent.log
 [Install]
 WantedBy=multi-user.target
 EOF
+
+    # Allow passwordless smartctl for HDD S.M.A.R.T. health when running as a non-root user
+    SMARTCTL_BIN="$(command -v smartctl 2>/dev/null || ([ -x /usr/sbin/smartctl ] && echo /usr/sbin/smartctl) || true)"
+    if [ "$RUN_USER" != "root" ] && [ -n "$SMARTCTL_BIN" ] && [ -n "$SUDO" ] && command -v visudo >/dev/null 2>&1; then
+      SMART_SUDOERS="/etc/sudoers.d/nodevigil-smartctl"
+      echo "$RUN_USER ALL=(ALL) NOPASSWD: $SMARTCTL_BIN" | $SUDO tee "$SMART_SUDOERS" >/dev/null
+      $SUDO chmod 440 "$SMART_SUDOERS"
+      if ! $SUDO visudo -cf "$SMART_SUDOERS" >/dev/null 2>&1; then
+        $SUDO rm -f "$SMART_SUDOERS"
+        echo "⚠️  Skipped S.M.A.R.T. sudoers setup (visudo validation failed)."
+      fi
+    fi
+
     $SUDO systemctl daemon-reload
     $SUDO systemctl enable --now "$SERVICE_NAME"
     $SUDO systemctl restart "$SERVICE_NAME"

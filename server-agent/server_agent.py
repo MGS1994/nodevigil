@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "5.1.7.beta"
+AGENT_VERSION = "5.1.8.beta"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -2371,6 +2371,30 @@ def send_wol_packet(mac_str, broadcast="255.255.255.255", port=9):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         sock.sendto(packet, (broadcast or "255.255.255.255", int(port or 9)))
+
+
+def _parse_ps_processes(out, limit=15):
+    """Parse `ps -eo pid,%cpu,%mem,comm --sort=-%cpu` output safely, preserving spaces in comm."""
+    procs = []
+    for line in (out or "").splitlines()[1:]:
+        parts = line.strip().split(None, 3)
+        if len(parts) != 4:
+            continue
+        try:
+            pid = int(parts[0])
+            cpu_pct = float(parts[1])
+            mem_pct = float(parts[2])
+        except ValueError:
+            continue
+        procs.append({
+            "pid": pid,
+            "command": parts[3].strip(),
+            "cpuPercent": cpu_pct,
+            "memoryPercent": mem_pct,
+        })
+        if len(procs) >= limit:
+            break
+    return procs
 
 
 def get_smart_health():
@@ -6764,21 +6788,12 @@ class AgentHandler(BaseHTTPRequestHandler):
         if path == "/api/host/processes":
             try:
                 rc, out, err = run_cmd(
-                    ["ps", "-eo", "pid,comm,%cpu,%mem", "--sort=-%cpu"],
+                    ["ps", "-eo", "pid,%cpu,%mem,comm", "--sort=-%cpu"],
                     timeout=5,
                 )
                 if rc != 0:
                     return self._send_json(500, {"error": err or "ps failed"})
-                procs = []
-                for line in out.splitlines()[1:16]:
-                    parts = line.split(None, 3)
-                    if len(parts) == 4:
-                        procs.append({
-                            "pid": int(parts[0]),
-                            "command": parts[1],
-                            "cpuPercent": float(parts[2]),
-                            "memoryPercent": float(parts[3]),
-                        })
+                procs = _parse_ps_processes(out)
                 return self._send_json(200, {"processes": procs})
             except Exception as e:
                 return self._send_json(500, {"error": str(e)})
