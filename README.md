@@ -11,40 +11,31 @@
   <img src="https://img.shields.io/badge/Agent-Python%203.8%2B%20(Zero%20Deps)-3776AB" alt="Python 3.8+" />
 </p>
 
-**Stop juggling Portainer, Grafana, and SSH on a 6-inch screen.**
+**Stop juggling Portainer, Grafana, ntopng, and SSH on a 6-inch screen.**
 
-**NodeVigil** *(formerly Server Monitor)* turns your Android phone—and any desktop browser (Windows, Linux, macOS)—into a fast, privacy-first homelab cockpit for Linux, Docker, `systemd`, and S.M.A.R.T. drives over LAN HTTP/HTTPS, Tailscale, or Agentless SSH.
+**NodeVigil** *(formerly Server Monitor)* turns your Android phone—and any desktop browser (Windows, Linux, macOS)—into a fast, privacy-first homelab cockpit for Linux, Docker, `systemd`, S.M.A.R.T. drives, and per-device LAN data usage over LAN HTTP/HTTPS, Tailscale, or Agentless SSH.
 
 | Before | With NodeVigil |
 | --- | --- |
-| Opening 3 browser tabs + Termius just to check CPU, updates, and logs | **One Obsidian Bento cockpit** with live gauges, `1h`/`24h`/`7d` history (`Avg + Peak`), S.M.A.R.T. drive health, and 1-tap updates |
+| Opening 3 browser tabs + Termius just to check CPU, updates, and logs | **One Obsidian Bento cockpit** with live gauges, `1h`/`24h`/`7d` history (`Avg + Peak`), S.M.A.R.T. health, and 1-tap updates |
+| Running heavy `ntopng` + Redis just to see which phone/TV used data today | **Built-in Kernel Byte Counters** (`iptables` + Pi-hole DHCP) with zero extra RAM—plus optional `ntopng` mode if you want deeper inspection |
 | Guessing why a container crashed or whether a host port is already taken | **Plain-English crash hints** (`137 = Out of Memory`), live port-conflict auto-fix, and **25 one-tap homelab presets** |
 | Worrying an update will break `/config` | **Automatic `/config` snapshots** verified with `tar`, scheduled backups for pinned apps, and 1-tap restore |
 
 ## Screenshots
 
-| Overview (Obsidian Bento v5) | Services (Inline Filter & Updates) | Settings Hub (7 Categories) |
+*Obsidian Bento v5 UI*
+
+| Overview Dashboard | Services (Inline Filter & Updates) | Settings Hub (7 Categories) |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/dashboard.jpg" width="210" alt="Overview Dashboard" /> | <img src="docs/screenshots/services.jpg" width="210" alt="Services" /> | <img src="docs/screenshots/settings-hub.jpg" width="210" alt="Settings Hub" /> |
+| <img src="docs/screenshots/dashboard.jpg" width="220" alt="Overview Dashboard" /> | <img src="docs/screenshots/services.jpg" width="220" alt="Services" /> | <img src="docs/screenshots/settings-hub.jpg" width="220" alt="Settings Hub" /> |
 
 <details>
-<summary>More Screenshots (Alerts, Security, Storage &amp; S.M.A.R.T., Stack Wizard, Backups &amp; Host Tools)</summary>
+<summary>More Settings Screenshots (Alerts &amp; Webhooks, Security &amp; Appearance)</summary>
 
-| Alerts & Webhooks | Security & Appearance | Storage & S.M.A.R.T. Health |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/settings-alerts.jpg" width="210" alt="Alerts and Webhooks" /> | <img src="docs/screenshots/settings-security.jpg" width="210" alt="Security and Appearance" /> | <img src="docs/screenshots/overview-smart.jpg" width="210" alt="Storage and SMART Health" /> |
-
-| Deploy Stack (25 Presets) | Beginner Quick Form | Pre-Update `/config` Backup |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/deploy-stack.jpg" width="210" alt="Deploy Stack Presets" /> | <img src="docs/screenshots/deploy-quick-form.jpg" width="210" alt="Beginner Quick Form" /> | <img src="docs/screenshots/update-backup.jpg" width="210" alt="Pre-Update Backup" /> |
-
-| Docker Resources & Cleanup | Host Processes & Tools | Host Quick Actions |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/docker-resources.jpg" width="210" alt="Docker Resources" /> | <img src="docs/screenshots/host-processes.jpg" width="210" alt="Host Processes" /> | <img src="docs/screenshots/host-tools.jpg" width="210" alt="Host Quick Actions" /> |
-
-| Server Connection & Settings | Onboarding & Demo Mode |
+| Alerts & Webhooks | Security & Appearance |
 | :---: | :---: |
-| <img src="docs/screenshots/connection-settings.jpg" width="210" alt="Server Connection & Settings" /> | <img src="docs/screenshots/onboarding.jpg" width="210" alt="Welcome Onboarding" /> |
+| <img src="docs/screenshots/settings-alerts.jpg" width="220" alt="Alerts and Webhooks" /> | <img src="docs/screenshots/settings-security.jpg" width="220" alt="Security and Appearance" /> |
 
 </details>
 
@@ -52,23 +43,23 @@
 
 ## Download & Migration
 
-Grab the latest signed APK (`nodevigil-v5.1.1.apk`), `server_agent.py`, and `SHA256SUMS.txt` from **[GitHub Releases](https://github.com/MGS1994/nodevigil/releases/latest)** (or use the built-in updater / **Obtainium**).
+Grab the latest signed APK (`nodevigil-v5.1.3.apk`), `server_agent.py`, `server_agent.py.sig`, and `SHA256SUMS.txt` from **[GitHub Releases](https://github.com/MGS1994/nodevigil/releases/latest)** (or use the built-in updater / **Obtainium**).
 
 > **Upgrading from Server Monitor (`v3.x`)?**
-> `v4.0.0` rebrands the app to **NodeVigil** and switches to the permanent package ID `io.github.mgs1994.nodevigil` for F-Droid readiness, so it **installs cleanly alongside the old app**. Reconnect in 5 seconds via `python3 ~/server-monitor/server_agent.py --qr` or **Settings → Export / Import Encrypted Backup (`NV1`)**, then uninstall the old `Server Monitor` APK.
+> `v4.0.0+` rebrands the app to **NodeVigil** and uses the permanent package ID `io.github.mgs1994.nodevigil`, so it **installs cleanly alongside the old app**. Reconnect in seconds via `python3 ~/server-monitor/server_agent.py --qr` or **Settings → Export / Import Encrypted Backup (`NV1`)**, then uninstall the old `Server Monitor` APK.
 
 ---
 
 ## Key Features
 
-- **Obsidian Bento v5 Redesign & Customizable Overview**: Compact `74dp` CPU/Memory rings, a **16-bar illuminated GPU equalizer** with active/passthrough container detection and a GPU Details sheet, **3-column elevated Storage sub-cards** (`eMMC`/`NVMe`/`SATA`/`Cloud` + `● SMART Passed`), **side-by-side Data Usage** (14-day Sky Cyan / Soft Indigo chart + per-service tracking + `Services | LAN Devices` breakdown sheet), a **unified Services search bar** with inline `[ All ▾ ]` filter dropdown, **7 dedicated Settings sub-pages** with swipe-back navigation, and **Customize Overview** drag-and-drop with `Minimal` / `Homelab` / `Full` presets.
-- **Obsidian Command Deck (`http://<server>:8085`)**: Installable PWA desktop dashboard with left sidebar navigation, collapsible **Compose stack groups**, drag-and-drop Overview layout, synced **custom bookmarks** (Router, Proxmox, NAS), combined multi-container logs (`ALL` / `WARN+` / `ERR`), redacted diagnostic `.log` export, and opt-in **Server Reboot / Shutdown** (`ALLOW_POWER=true`).
-- **Optional `ntopng` + Pi-hole DHCP LAN Monitoring**: Per-device LAN download/upload tracking, custom `ntopng` alias priority over Pi-hole DHCP names, and a live **`Server` | `LAN` throughput toggle** on both Android and `:8085`.
-- **Uptime Kuma Integration & Multi-Server Grid**: Monitor services via Uptime Kuma (**Status Page slug** or **API Key `/metrics`** mode) alongside built-in bookmark probes, switch fast with the **All Servers Grid**, and keep status handy via the **Quick Settings Tile** and **Home Screen Widget**.
-- **25 Homelab Presets, Beginner Quick Form & `.env` Editor**: Deploy Compose stacks directly from the app with search/category filters, plain-English `ServerPort:AppPort` helpers, live port-conflict auto-fix, `docker run` → Compose YAML conversion, and `.env` editing.
-- **Safe Updates & Scheduled `/config` Backups**: Pre-update `/config` snapshots verified with `tar -tzf`, major-version tag warnings (`⚠ Major :2`), WorkManager background job notifications (even when minimized/closed), and automated **12h / Daily / 72h** backups for pinned services.
-- **30+ App Icons, Crash Hints & Per-Service Storage**: Branded badges for Jellyfin, Immich, Pi-hole, AdGuard Home, Sonarr, Radarr, Uptime Kuma, Vaultwarden, Paperless-ngx, and more—plus plain-English exit-code hints (`137 = OOM`), crash-loop detection, and image/layer/data size breakdown.
-- **Push Webhooks, Background Alerts & Two Connection Modes**: Agent-side webhooks (`ntfy` / Gotify / Discord / Telegram) and Android `WorkManager` alerts (`15m` / `30m` checks, Quiet Hours, Mute) over real-time SSE **Server Agent** (`server_agent.py` with `1h`/`24h`/`7d` SQLite history) **or Agentless SSH** (TOFU host-key verification—zero server install required).
+- **Obsidian Bento v5 Redesign & Customizable Overview**: Compact `74dp` CPU/Memory rings, **16-bar illuminated GPU equalizer** with active/passthrough container detection and a GPU Details sheet, **3-column Storage sub-cards** (`eMMC`/`NVMe`/`SATA`/`Cloud` + `● SMART Passed`), **side-by-side Data Usage** (14-day Sky Cyan / Soft Indigo chart + tab-specific **Services | LAN Devices** KPIs), unified Services search bar with inline `[ All ▾ ]` filter dropdown, **7 Settings sub-pages** with swipe-back navigation, and drag-and-drop **Customize Overview** presets.
+- **Zero-RAM Kernel Byte Counters & Optional `ntopng` (`v5.1.3`)**: Choose **`ntopng` | `Kernel` | `Off`** right inside **Settings → Integrations → LAN Monitor** (and Desktop `:8085`). Kernel mode counts exact per-IP bytes via Linux `iptables` (`NODEVIGIL_LAN`) + Pi-hole DHCP names with zero extra containers, persists daily rollups in SQLite (`lan_device_data_usage_daily`, 90-day retention, server local timezone), shows exact `KB` / `MB` / `GB` precision, filters out router/AP IPs automatically, and avoids single-NIC gateway double-counting.
+- **Per-Device 14-Day History & Custom Nicknames**: Tap any device in **LAN Devices** (on Android or `:8085`) to see its IP, MAC, last seen time, **14-day Download/Upload bar chart**, and set a friendly **custom nickname** (overrides both `ntopng` and Pi-hole DHCP).
+- **ISP Billing Cycle, Cap Alerts & New Device Alerts**: Set your ISP **billing cycle reset day (`1–28`)** alongside your monthly GB cap—totals follow your billing period and webhook alerts fire once per cycle at **80%** and **95%**. Plus a **New Device Joined Alert** whenever a never-seen-before MAC appears on your LAN.
+- **Obsidian Command Deck (`http://<server>:8085`)**: Installable PWA desktop dashboard with collapsible **Compose stack groups**, drag-and-drop Overview layout, synced **custom bookmarks** (Router, CasaOS, Proxmox, NAS), multi-container logs (`ALL` / `WARN+` / `ERR`), redacted diagnostic `.log` export, and opt-in **Server Reboot / Shutdown** (`ALLOW_POWER=true`).
+- **Uptime Kuma Integration & Multi-Server Grid**: Monitor services via Uptime Kuma (**Status Page slug** or **API Key `/metrics`** mode) alongside built-in bookmark probes, switch fast with the **All Servers Grid**, and check status via the **Quick Settings Tile** and **Home Screen Widget**.
+- **25 Homelab Presets, Safe Updates & Scheduled `/config` Backups**: Deploy Compose stacks with live port-conflict auto-fix and `.env` editing, automatic `tar -tzf`-verified `/config` snapshots before updates, major-version tag warnings (`⚠ Major :2`), and automated **12h / Daily / 72h** backups for pinned services.
+- **Two Connection Modes**: Real-time SSE **Server Agent** (`server_agent.py` with `1h`/`24h`/`7d` SQLite history and push webhooks) **or Agentless SSH** (TOFU host-key verification—zero server install required).
 
 ---
 
@@ -78,7 +69,7 @@ Read the full **[Privacy Policy](PRIVACY_POLICY.md)**.
 
 - **Zero Telemetry:** No analytics, ads, crash trackers, or developer-hosted servers.
 - **Local Encrypted Storage:** Tokens, SSH keys, and server profiles stay on your device (`EncryptedSharedPreferences` AES-256-GCM + Room SQLite), with optional passphrase-encrypted `NV1` backup exports.
-- **Server Guardrails:** Fail-closed Bearer auth (`hmac.compare_digest` + `429` rate limiting), `chmod 600` `agent.env`, `READ_ONLY=true`, opt-in `ALLOW_EXEC` / `ALLOW_STACK_DEPLOY`, HTTPS TOFU cert pinning, and ECDSA-signed agent self-updates (`server_agent.py.sig`).
+- **Server Guardrails:** Fail-closed Bearer auth (`hmac.compare_digest` + `429` rate limiting), `chmod 600` `agent.env`, `READ_ONLY=true`, opt-in `ALLOW_EXEC` / `ALLOW_STACK_DEPLOY` / `ALLOW_POWER`, HTTPS TOFU cert pinning, and ECDSA-SHA256-signed agent self-updates (`server_agent.py.sig`, auto-signed in CI).
 
 ---
 
@@ -115,9 +106,92 @@ sudo systemctl daemon-reload 2>/dev/null || true
 
 ---
 
-## 2. Android App Installation & Connecting
+## 2. Data Usage & LAN Monitoring Setup Guide
 
-1. Download **`nodevigil-v5.1.1.apk`** from **[Releases](https://github.com/MGS1994/nodevigil/releases/latest)** and install it *(tap **More details → Install anyway** if Play Protect prompts for sideloaded APKs)*.
+NodeVigil tracks **two kinds of data usage** independently:
+1. **Services (Server / Docker)** — works **out of the box** with zero extra setup, tracking each container and total server traffic in `data_usage_daily`.
+2. **LAN Devices (Phones, TVs, Laptops)** — optional per-device tracking when your Linux server acts as your LAN gateway/router. Pick **`Kernel`** (recommended, zero extra RAM), **`ntopng`**, or **`Off`**.
+
+### Option A (Recommended): Kernel Byte Counters (Zero Extra RAM)
+
+Counts forwarded per-IP bytes directly in the Linux kernel using an isolated `iptables` chain (`NODEVIGIL_LAN`) and reads device names from Pi-hole's `/etc/pihole/dhcp.leases` (if installed).
+
+#### Step 1: Make sure your server forwards LAN traffic
+Your server should have a **static LAN IP** (e.g. `192.168.1.7`), `ip_forward=1`, `send_redirects=0`, and NAT `MASQUERADE` on its network interface (replace `eno1` with your interface name from `ip -br link`):
+
+```bash
+# Persist sysctl settings
+printf "net.ipv4.ip_forward=1\nnet.ipv4.conf.all.send_redirects=0\nnet.ipv4.conf.eno1.send_redirects=0\n" | sudo tee /etc/sysctl.d/99-gateway.conf && sudo sysctl --system
+
+# Add NAT MASQUERADE rule (persist via /etc/network/interfaces post-up or iptables-persistent)
+sudo iptables -t nat -C POSTROUTING -s 192.168.1.0/24 -o eno1 -j MASQUERADE 2>/dev/null || sudo iptables -t nat -A POSTROUTING -s 192.168.1.0/24 -o eno1 -j MASQUERADE
+```
+
+Then configure your LAN DHCP (e.g. **Pi-hole** in `host` network mode with router DHCP disabled) to hand out your server's static IP as the **Default Gateway** and **DNS Server**.
+
+#### Step 2: Grant `CAP_NET_ADMIN` to the NodeVigil agent service
+Because `server_agent.py` calls `iptables` **directly** (without `sudo`), give its `systemd` unit just the capability it needs via a drop-in override (safer than running the whole agent as `root`):
+
+```bash
+SVC=$(systemctl list-unit-files --type=service | awk '/^(server-monitor-agent|nodevigil-agent)\.service/{print $1; exit}') && sudo mkdir -p "/etc/systemd/system/${SVC}.d" && printf '[Service]\nAmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW\nCapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW\nNoNewPrivileges=false\nEnvironment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n' | sudo tee "/etc/systemd/system/${SVC}.d/kernel-lan.conf" && sudo systemctl daemon-reload && sudo systemctl restart "$SVC" && sudo systemctl is-active "$SVC"
+```
+
+You should see **`active`**.
+
+> **Troubleshooting `iptables permission denied`:**
+> Ensure `NoNewPrivileges=false` is in the drop-in above and `/usr/sbin` is in `PATH` (Debian keeps `iptables` at `/usr/sbin/iptables`). Check with:
+> `sudo systemctl status "$SVC" --no-pager -n 10`
+
+#### Step 3: Enable Kernel Mode in NodeVigil
+- **Android:** **Settings → Integrations → LAN Monitor** → tap **`Kernel`** → leave interface blank for auto-detect (or enter `eno1`) → **Save Mode**.
+- **Desktop (`:8085`):** **LAN Monitor → Configure** → select **`Kernel`** → **Save**.
+
+Wait ~10–60 seconds for the first poll to populate `NODEVIGIL_LAN` and display connected devices.
+
+> **Note:** Router/gateway IPs (`ip route show default`) and unnamed static `.254` AP IPs are filtered out automatically, while named DHCP clients stay visible. Forwarded LAN traffic is also subtracted from raw host NIC counters so your server's **Data Usage** total is never double-counted.
+
+---
+
+### Option B: Optional `ntopng` Mode
+
+Use `ntopng` only if you want deeper flow/protocol inspection outside NodeVigil:
+
+1. Run `ntopng` with `--net=host`, persistent volumes (`ntopng_data`, `ntopng_redis`), and your local timezone (`/etc/localtime` or `/usr/share/zoneinfo`).
+2. In **Settings → Integrations → LAN Monitor**, select **`ntopng`**, enter your URL (e.g. `http://127.0.0.1:3000`), `ifid` (`0`), and API token (or username/password) → **Save Mode**.
+
+<details>
+<summary>Switching from <code>ntopng</code> to Kernel Mode &amp; Removing <code>ntopng</code> Cleanly</summary>
+
+1. First switch NodeVigil to **`Kernel`** mode (Settings → Integrations → LAN Monitor → **Kernel** → **Save Mode**).
+2. Remove only the `ntopng` container, volumes, and image (**does not affect Pi-hole DHCP or your other `redis` container**):
+   ```bash
+   docker rm -f ntopng
+   docker volume ls | grep -i ntopng
+   docker volume rm ntopng_data ntopng_redis
+   docker rmi ntop/ntopng:latest
+   ```
+3. Verify your other containers and freed RAM:
+   ```bash
+   docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Networks}}" && free -h
+   ```
+
+*(Do **not** remove `ip_forward=1`, `send_redirects=0`, or your `MASQUERADE` rule—Kernel Counters and LAN routing depend on them.)*
+
+</details>
+
+---
+
+### Billing Cycle, Data Cap Alerts & New Device Alerts
+
+- **Billing Cycle & Cap Warnings:** Open **Overview → Data Usage → Set Limit**. Enter your monthly cap in **GB** (`0` to clear) and your **Billing Cycle Start Day (`1–28`)**. Totals follow that cycle automatically, and push webhooks fire once per cycle at **80%** (warning) and **95%** (critical).
+- **Custom Device Nicknames & 14-Day History:** Tap any device row under **LAN Devices** (app or `:8085`) to inspect its IP, MAC, last seen timestamp, 14-day Download/Upload bars, and save a custom nickname (takes priority over both `ntopng` and Pi-hole DHCP).
+- **New Device Joined Alert:** On the first poll, NodeVigil silently seeds all existing MACs in `known_lan_devices`. Afterward, any never-seen-before MAC fires a webhook alert. Toggle anytime in **Settings → Alerts & Webhooks → New Device Joined Alert**.
+
+---
+
+## 3. Android App Installation & Connecting
+
+1. Download **`nodevigil-v5.1.3.apk`** from **[Releases](https://github.com/MGS1994/nodevigil/releases/latest)** and install it *(tap **More details → Install anyway** if Play Protect prompts for sideloaded APKs)*.
 2. Open **NodeVigil** and choose:
    - **Scan QR / URI (`server_agent.py --qr`)** or enter your LAN/Tailscale URL (`http://192.168.1.x:8085`) + Bearer Token.
    - **Agentless SSH** (host, user, port, password or Ed25519/RSA key).
@@ -125,32 +199,32 @@ sudo systemctl daemon-reload 2>/dev/null || true
 
 ---
 
-## 3. Desktop Web UI (Windows / Linux / macOS)
+## 4. Desktop Web UI (Windows / Linux / macOS)
 
-No extra containers (no Homepage or Dozzle required)—[`server_agent.py`](server-agent/server_agent.py) serves the built-in **NodeVigil Obsidian Command Deck** (installable PWA) directly from your server:
+No extra containers required—[`server_agent.py`](server-agent/server_agent.py) serves the built-in **NodeVigil Obsidian Command Deck** (installable PWA) directly from your server:
 
-1. Open **`http://<your-server-ip>:8085`** (or `https://` if `ENABLE_TLS=true`) in any desktop browser on Windows, Linux, or macOS.
-2. Paste your agent **`API_TOKEN`** once (saved locally in browser `localStorage`; view it anytime with `sudo cat /etc/nodevigil/agent.env` or `python3 ~/nodevigil/server_agent.py --qr`).
+1. Open **`http://<your-server-ip>:8085`** (or `https://` if `ENABLE_TLS=true`) in any desktop browser.
+2. Paste your agent **`API_TOKEN`** once (stored locally in browser `localStorage`; view it anytime with `sudo cat /etc/nodevigil/agent.env` or `python3 ~/nodevigil/server_agent.py --qr`).
 3. Manage your homelab from your desktop:
-   - **Overview & Telemetry**: Live CPU, Memory, GPU utilization, Network (`Server | LAN` live throughput toggle with `ntopng`), 14-day Data Usage, Storage, and S.M.A.R.T. drive health with drag-and-drop tiles.
-   - **Services, Compose Stack Groups & YAML/`.env` Editor**: Filter containers by collapsible Compose stack groups, start/stop/restart/update services, deploy new Compose stacks (`+ Deploy Stack`), and edit `compose.yaml` or `.env` with **Save & Apply (`up -d`)**.
-   - **Integrations & Custom Bookmarks**: View **Uptime Kuma** monitors, **ntopng** LAN devices, and pin non-Docker links (Router, Proxmox, NAS, CasaOS) synced directly with your Android **Overview** tab.
-   - **Multi-Logs, Power & Diagnostics**: Select multiple containers side-by-side with `ALL` / `WARN+` / `ERR` severity filters, download redacted diagnostic `.log` bundles, and trigger Reboot/Shutdown when `ALLOW_POWER=true`.
+   - **Overview & Telemetry**: Live CPU, Memory, GPU utilization, Network (`Server | LAN` live throughput toggle), 14-day Data Usage with billing cycle support, clickable LAN devices with history/nickname modal, Storage, and S.M.A.R.T. health.
+   - **Services, Compose Stack Groups & YAML/`.env` Editor**: Collapsible stack groups, container actions/updates, `+ Deploy Stack`, and `compose.yaml` / `.env` editing with **Save & Apply (`up -d`)**.
+   - **Integrations & Bookmarks**: **Uptime Kuma** monitors, **LAN Monitor** (`ntopng` | `Kernel` | `Off`), and synced custom bookmarks.
+   - **Multi-Logs, Power & Diagnostics**: Combined container logs (`ALL` / `WARN+` / `ERR`), redacted diagnostic `.log` bundles, and opt-in Reboot/Shutdown (`ALLOW_POWER=true`).
 
 ---
 
-## 4. Push Webhooks (`ntfy` / Discord / Gotify / Telegram)
+## 5. Push Webhooks (`ntfy` / Discord / Gotify / Telegram)
 
-NodeVigil's agent can send instant server-side alerts for high CPU/RAM/Disk, `OOMKilled` containers, S.M.A.R.T. wear/temp spikes, backup failures, and container updates—even when the Android app is closed.
+Receive instant server-side alerts for high CPU/RAM/Disk, `OOMKilled` containers, S.M.A.R.T. wear/temp spikes, backup failures, container updates, **80% / 95% data caps**, and **new LAN devices**—even when the app is closed.
 
-Configure your **`WEBHOOK_URL`** directly in **App → Settings → Alerts & Webhooks → Agent Push Webhooks → Save Webhook** (or set `WEBHOOK_URL=...` in `/etc/nodevigil/agent.env` / `/etc/server-monitor/agent.env`):
+Configure **`WEBHOOK_URL`** in **App → Settings → Alerts & Webhooks → Push Webhooks → Save Webhook** (or in `/etc/nodevigil/agent.env` / `/etc/server-monitor/agent.env`):
 
 | Provider | Example `WEBHOOK_URL` | Where You Receive Alerts |
 | --- | --- | --- |
 | **ntfy** | `https://ntfy.sh/my-secret-homelab-topic` | Free **ntfy** Android/iOS app or `ntfy.sh` browser tab |
 | **Discord** | `https://discord.com/api/webhooks/123.../abc...` | Discord channel (desktop & mobile) |
 | **Gotify** | `https://gotify.example.com/message?token=APP_TOKEN` | Self-hosted Gotify Android/web app |
-| **Telegram** | `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT_ID>` | Telegram Bot chat / group |
+| **Telegram** | `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT_ID>` | Telegram Bot chat / group *(no `< >` brackets)* |
 
 <details>
 <summary>Build from Source (JDK 17 + Android SDK 35)</summary>
@@ -184,12 +258,15 @@ Release APK path: `app/build/outputs/apk/github/release/nodevigil-v<versionName>
 | `POST` | `/api/stacks/deploy/start` | Validate & deploy a new Compose stack (`ALLOW_STACK_DEPLOY`) |
 | `POST` | `/api/services/{id}/{start\|pause\|stop\|restart\|update\|restore\|remove\|exec}` | Container lifecycle & backup actions |
 | `POST` | `/api/docker/{check-updates\|prune}` & `GET /api/docker/resources` | Update checks & Docker image/volume/network cleanup |
-| `GET/POST` | `/api/network/usage` & `/api/network/usage/config` | 14-day upload/download & per-service data usage |
-| `GET` | `/api/network/devices` | Per-device LAN usage & live throughput via `ntopng` |
-| `GET/POST` | `/api/ntopng/config` | Configure `ntopng` URL, token & Pi-hole DHCP name lookup |
+| `GET/POST` | `/api/network/usage` & `/api/network/usage/config` | 14-day usage, per-service totals, `capGb` & `cycleStartDay` (`1–28`) |
+| `GET` | `/api/network/devices` | Per-device LAN usage & live throughput (`kernel` or `ntopng`) |
+| `GET` | `/api/network/devices/{key}/history?days=14` | Per-device daily Download/Upload history & metadata |
+| `POST` | `/api/network/devices/{key}/alias` | Set or clear custom nickname for a LAN device |
+| `GET/POST` | `/api/ntopng/config` | Switch `lanSource` (`ntopng` \| `kernel` \| `off`), `kernelIface` & `ntopng` auth |
 | `GET/POST` | `/api/kuma/config` & `GET /api/kuma/status` | Uptime Kuma status page slug or API key (`/metrics`) |
 | `GET/POST` | `/api/host/{processes\|tools\|smart\|wake\|quick-command\|power}` | Host metrics, S.M.A.R.T., WoL, quick commands & power (`ALLOW_POWER`) |
 | `GET` | `/api/diagnostics/logs` | Redacted diagnostic `.log` export |
-| `POST` | `/api/webhooks/test` & `/api/agent/{rotate-token\|self-update}` | Webhook test, token rotation & signed self-update |
+| `GET/POST` | `/api/webhooks/config` & `POST /api/webhooks/test` | Webhook URL, thresholds, `notifyNewDevice`, updates & backup alerts |
+| `POST` | `/api/agent/{rotate-token\|self-update}` | Token rotation & ECDSA-signed self-update |
 
 </details>
