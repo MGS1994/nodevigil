@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "5.1.4.beta"
+AGENT_VERSION = "5.1.5.beta"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -1059,6 +1059,16 @@ def _init_history_db():
             CREATE TABLE IF NOT EXISTS data_usage_alerts_sent (
                 alert_key TEXT PRIMARY KEY,
                 sent_ms INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS kernel_last_counters (
+                device_key TEXT PRIMARY KEY,
+                rx_bytes INTEGER NOT NULL DEFAULT 0,
+                tx_bytes INTEGER NOT NULL DEFAULT 0,
+                updated_ms INTEGER NOT NULL DEFAULT 0
             )
             """
         )
@@ -4054,6 +4064,27 @@ def _lan_device_key(dev):
     return str(dev.get("ip") or "").strip()
 
 
+_LAN_DEV_PREV_LOADED = False
+
+
+def _load_lan_prev_counters_if_needed():
+    global _LAN_DEV_PREV_LOADED
+    if _LAN_DEV_PREV_LOADED:
+        return
+    _LAN_DEV_PREV_LOADED = True
+    if _LAN_DEV_PREV:
+        return
+    try:
+        with sqlite3.connect(_HISTORY_DB_PATH) as conn:
+            rows = conn.execute("SELECT device_key, rx_bytes, tx_bytes FROM kernel_last_counters").fetchall()
+            for r in rows:
+                dk = str(r[0] or "")
+                if dk:
+                    _LAN_DEV_PREV[dk] = (max(0, int(r[1] or 0)), max(0, int(r[2] or 0)))
+    except Exception:
+        pass
+
+
 def _record_lan_device_usage(devices, force=False, now=None):
     """Persist restart-safe LAN device byte deltas using the server's local timezone (e.g. IST)."""
     global _LAN_DEV_LAST_TS, _LAN_FWD_DELTA_PENDING
@@ -4063,9 +4094,11 @@ def _record_lan_device_usage(devices, force=False, now=None):
     _LAN_DEV_LAST_TS = ts
     if not devices:
         return
+    _load_lan_prev_counters_if_needed()
     day_str = time.strftime("%Y-%m-%d", time.localtime(ts))
     now_ms = int(ts * 1000)
     rows = []
+    prev_rows = []
     tot_rx_d = 0
     tot_tx_d = 0
     for d in devices:
@@ -4076,6 +4109,7 @@ def _record_lan_device_usage(devices, force=False, now=None):
         tx_b = max(0, int(d.get("txBytes") or 0))
         prev = _LAN_DEV_PREV.get(key)
         _LAN_DEV_PREV[key] = (rx_b, tx_b)
+        prev_rows.append((key, int(rx_b), int(tx_b), now_ms))
         if prev is None:
             rx_d = 0
             tx_d = 0
@@ -4115,6 +4149,17 @@ def _record_lan_device_usage(devices, force=False, now=None):
                         last_seen_ms = MAX(lan_device_data_usage_daily.last_seen_ms, excluded.last_seen_ms)
                     """,
                     rows,
+                )
+                conn.executemany(
+                    """
+                    INSERT INTO kernel_last_counters (device_key, rx_bytes, tx_bytes, updated_ms)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(device_key) DO UPDATE SET
+                        rx_bytes = excluded.rx_bytes,
+                        tx_bytes = excluded.tx_bytes,
+                        updated_ms = excluded.updated_ms
+                    """,
+                    prev_rows,
                 )
                 cutoff_day = time.strftime("%Y-%m-%d", time.localtime(ts - 90 * 86400))
                 conn.execute("DELETE FROM lan_device_data_usage_daily WHERE day < ?", (cutoff_day,))
@@ -4230,28 +4275,58 @@ def _get_lan_usage_summary(live_devices=None, now=None, infra_ips=None):
             item["txMbps"] = float(d.get("txMbps") or 0.0)
             item["active"] = bool(d.get("active"))
             item["lastSeenMs"] = max(item["lastSeenMs"], int(ts * 1000))
+            prev = _LAN_DEV_PREV.get(dk)
+            if prev is not None:
+                pend_rx = (live_rx - prev[0]) if live_rx >= prev[0] else live_rx
+                pend_tx = (live_tx - prev[1]) if live_tx >= prev[1] else live_tx
+                if pend_rx > 0 or pend_tx > 0:
+                    item["todayRxBytes"] += pend_rx
+                    item["todayTxBytes"] += pend_tx
+                    item["monthRxBytes"] += pend_rx
+                    item["monthTxBytes"] += pend_tx
+                    item["rxBytes"] += pend_rx
+                    item["txBytes"] += pend_tx
+                    item["totalBytes"] = item["rxBytes"] + item["txBytes"]
+                    item["rxGb"] = gb(item["rxBytes"])
+                    item["txGb"] = gb(item["txBytes"])
+                    item["totalGb"] = gb(item["totalBytes"])
+                    today_rx += pend_rx
+                    today_tx += pend_tx
+                    d7_rx += pend_rx
+                    d7_tx += pend_tx
+                    mon_rx += pend_rx
+                    mon_tx += pend_tx
         else:
+            prev = _LAN_DEV_PREV.get(dk)
+            pend_rx = ((live_rx - prev[0]) if live_rx >= prev[0] else live_rx) if prev is not None else 0
+            pend_tx = ((live_tx - prev[1]) if live_tx >= prev[1] else live_tx) if prev is not None else 0
             merged[dk] = {
                 "ip": str(d.get("ip") or ""),
                 "mac": str(d.get("mac") or "").lower(),
                 "hostname": str(d.get("hostname") or d.get("ip") or dk),
-                "rxBytes": 0,
-                "txBytes": 0,
-                "totalBytes": 0,
-                "todayRxBytes": 0,
-                "todayTxBytes": 0,
-                "monthRxBytes": 0,
-                "monthTxBytes": 0,
-                "rxGb": 0.0,
-                "txGb": 0.0,
-                "totalGb": 0.0,
+                "rxBytes": pend_rx,
+                "txBytes": pend_tx,
+                "totalBytes": pend_rx + pend_tx,
+                "todayRxBytes": pend_rx,
+                "todayTxBytes": pend_tx,
+                "monthRxBytes": pend_rx,
+                "monthTxBytes": pend_tx,
+                "rxGb": gb(pend_rx),
+                "txGb": gb(pend_tx),
+                "totalGb": gb(pend_rx + pend_tx),
                 "rxMbps": float(d.get("rxMbps") or 0.0),
                 "txMbps": float(d.get("txMbps") or 0.0),
                 "active": bool(d.get("active")),
                 "lastSeenMs": int(ts * 1000),
             }
-            # Preserve live bytes only when no persisted rows exist yet for this device
-            if not persisted and (live_rx > 0 or live_tx > 0):
+            if pend_rx > 0 or pend_tx > 0:
+                today_rx += pend_rx
+                today_tx += pend_tx
+                d7_rx += pend_rx
+                d7_tx += pend_tx
+                mon_rx += pend_rx
+                mon_tx += pend_tx
+            elif not persisted and (live_rx > 0 or live_tx > 0):
                 merged[dk]["rxBytes"] = live_rx
                 merged[dk]["txBytes"] = live_tx
                 merged[dk]["totalBytes"] = live_rx + live_tx
@@ -4308,26 +4383,44 @@ def _ensure_kernel_lan_chain():
         rc2, _, _ = run_cmd(["iptables", "-N", _KERNEL_CHAIN], timeout=3)
         if rc2 != 0:
             return False
-    rc_chk, _, _ = run_cmd(["iptables", "-C", "FORWARD", "-j", _KERNEL_CHAIN], timeout=3)
-    if rc_chk != 0:
-        run_cmd(["iptables", "-I", "FORWARD", "1", "-j", _KERNEL_CHAIN], timeout=3)
+    rc_ln, out_ln, _ = run_cmd(["iptables", "-n", "-L", "FORWARD", "--line-numbers"], timeout=3)
+    if rc_ln == 0:
+        pos = None
+        for line in (out_ln or "").splitlines():
+            p = line.strip().split()
+            if len(p) >= 2 and p[0].isdigit() and p[1] == _KERNEL_CHAIN:
+                pos = int(p[0])
+                break
+        if pos is None:
+            run_cmd(["iptables", "-I", "FORWARD", "1", "-j", _KERNEL_CHAIN], timeout=3)
+        elif pos != 1:
+            run_cmd(["iptables", "-D", "FORWARD", "-j", _KERNEL_CHAIN], timeout=3)
+            run_cmd(["iptables", "-I", "FORWARD", "1", "-j", _KERNEL_CHAIN], timeout=3)
+    else:
+        rc_chk, _, _ = run_cmd(["iptables", "-C", "FORWARD", "-j", _KERNEL_CHAIN], timeout=3)
+        if rc_chk != 0:
+            run_cmd(["iptables", "-I", "FORWARD", "1", "-j", _KERNEL_CHAIN], timeout=3)
     return True
 
 
 def _parse_iptables_lan_counters(output_text):
-    """Parse `iptables -nvx -L NODEVIGIL_LAN` output into {ip: (rx_bytes, tx_bytes)}."""
+    """Parse `iptables -nvx -L NODEVIGIL_LAN` output into {ip: (rx_bytes, tx_bytes)}.
+
+    Handles both 8-column rules (no target column, e.g. `iptables -A NODEVIGIL_LAN -d ip`)
+    and 9-column rules (with `-j RETURN`).
+    """
     stats = {}
     for line in (output_text or "").splitlines():
         parts = line.strip().split()
-        if len(parts) < 9 or not parts[0].isdigit() or not parts[1].isdigit():
+        if len(parts) < 8 or not parts[0].isdigit() or not parts[1].isdigit():
             continue
         b_cnt = int(parts[1])
-        src_ip = parts[7]
-        dst_ip = parts[8]
-        if src_ip == "0.0.0.0/0" and dst_ip != "0.0.0.0/0":
+        src_ip = parts[-2].split("/", 1)[0]
+        dst_ip = parts[-1].split("/", 1)[0]
+        if parts[-2] == "0.0.0.0/0" and parts[-1] != "0.0.0.0/0":
             cur = stats.get(dst_ip, (0, 0))
             stats[dst_ip] = (cur[0] + b_cnt, cur[1])
-        elif dst_ip == "0.0.0.0/0" and src_ip != "0.0.0.0/0":
+        elif parts[-1] == "0.0.0.0/0" and parts[-2] != "0.0.0.0/0":
             cur = stats.get(src_ip, (0, 0))
             stats[src_ip] = (cur[0], cur[1] + b_cnt)
     return stats

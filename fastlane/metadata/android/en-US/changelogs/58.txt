@@ -1,0 +1,4 @@
+• Fixed critical Kernel Byte Counters parser bug (8-column target-less `iptables -nvx -L NODEVIGIL_LAN` rules were previously ignored).
+• Real-time LAN usage updates: pending live deltas are now merged immediately into Today / 7 Days / Cycle totals and device rows without waiting for the 60s SQLite flush.
+• Restart-safe kernel counters: persists raw kernel counters in SQLite (`kernel_last_counters`) so agent restarts lose zero bytes.
+• Guaranteed `NODEVIGIL_LAN` stays at `FORWARD` position #1 even if Docker inserts rules ahead of it.
