@@ -947,17 +947,31 @@ class HttpServerRepository(
             val list = buildList {
                 for (i in 0 until arr.length()) {
                     val d = arr.optJSONObject(i) ?: continue
+                    val rxGb = d.optDouble("rxGb", 0.0)
+                    val txGb = d.optDouble("txGb", 0.0)
+                    val totalGb = d.optDouble("totalGb", 0.0)
+                    val rxBytes = if (d.has("rxBytes")) d.optLong("rxBytes", 0L) else (rxGb * 1073741824.0).toLong()
+                    val txBytes = if (d.has("txBytes")) d.optLong("txBytes", 0L) else (txGb * 1073741824.0).toLong()
+                    val totalBytes = if (d.has("totalBytes")) d.optLong("totalBytes", 0L) else (rxBytes + txBytes)
                     add(
                         io.github.mgs1994.nodevigil.data.model.NetworkDeviceInfo(
                             ip = d.optString("ip", ""),
                             mac = d.optString("mac", ""),
                             hostname = d.optString("hostname", d.optString("ip", "")),
-                            rxGb = d.optDouble("rxGb", 0.0),
-                            txGb = d.optDouble("txGb", 0.0),
-                            totalGb = d.optDouble("totalGb", 0.0),
+                            rxBytes = rxBytes,
+                            txBytes = txBytes,
+                            totalBytes = totalBytes,
+                            todayRxBytes = d.optLong("todayRxBytes", 0L),
+                            todayTxBytes = d.optLong("todayTxBytes", 0L),
+                            monthRxBytes = d.optLong("monthRxBytes", rxBytes),
+                            monthTxBytes = d.optLong("monthTxBytes", txBytes),
+                            rxGb = rxGb,
+                            txGb = txGb,
+                            totalGb = totalGb,
                             rxMbps = d.optDouble("rxMbps", 0.0).toFloat(),
                             txMbps = d.optDouble("txMbps", 0.0).toFloat(),
-                            active = d.optBoolean("active", false)
+                            active = d.optBoolean("active", false),
+                            lastSeenMs = d.optLong("lastSeenMs", 0L)
                         )
                     )
                 }
@@ -971,6 +985,12 @@ class HttpServerRepository(
                 hasPassword = o.optBoolean("hasPassword", false),
                 rxMbps = o.optDouble("rxMbps", 0.0).toFloat(),
                 txMbps = o.optDouble("txMbps", 0.0).toFloat(),
+                todayRxBytes = o.optLong("todayRxBytes", 0L),
+                todayTxBytes = o.optLong("todayTxBytes", 0L),
+                days7RxBytes = o.optLong("days7RxBytes", 0L),
+                days7TxBytes = o.optLong("days7TxBytes", 0L),
+                monthRxBytes = o.optLong("monthRxBytes", 0L),
+                monthTxBytes = o.optLong("monthTxBytes", 0L),
                 devices = list,
                 error = o.optString("error", "")
             )

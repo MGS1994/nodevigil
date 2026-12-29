@@ -650,15 +650,32 @@ internal fun LazyListScope.overviewTabItems(
                                                             TextButton(onClick = { showDetailDialog = false }) { Text("Done") }
                                                         }
                                                     }
-                                                    // 3 KPI pills
+                                                    // 3 KPI pills (scoped to selected tab)
+                                                    val lanStats = uiState.lanDevicesStatus
+                                                    val showLanTotals = usageTab == "lan" && lanStats.configured
+                                                    val kpiToday = if (showLanTotals) {
+                                                        formatLanBytes(lanStats.todayRxBytes + lanStats.todayTxBytes)
+                                                    } else {
+                                                        "${"%.1f".format(u.todayRxGb + u.todayTxGb)} GB"
+                                                    }
+                                                    val kpi7d = if (showLanTotals) {
+                                                        formatLanBytes(lanStats.days7RxBytes + lanStats.days7TxBytes)
+                                                    } else {
+                                                        "${"%.1f".format(u.days7RxGb + u.days7TxGb)} GB"
+                                                    }
+                                                    val kpiMonth = if (showLanTotals) {
+                                                        formatLanBytes(lanStats.monthRxBytes + lanStats.monthTxBytes)
+                                                    } else {
+                                                        "${"%.1f".format(u.monthTotalGb)} GB"
+                                                    }
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth(),
                                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                     ) {
                                                         listOf(
-                                                            "Today" to "${"%.1f".format(u.todayRxGb + u.todayTxGb)} GB",
-                                                            "7 Days" to "${"%.1f".format(u.days7RxGb + u.days7TxGb)} GB",
-                                                            "Month" to "${"%.1f".format(u.monthTotalGb)} GB"
+                                                            "Today" to kpiToday,
+                                                            "7 Days" to kpi7d,
+                                                            "Month" to kpiMonth
                                                         ).forEach { (lbl, v) ->
                                                             androidx.compose.material3.Surface(
                                                                 color = androidx.compose.ui.graphics.Color(0xFF121A2B),
@@ -678,8 +695,13 @@ internal fun LazyListScope.overviewTabItems(
                                                     }
                                                     // Legend row
                                                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                        Text("● Download ${"%.2f".format(u.monthRxGb)} GB", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = sky)
-                                                        Text("● Upload ${"%.2f".format(u.monthTxGb)} GB", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = indigo)
+                                                        if (showLanTotals) {
+                                                            Text("● Download ${formatLanBytes(lanStats.monthRxBytes)}", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = sky)
+                                                            Text("● Upload ${formatLanBytes(lanStats.monthTxBytes)}", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = indigo)
+                                                        } else {
+                                                            Text("● Download ${"%.2f".format(u.monthRxGb)} GB", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = sky)
+                                                            Text("● Upload ${"%.2f".format(u.monthTxGb)} GB", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = indigo)
+                                                        }
                                                     }
                                                     // Segmented toggle
                                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -734,18 +756,21 @@ internal fun LazyListScope.overviewTabItems(
                                                                 }
                                                             } else {
                                                                 val devs = uiState.lanDevicesStatus.devices
+                                                                    .sortedWith(compareByDescending<io.github.mgs1994.nodevigil.data.model.NetworkDeviceInfo> { it.totalBytes }.thenByDescending { it.rxMbps + it.txMbps })
                                                                 if (devs.isEmpty()) {
                                                                     Text("No active LAN devices reported.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                                 } else {
-                                                                    val maxD = devs.maxOf { it.totalGb }.coerceAtLeast(0.001)
-                                                                    devs.take(8).forEach { d ->
-                                                                        val rxF = (d.rxGb / maxD).toFloat().coerceIn(0f, 1f)
-                                                                        val txF = (d.txGb / maxD).toFloat().coerceIn(0f, 1f)
+                                                                    val maxD = devs.maxOf { it.totalBytes }.coerceAtLeast(1L).toDouble()
+                                                                    devs.take(10).forEach { d ->
+                                                                        val rxF = (d.rxBytes / maxD).toFloat().coerceIn(0f, 1f)
+                                                                        val txF = (d.txBytes / maxD).toFloat().coerceIn(0f, 1f)
                                                                         val remF = (1f - rxF - txF).coerceAtLeast(0f)
+                                                                        val liveMbps = d.rxMbps + d.txMbps
+                                                                        val liveTag = if (liveMbps >= 0.1f) String.format(Locale.US, " • %.1f Mbps", liveMbps) else ""
                                                                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                                                                 Text((if (d.active) "● " else "○ ") + d.hostname.ifBlank { d.ip }, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                                                                Text(if (d.totalGb >= 1.0) "${"%.2f".format(d.totalGb)} GB" else "${(d.totalGb * 1024).toInt()} MB", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                                Text(formatLanBytes(d.totalBytes) + liveTag, style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                                             }
                                                                             Row(
                                                                                 modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(androidx.compose.ui.graphics.Color(0xFF1D2638)),
@@ -939,10 +964,16 @@ internal fun LazyListScope.overviewTabItems(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             } else {
-                                                val maxDev = lan.devices.maxOf { it.totalGb }.coerceAtLeast(0.001)
-                                                lan.devices.take(6).forEach { d ->
-                                                    val rxF = (d.rxGb / maxDev).toFloat().coerceIn(0f, 1f)
-                                                    val txF = (d.txGb / maxDev).toFloat().coerceIn(0f, 1f)
+                                                val sortedDevs = lan.devices.sortedWith(
+                                                    compareByDescending<io.github.mgs1994.nodevigil.data.model.NetworkDeviceInfo> { it.totalBytes }
+                                                        .thenByDescending { it.rxMbps + it.txMbps }
+                                                )
+                                                val maxDev = sortedDevs.maxOf { it.totalBytes }.coerceAtLeast(1L).toDouble()
+                                                sortedDevs.take(6).forEach { d ->
+                                                    val rxF = (d.rxBytes / maxDev).toFloat().coerceIn(0f, 1f)
+                                                    val txF = (d.txBytes / maxDev).toFloat().coerceIn(0f, 1f)
+                                                    val liveMbps = d.rxMbps + d.txMbps
+                                                    val liveTag = if (liveMbps >= 0.1f) String.format(Locale.US, " • %.1f Mbps", liveMbps) else ""
                                                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                                         Row(
                                                             modifier = Modifier.fillMaxWidth(),
@@ -958,7 +989,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                 modifier = Modifier.weight(1f)
                                                             )
                                                             Text(
-                                                                text = if (d.totalGb >= 1.0) "${"%.2f".format(d.totalGb)} GB" else "${(d.totalGb * 1024).toInt()} MB",
+                                                                text = formatLanBytes(d.totalBytes) + liveTag,
                                                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                                             )
@@ -1288,4 +1319,16 @@ internal fun LazyListScope.overviewTabItems(
                 }
             }
         }
+}
+
+private fun formatLanBytes(bytes: Long): String {
+    val b = bytes.coerceAtLeast(0L).toDouble()
+    return when {
+        b >= 1_073_741_824.0 -> String.format(Locale.US, "%.2f GB", b / 1_073_741_824.0)
+        b >= 10_485_760.0 -> String.format(Locale.US, "%.0f MB", b / 1_048_576.0)
+        b >= 1_048_576.0 -> String.format(Locale.US, "%.1f MB", b / 1_048_576.0)
+        b >= 1024.0 -> String.format(Locale.US, "%.0f KB", b / 1024.0)
+        b > 0.0 -> String.format(Locale.US, "%.0f B", b)
+        else -> "0 KB"
+    }
 }

@@ -1020,6 +1020,21 @@ def _init_history_db():
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS lan_device_data_usage_daily (
+                day TEXT NOT NULL,
+                device_key TEXT NOT NULL,
+                ip TEXT NOT NULL DEFAULT '',
+                mac TEXT NOT NULL DEFAULT '',
+                hostname TEXT NOT NULL DEFAULT '',
+                rx_bytes INTEGER NOT NULL DEFAULT 0,
+                tx_bytes INTEGER NOT NULL DEFAULT 0,
+                last_seen_ms INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (day, device_key)
+            )
+            """
+        )
         conn.commit()
 
 
@@ -1048,9 +1063,15 @@ def _record_history_sample(server_metrics):
             if dt >= 1.0:
                 rx_delta = max(0, rx_now - prev_rx)
                 tx_delta = max(0, tx_now - prev_tx)
-                net_in_avg = round((rx_delta * 8.0) / (dt * 1_000_000.0), 2)
-                net_out_avg = round((tx_delta * 8.0) / (dt * 1_000_000.0), 2)
-                _record_data_usage_delta(rx_delta, tx_delta)
+                if _get_ntopng_config().get("ntopngUrl"):
+                    try:
+                        _fetch_ntopng_devices()
+                    except Exception:
+                        pass
+                adj_rx, adj_tx = _adjust_gateway_net_deltas(rx_delta, tx_delta)
+                net_in_avg = round((adj_rx * 8.0) / (dt * 1_000_000.0), 2)
+                net_out_avg = round((adj_tx * 8.0) / (dt * 1_000_000.0), 2)
+                _record_data_usage_delta(adj_rx, adj_tx)
         _prev_history_net_bytes = (now, rx_now, tx_now)
     except Exception:
         pass
@@ -3190,6 +3211,10 @@ _NTOPNG_CACHE = (0.0, None)
 _NTOPNG_PREV_IF_BYTES = None
 _HOST_IPS_CACHE = (0.0, set())
 _PIHOLE_LEASES_CACHE = (0.0, {})
+_INFRA_IPS_CACHE = (0.0, set())
+_LAN_DEV_PREV = {}
+_LAN_DEV_LAST_TS = 0.0
+_LAN_FWD_DELTA_PENDING = [0, 0]
 _DATA_USAGE_LOCK = threading.Lock()
 
 
@@ -3735,7 +3760,57 @@ def _get_host_local_ips():
     return ips
 
 
-def _is_lan_client_ip(ip_str, host_ips=None):
+def _get_infra_ips():
+    """Return router/gateway IPs (and any configured excludedIps) to omit from LAN client lists."""
+    global _INFRA_IPS_CACHE
+    now = time.time()
+    if now - _INFRA_IPS_CACHE[0] < 60.0 and _INFRA_IPS_CACHE[1]:
+        return _INFRA_IPS_CACHE[1]
+    ips = set()
+    rc, out, _ = run_cmd(["ip", "route", "show", "default"], timeout=3)
+    if rc == 0 and out:
+        for m in re.finditer(r"\bvia\s+([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)\b", out):
+            ips.add(m.group(1).strip())
+    if os.path.isfile(_NTOPNG_CONFIG_PATH):
+        try:
+            with open(_NTOPNG_CONFIG_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict) and isinstance(data.get("excludedIps"), list):
+                for item in data["excludedIps"]:
+                    s = str(item or "").strip()
+                    if s:
+                        ips.add(s)
+        except Exception:
+            pass
+    _INFRA_IPS_CACHE = (now, ips)
+    return ips
+
+
+def _is_ip_forward_enabled():
+    try:
+        with open("/proc/sys/net/ipv4/ip_forward", "r", encoding="utf-8") as f:
+            return f.read().strip() == "1"
+    except Exception:
+        return False
+
+
+def _adjust_gateway_net_deltas(raw_rx_delta, raw_tx_delta):
+    """Avoid double-counting forwarded LAN traffic when this host acts as a single-NIC gateway."""
+    global _LAN_FWD_DELTA_PENDING
+    with _DATA_USAGE_LOCK:
+        fwd_rx, fwd_tx = _LAN_FWD_DELTA_PENDING[0], _LAN_FWD_DELTA_PENDING[1]
+        _LAN_FWD_DELTA_PENDING = [0, 0]
+    if (fwd_rx <= 0 and fwd_tx <= 0) or not _is_ip_forward_enabled():
+        return int(raw_rx_delta), int(raw_tx_delta)
+    # On a single-NIC gateway (e.g. eno1), forwarded client download crosses the NIC twice:
+    # once inbound (RX from ISP) and once outbound (TX to LAN client), and vice versa for upload.
+    fwd_total = int(fwd_rx) + int(fwd_tx)
+    server_rx = max(0, int(raw_rx_delta) - fwd_total)
+    server_tx = max(0, int(raw_tx_delta) - fwd_total)
+    return server_rx + int(fwd_rx), server_tx + int(fwd_tx)
+
+
+def _is_lan_client_ip(ip_str, host_ips=None, infra_ips=None):
     import ipaddress
     try:
         ip = ipaddress.ip_address(str(ip_str or "").strip())
@@ -3748,12 +3823,15 @@ def _is_lan_client_ip(ip_str, host_ips=None):
         return False
     if not ip.is_private:
         return False
-    if host_ips and str(ip) in host_ips:
+    ip_s = str(ip)
+    if host_ips and ip_s in host_ips:
+        return False
+    if infra_ips and ip_s in infra_ips:
         return False
     return True
 
 
-def _parse_ntopng_hosts(raw_list, leases, host_ips=None):
+def _parse_ntopng_hosts(raw_list, leases, host_ips=None, infra_ips=None):
     devices = []
     sum_bps = 0.0
     for h in raw_list or []:
@@ -3764,7 +3842,7 @@ def _parse_ntopng_hosts(raw_list, leases, host_ips=None):
         if h.get("is_localhost") is False:
             continue
         ip = str(h.get("ip") or h.get("ipaddress") or "").strip()
-        if not _is_lan_client_ip(ip, host_ips=host_ips):
+        if not _is_lan_client_ip(ip, host_ips=host_ips, infra_ips=infra_ips):
             continue
         mac = str(h.get("mac") or "").strip().lower()
         raw_name = str(h.get("name") or "").strip()
@@ -3775,14 +3853,17 @@ def _parse_ntopng_hosts(raw_list, leases, host_ips=None):
         # Prefer explicit ntopng alias/name when it's a real custom name; otherwise enrich via Pi-hole DHCP
         is_generic = (not raw_name) or (raw_name == ip) or (raw_name.lower() == mac) or raw_name.startswith("$")
         pihole_name = leases["byIp"].get(ip) or leases["byMac"].get(mac)
+        # Skip unnamed static AP/router nodes at .254 (e.g. TP-Link AX1800 in AP mode with no DHCP lease)
+        if ip.endswith(".254") and is_generic and not pihole_name:
+            continue
         friendly = pihole_name if (is_generic and pihole_name) else (raw_name or pihole_name or ip)
         b_obj = h.get("bytes") if isinstance(h.get("bytes"), dict) else {}
         # ntopng 7.0 uses "recvd" (not "rcvd")
-        rx_b = float(
+        rx_b = int(round(float(
             b_obj.get("recvd") if b_obj.get("recvd") is not None
             else (b_obj.get("rcvd") if b_obj.get("rcvd") is not None else (h.get("bytes.recvd") or h.get("bytes.rcvd") or 0.0))
-        )
-        tx_b = float(b_obj.get("sent") if b_obj.get("sent") is not None else (h.get("bytes.sent") or 0.0))
+        )))
+        tx_b = int(round(float(b_obj.get("sent") if b_obj.get("sent") is not None else (h.get("bytes.sent") or 0.0))))
         # ntopng 7.0 uses "thpt": {"bps": ..., "pps": ...}
         tp_obj = h.get("thpt") if isinstance(h.get("thpt"), dict) else (h.get("throughput") if isinstance(h.get("throughput"), dict) else {})
         d_bps = float(tp_obj.get("bps_rcvd") or h.get("throughput_bps_rcvd") or 0.0)
@@ -3798,6 +3879,9 @@ def _parse_ntopng_hosts(raw_list, leases, host_ips=None):
             "ip": ip,
             "mac": mac,
             "hostname": friendly,
+            "rxBytes": max(0, rx_b),
+            "txBytes": max(0, tx_b),
+            "totalBytes": max(0, rx_b + tx_b),
             "rxGb": rx_gb,
             "txGb": tx_gb,
             "totalGb": round(rx_gb + tx_gb, 3),
@@ -3805,8 +3889,237 @@ def _parse_ntopng_hosts(raw_list, leases, host_ips=None):
             "txMbps": round(u_bps / 1_000_000.0, 2),
             "active": (d_bps + u_bps) > 1000.0,
         })
-    devices.sort(key=lambda d: (-(d["rxMbps"] + d["txMbps"]), -d["totalGb"]))
+    devices.sort(key=lambda d: (-d["totalBytes"], -(d["rxMbps"] + d["txMbps"])))
     return devices[:30], sum_bps
+
+
+def _lan_device_key(dev):
+    mac = str(dev.get("mac") or "").strip().lower()
+    if mac and mac != "00:00:00:00:00:00":
+        return mac
+    return str(dev.get("ip") or "").strip()
+
+
+def _record_lan_device_usage(devices, force=False, now=None):
+    """Persist restart-safe LAN device byte deltas using the server's local timezone (e.g. IST)."""
+    global _LAN_DEV_LAST_TS, _LAN_FWD_DELTA_PENDING
+    ts = time.time() if now is None else float(now)
+    if not force and (ts - _LAN_DEV_LAST_TS) < 60.0:
+        return
+    _LAN_DEV_LAST_TS = ts
+    if not devices:
+        return
+    day_str = time.strftime("%Y-%m-%d", time.localtime(ts))
+    now_ms = int(ts * 1000)
+    rows = []
+    tot_rx_d = 0
+    tot_tx_d = 0
+    for d in devices:
+        key = _lan_device_key(d)
+        if not key:
+            continue
+        rx_b = max(0, int(d.get("rxBytes") or 0))
+        tx_b = max(0, int(d.get("txBytes") or 0))
+        prev = _LAN_DEV_PREV.get(key)
+        _LAN_DEV_PREV[key] = (rx_b, tx_b)
+        if prev is None:
+            rx_d = 0
+            tx_d = 0
+        else:
+            rx_d = (rx_b - prev[0]) if rx_b >= prev[0] else rx_b
+            tx_d = (tx_b - prev[1]) if tx_b >= prev[1] else tx_b
+        tot_rx_d += rx_d
+        tot_tx_d += tx_d
+        rows.append((
+            day_str,
+            key,
+            str(d.get("ip") or ""),
+            str(d.get("mac") or "").lower(),
+            str(d.get("hostname") or d.get("ip") or key),
+            int(rx_d),
+            int(tx_d),
+            now_ms,
+        ))
+    if not rows:
+        return
+    try:
+        with _DATA_USAGE_LOCK:
+            _LAN_FWD_DELTA_PENDING[0] += tot_rx_d
+            _LAN_FWD_DELTA_PENDING[1] += tot_tx_d
+            with sqlite3.connect(_HISTORY_DB_PATH) as conn:
+                conn.executemany(
+                    """
+                    INSERT INTO lan_device_data_usage_daily
+                        (day, device_key, ip, mac, hostname, rx_bytes, tx_bytes, last_seen_ms)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(day, device_key) DO UPDATE SET
+                        ip = CASE WHEN excluded.ip != '' THEN excluded.ip ELSE lan_device_data_usage_daily.ip END,
+                        mac = CASE WHEN excluded.mac != '' THEN excluded.mac ELSE lan_device_data_usage_daily.mac END,
+                        hostname = CASE WHEN excluded.hostname != '' THEN excluded.hostname ELSE lan_device_data_usage_daily.hostname END,
+                        rx_bytes = lan_device_data_usage_daily.rx_bytes + excluded.rx_bytes,
+                        tx_bytes = lan_device_data_usage_daily.tx_bytes + excluded.tx_bytes,
+                        last_seen_ms = MAX(lan_device_data_usage_daily.last_seen_ms, excluded.last_seen_ms)
+                    """,
+                    rows,
+                )
+                cutoff_day = time.strftime("%Y-%m-%d", time.localtime(ts - 90 * 86400))
+                conn.execute("DELETE FROM lan_device_data_usage_daily WHERE day < ?", (cutoff_day,))
+                conn.commit()
+    except Exception as e:
+        logger.debug("lan_device_data_usage_daily write failed: %s", e)
+
+
+def _get_lan_usage_summary(live_devices=None, now=None, infra_ips=None):
+    """Merge persisted SQLite LAN usage (Today / 7d / Month) with live ntopng device state."""
+    ts = time.time() if now is None else float(now)
+    today = time.strftime("%Y-%m-%d", time.localtime(ts))
+    d7 = time.strftime("%Y-%m-%d", time.localtime(ts - 6 * 86400))
+    month_prefix = time.strftime("%Y-%m-", time.localtime(ts))
+    today_rx = today_tx = d7_rx = d7_tx = mon_rx = mon_tx = 0
+    persisted = {}
+    try:
+        with sqlite3.connect(_HISTORY_DB_PATH) as conn:
+            t_row = conn.execute(
+                """
+                SELECT
+                    SUM(CASE WHEN day = ? THEN rx_bytes ELSE 0 END),
+                    SUM(CASE WHEN day = ? THEN tx_bytes ELSE 0 END),
+                    SUM(CASE WHEN day >= ? THEN rx_bytes ELSE 0 END),
+                    SUM(CASE WHEN day >= ? THEN tx_bytes ELSE 0 END),
+                    SUM(CASE WHEN day LIKE ? THEN rx_bytes ELSE 0 END),
+                    SUM(CASE WHEN day LIKE ? THEN tx_bytes ELSE 0 END)
+                FROM lan_device_data_usage_daily
+                """,
+                (today, today, d7, d7, f"{month_prefix}%", f"{month_prefix}%"),
+            ).fetchone()
+            if t_row:
+                today_rx = int(t_row[0] or 0)
+                today_tx = int(t_row[1] or 0)
+                d7_rx = int(t_row[2] or 0)
+                d7_tx = int(t_row[3] or 0)
+                mon_rx = int(t_row[4] or 0)
+                mon_tx = int(t_row[5] or 0)
+            dev_rows = conn.execute(
+                """
+                SELECT device_key,
+                       MAX(ip),
+                       MAX(mac),
+                       MAX(hostname),
+                       SUM(CASE WHEN day = ? THEN rx_bytes ELSE 0 END),
+                       SUM(CASE WHEN day = ? THEN tx_bytes ELSE 0 END),
+                       SUM(CASE WHEN day LIKE ? THEN rx_bytes ELSE 0 END),
+                       SUM(CASE WHEN day LIKE ? THEN tx_bytes ELSE 0 END),
+                       MAX(last_seen_ms)
+                FROM lan_device_data_usage_daily
+                WHERE day LIKE ? OR day = ?
+                GROUP BY device_key
+                """,
+                (today, today, f"{month_prefix}%", f"{month_prefix}%", f"{month_prefix}%", today),
+            ).fetchall()
+            for r in dev_rows:
+                dk = str(r[0] or "")
+                ip = str(r[1] or "")
+                if infra_ips and ip in infra_ips:
+                    continue
+                persisted[dk] = {
+                    "ip": ip,
+                    "mac": str(r[2] or "").lower(),
+                    "hostname": str(r[3] or ip or dk),
+                    "todayRxBytes": int(r[4] or 0),
+                    "todayTxBytes": int(r[5] or 0),
+                    "monthRxBytes": int(r[6] or 0),
+                    "monthTxBytes": int(r[7] or 0),
+                    "lastSeenMs": int(r[8] or 0),
+                }
+    except Exception as e:
+        logger.debug("lan_device_data_usage_daily read failed: %s", e)
+
+    merged = {}
+    gb = lambda b: round(float(b or 0) / (1024.0 ** 3), 3)
+    for dk, p in persisted.items():
+        m_rx = p["monthRxBytes"]
+        m_tx = p["monthTxBytes"]
+        merged[dk] = {
+            "ip": p["ip"],
+            "mac": p["mac"],
+            "hostname": p["hostname"],
+            "rxBytes": m_rx,
+            "txBytes": m_tx,
+            "totalBytes": m_rx + m_tx,
+            "todayRxBytes": p["todayRxBytes"],
+            "todayTxBytes": p["todayTxBytes"],
+            "monthRxBytes": m_rx,
+            "monthTxBytes": m_tx,
+            "rxGb": gb(m_rx),
+            "txGb": gb(m_tx),
+            "totalGb": gb(m_rx + m_tx),
+            "rxMbps": 0.0,
+            "txMbps": 0.0,
+            "active": False,
+            "lastSeenMs": p["lastSeenMs"],
+        }
+
+    for d in live_devices or []:
+        dk = _lan_device_key(d)
+        if not dk:
+            continue
+        live_rx = max(0, int(d.get("rxBytes") or 0))
+        live_tx = max(0, int(d.get("txBytes") or 0))
+        if dk in merged:
+            item = merged[dk]
+            item["ip"] = str(d.get("ip") or item["ip"])
+            item["mac"] = str(d.get("mac") or item["mac"]).lower()
+            item["hostname"] = str(d.get("hostname") or item["hostname"])
+            item["rxMbps"] = float(d.get("rxMbps") or 0.0)
+            item["txMbps"] = float(d.get("txMbps") or 0.0)
+            item["active"] = bool(d.get("active"))
+            item["lastSeenMs"] = max(item["lastSeenMs"], int(ts * 1000))
+        else:
+            merged[dk] = {
+                "ip": str(d.get("ip") or ""),
+                "mac": str(d.get("mac") or "").lower(),
+                "hostname": str(d.get("hostname") or d.get("ip") or dk),
+                "rxBytes": 0,
+                "txBytes": 0,
+                "totalBytes": 0,
+                "todayRxBytes": 0,
+                "todayTxBytes": 0,
+                "monthRxBytes": 0,
+                "monthTxBytes": 0,
+                "rxGb": 0.0,
+                "txGb": 0.0,
+                "totalGb": 0.0,
+                "rxMbps": float(d.get("rxMbps") or 0.0),
+                "txMbps": float(d.get("txMbps") or 0.0),
+                "active": bool(d.get("active")),
+                "lastSeenMs": int(ts * 1000),
+            }
+            # Preserve live bytes only when no persisted rows exist yet for this device
+            if not persisted and (live_rx > 0 or live_tx > 0):
+                merged[dk]["rxBytes"] = live_rx
+                merged[dk]["txBytes"] = live_tx
+                merged[dk]["totalBytes"] = live_rx + live_tx
+                merged[dk]["rxGb"] = gb(live_rx)
+                merged[dk]["txGb"] = gb(live_tx)
+                merged[dk]["totalGb"] = gb(live_rx + live_tx)
+
+    devices_out = list(merged.values())
+    devices_out.sort(key=lambda d: (-d["totalBytes"], -(d["rxMbps"] + d["txMbps"]), d["hostname"].lower()))
+    return {
+        "devices": devices_out[:30],
+        "todayRxBytes": today_rx,
+        "todayTxBytes": today_tx,
+        "days7RxBytes": d7_rx,
+        "days7TxBytes": d7_tx,
+        "monthRxBytes": mon_rx,
+        "monthTxBytes": mon_tx,
+        "todayRxGb": round(today_rx / (1024.0 ** 3), 3),
+        "todayTxGb": round(today_tx / (1024.0 ** 3), 3),
+        "days7RxGb": round(d7_rx / (1024.0 ** 3), 3),
+        "days7TxGb": round(d7_tx / (1024.0 ** 3), 3),
+        "monthRxGb": round(mon_rx / (1024.0 ** 3), 3),
+        "monthTxGb": round(mon_tx / (1024.0 ** 3), 3),
+    }
 
 
 def _fetch_ntopng_devices():
@@ -3823,6 +4136,18 @@ def _fetch_ntopng_devices():
             "hasPassword": False,
             "rxMbps": 0.0,
             "txMbps": 0.0,
+            "todayRxBytes": 0,
+            "todayTxBytes": 0,
+            "days7RxBytes": 0,
+            "days7TxBytes": 0,
+            "monthRxBytes": 0,
+            "monthTxBytes": 0,
+            "todayRxGb": 0.0,
+            "todayTxGb": 0.0,
+            "days7RxGb": 0.0,
+            "days7TxGb": 0.0,
+            "monthRxGb": 0.0,
+            "monthTxGb": 0.0,
             "devices": [],
             "error": "",
         }
@@ -3833,9 +4158,10 @@ def _fetch_ntopng_devices():
     err_msg = ""
     rx_mbps = 0.0
     tx_mbps = 0.0
-    devices = []
+    live_devices = []
     leases = _get_pihole_leases()
     host_ips = _get_host_local_ips()
+    infra_ips = _get_infra_ips()
     try:
         # 1. Interface-wide live throughput via bytes_download / bytes_upload deltas (ntopng 7.0)
         try:
@@ -3861,13 +4187,14 @@ def _fetch_ntopng_devices():
         except Exception:
             pass
 
-        # 2. Active LAN client hosts only (exclude remote internet IPs, Tailscale & server self IP)
+        # 2. Active LAN client hosts only (exclude remote internet IPs, Tailscale, server & router/AP IPs)
         h_data = _ntopng_request_json(f"{base}/lua/rest/v2/get/host/active.lua?ifid={ifid}&perPage=100&sortColumn=bytes&sortOrder=desc", cfg)
         rsp = h_data.get("rsp") if isinstance(h_data.get("rsp"), dict) else h_data
         raw_list = rsp.get("data") if isinstance(rsp, dict) else (rsp if isinstance(rsp, list) else [])
-        devices, sum_bps = _parse_ntopng_hosts(raw_list, leases, host_ips=host_ips)
+        live_devices, sum_bps = _parse_ntopng_hosts(raw_list, leases, host_ips=host_ips, infra_ips=infra_ips)
         if rx_mbps == 0.0 and tx_mbps == 0.0 and sum_bps > 0:
             rx_mbps = round(sum_bps / 1_000_000.0, 2)
+        _record_lan_device_usage(live_devices, now=now)
     except urllib.error.HTTPError as he:
         if he.code in (401, 403):
             err_msg = f"ntopng auth failed (HTTP {he.code}) — check API Token or username/password."
@@ -3877,6 +4204,7 @@ def _fetch_ntopng_devices():
             err_msg = f"ntopng returned HTTP {he.code}."
     except Exception as e:
         err_msg = f"Unable to reach ntopng: {e}"
+    summary = _get_lan_usage_summary(live_devices, now=now, infra_ips=infra_ips)
     res = {
         "configured": True,
         "ntopngUrl": base,
@@ -3886,7 +4214,19 @@ def _fetch_ntopng_devices():
         "hasPassword": cfg["hasPassword"],
         "rxMbps": rx_mbps,
         "txMbps": tx_mbps,
-        "devices": devices,
+        "todayRxBytes": summary["todayRxBytes"],
+        "todayTxBytes": summary["todayTxBytes"],
+        "days7RxBytes": summary["days7RxBytes"],
+        "days7TxBytes": summary["days7TxBytes"],
+        "monthRxBytes": summary["monthRxBytes"],
+        "monthTxBytes": summary["monthTxBytes"],
+        "todayRxGb": summary["todayRxGb"],
+        "todayTxGb": summary["todayTxGb"],
+        "days7RxGb": summary["days7RxGb"],
+        "days7TxGb": summary["days7TxGb"],
+        "monthRxGb": summary["monthRxGb"],
+        "monthTxGb": summary["monthTxGb"],
+        "devices": summary["devices"],
         "error": err_msg,
     }
     _NTOPNG_CACHE = (now, res)
@@ -5016,10 +5356,12 @@ function renderDataUsage(u) {
     document.getElementById('usageCapLbl').textContent = 'Tap for daily & per-service breakdown';
   }
 }
-function fmtDevBytes(gbVal) {
-  const g = Number(gbVal || 0);
-  if (g >= 1.0) return `${g.toFixed(2)} GB`;
-  return `${Math.round(g * 1024)} MB`;
+function fmtDevBytes(val, isBytes) {
+  const b = isBytes ? Number(val || 0) : (Number(val || 0) * 1073741824);
+  if (b >= 1073741824) return `${(b / 1073741824).toFixed(2)} GB`;
+  if (b >= 1048576) return `${(b / 1048576).toFixed(b >= 10485760 ? 0 : 1)} MB`;
+  if (b >= 1024) return `${Math.round(b / 1024)} KB`;
+  return b > 0 ? `${Math.round(b)} B` : '0 KB';
 }
 function renderLanDevices(lan) {
   lastLanDevices = lan;
@@ -5036,14 +5378,17 @@ function renderLanDevices(lan) {
     return;
   }
   const devs = lan.devices || [];
-  const maxTot = Math.max(0.001, ...devs.map(d => Number(d.totalGb || 0)));
+  const maxTot = Math.max(1, ...devs.map(d => Number(d.totalBytes != null ? d.totalBytes : (d.totalGb || 0) * 1073741824)));
   if (el) {
     el.innerHTML = devs.slice(0, 10).map(d => {
-      const rxP = Math.round((Number(d.rxGb||0) / maxTot) * 100);
-      const txP = Math.round((Number(d.txGb||0) / maxTot) * 100);
+      const rxB = Number(d.rxBytes != null ? d.rxBytes : (d.rxGb||0) * 1073741824);
+      const txB = Number(d.txBytes != null ? d.txBytes : (d.txGb||0) * 1073741824);
+      const totB = Number(d.totalBytes != null ? d.totalBytes : (rxB + txB));
+      const rxP = Math.round((rxB / maxTot) * 100);
+      const txP = Math.round((txB / maxTot) * 100);
       const dot = d.active ? '#38BDF8' : '#64748B';
       const speed = (d.rxMbps + d.txMbps) > 0.05 ? ` • ↓${d.rxMbps.toFixed(1)} ↑${d.txMbps.toFixed(1)} Mbps` : '';
-      return `<div style="margin:7px 0;"><div class="row"><div class="row-l" style="min-width:0;flex-wrap:nowrap;"><span class="dot" style="width:6px;height:6px;background:${dot};"></span><strong style="color:var(--text);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(d.hostname || d.ip)}</strong></div><span class="sub" style="font-size:11px;">${fmtDevBytes(d.totalGb)}${speed}</span></div><div style="display:flex;height:4px;border-radius:4px;overflow:hidden;background:rgba(148,163,184,.12);margin-top:4px;gap:1px;"><div style="width:${rxP}%;background:#38BDF8;"></div><div style="width:${txP}%;background:#818CF8;"></div></div></div>`;
+      return `<div style="margin:7px 0;"><div class="row"><div class="row-l" style="min-width:0;flex-wrap:nowrap;"><span class="dot" style="width:6px;height:6px;background:${dot};"></span><strong style="color:var(--text);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(d.hostname || d.ip)}</strong></div><span class="sub" style="font-size:11px;">${fmtDevBytes(totB, true)}${speed}</span></div><div style="display:flex;height:4px;border-radius:4px;overflow:hidden;background:rgba(148,163,184,.12);margin-top:4px;gap:1px;"><div style="width:${rxP}%;background:#38BDF8;"></div><div style="width:${txP}%;background:#818CF8;"></div></div></div>`;
     }).join('') || 'No active LAN devices reported yet.';
   }
   if (netSrc === 'lan' && histRange === 'live') {
@@ -5083,10 +5428,14 @@ function openUsageModal() {
   if (lastLanDevices && lastLanDevices.configured && (lastLanDevices.devices||[]).length) {
     lanSec.classList.remove('hidden');
     const lDevs = lastLanDevices.devices;
-    const maxD = Math.max(0.001, ...lDevs.map(x => Number(x.totalGb||0)));
+    const maxD = Math.max(1, ...lDevs.map(x => Number(x.totalBytes || (x.totalGb||0)*1073741824)));
     lanList.innerHTML = lDevs.slice(0, 10).map(x => {
-      const rxP = Math.round((Number(x.rxGb||0)/maxD)*100), txP = Math.round((Number(x.txGb||0)/maxD)*100);
-      return `<div style="margin:7px 0;"><div class="row"><strong style="color:var(--text);">${esc(x.hostname||x.ip)}</strong><span>↓ ${fmtDevBytes(x.rxGb)} • ↑ ${fmtDevBytes(x.txGb)}</span></div><div style="display:flex;height:4px;border-radius:4px;overflow:hidden;background:rgba(148,163,184,.12);gap:1px;"><div style="width:${rxP}%;background:#38BDF8;"></div><div style="width:${txP}%;background:#818CF8;"></div></div></div>`;
+      const rxB = Number(x.rxBytes != null ? x.rxBytes : (x.rxGb||0)*1073741824);
+      const txB = Number(x.txBytes != null ? x.txBytes : (x.txGb||0)*1073741824);
+      const rxP = Math.round((rxB/maxD)*100), txP = Math.round((txB/maxD)*100);
+      const sp = Number(x.rxMbps||0) + Number(x.txMbps||0);
+      const spBadge = sp >= 0.1 ? ` • ${sp.toFixed(1)} Mbps` : '';
+      return `<div style="margin:7px 0;"><div class="row"><strong style="color:var(--text);">${esc(x.hostname||x.ip)}${spBadge ? `<span style="color:#38BDF8;font-weight:400;font-size:11px;">${spBadge}</span>` : ''}</strong><span>↓ ${fmtDevBytes(rxB, true)} • ↑ ${fmtDevBytes(txB, true)}</span></div><div style="display:flex;height:4px;border-radius:4px;overflow:hidden;background:rgba(148,163,184,.12);gap:1px;"><div style="width:${rxP}%;background:#38BDF8;"></div><div style="width:${txP}%;background:#818CF8;"></div></div></div>`;
     }).join('');
   } else if (lanSec) { lanSec.classList.add('hidden'); }
   document.getElementById('usageModal').classList.remove('hidden');

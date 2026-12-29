@@ -413,12 +413,20 @@ data class NetworkDeviceInfo(
     val ip: String = "",
     val mac: String = "",
     val hostname: String = "",
+    val rxBytes: Long = 0L,
+    val txBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val todayRxBytes: Long = 0L,
+    val todayTxBytes: Long = 0L,
+    val monthRxBytes: Long = 0L,
+    val monthTxBytes: Long = 0L,
     val rxGb: Double = 0.0,
     val txGb: Double = 0.0,
     val totalGb: Double = 0.0,
     val rxMbps: Float = 0f,
     val txMbps: Float = 0f,
-    val active: Boolean = false
+    val active: Boolean = false,
+    val lastSeenMs: Long = 0L
 )
 
 @Immutable
@@ -431,6 +439,12 @@ data class NetworkDevicesStatus(
     val hasPassword: Boolean = false,
     val rxMbps: Float = 0f,
     val txMbps: Float = 0f,
+    val todayRxBytes: Long = 0L,
+    val todayTxBytes: Long = 0L,
+    val days7RxBytes: Long = 0L,
+    val days7TxBytes: Long = 0L,
+    val monthRxBytes: Long = 0L,
+    val monthTxBytes: Long = 0L,
     val devices: List<NetworkDeviceInfo> = emptyList(),
     val error: String = ""
 )
