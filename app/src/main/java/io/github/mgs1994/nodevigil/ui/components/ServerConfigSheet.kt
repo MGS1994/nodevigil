@@ -1013,9 +1013,9 @@ fun ServerConfigSheet(
 
                             "security" -> {
                                 BentoGroup("WAKE-ON-LAN") {
-                                    Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        BentoField(wolMac, { wolMac = it }, "WoL MAC", "AA:BB:CC:DD:EE:FF", modifier = Modifier.weight(1f))
-                                        BentoField(wolBroadcast, { wolBroadcast = it }, "Broadcast", "255.255.255.255", modifier = Modifier.weight(1f))
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        BentoField(wolMac, { wolMac = it }, "WoL MAC", "AA:BB:CC:DD:EE:FF")
+                                        BentoField(wolBroadcast, { wolBroadcast = it }, "Broadcast", "255.255.255.255")
                                     }
                                 }
                                 BentoGroup("SECURITY & APPEARANCE") {
@@ -1297,7 +1297,9 @@ private fun BentoField(
         TextField(
             value = value,
             onValueChange = onValueChange,
-            placeholder = if (placeholder.isNotBlank()) ({ Text(placeholder, color = Color(0xFF475569)) }) else null,
+            placeholder = if (placeholder.isNotBlank()) ({
+                Text(placeholder, color = Color(0xFF475569), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            }) else null,
             singleLine = singleLine,
             visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),

@@ -942,5 +942,90 @@ class SecurityRegressionTests(unittest.TestCase):
         self.assertEqual(devs_alias[0]["hostname"], "iQOO neo 10")
 
 
+
+    def test_v520_lan_persistence_infra_filter_bytes_and_gateway_adjust(self):
+        # 1. Infra IPs (default gateway & unnamed .254 AP) are excluded; real named .254 stays;
+        #    small byte counts are preserved exactly; sorted by totalBytes descending.
+        raw_hosts = [
+            {
+                "ip": "192.168.1.1", "mac": "aa:00:00:00:00:01", "name": "192.168.1.1",
+                "is_localhost": True, "bytes": {"sent": 500_000, "recvd": 500_000}, "thpt": {"bps": 0.0},
+            },
+            {
+                "ip": "192.168.1.254", "mac": "aa:00:00:00:00:fe", "name": "192.168.1.254",
+                "is_localhost": True, "bytes": {"sent": 100_000, "recvd": 200_000}, "thpt": {"bps": 0.0},
+            },
+            {
+                "ip": "192.168.1.40", "mac": "aa:00:00:00:00:40", "name": "SmallPhone",
+                "is_localhost": True, "bytes": {"sent": 120_000, "recvd": 310_000}, "thpt": {"bps": 20_000_000.0},
+            },
+            {
+                "ip": "192.168.1.50", "mac": "aa:00:00:00:00:50", "name": "BigTV",
+                "is_localhost": True, "bytes": {"sent": 5_000_000, "recvd": 250_000_000}, "thpt": {"bps": 0.0},
+            },
+        ]
+        devs, _ = server_agent._parse_ntopng_hosts(
+            raw_hosts, {"byIp": {}, "byMac": {}},
+            host_ips={"192.168.1.7"}, infra_ips={"192.168.1.1"}
+        )
+        self.assertEqual([d["hostname"] for d in devs], ["BigTV", "SmallPhone"])
+        self.assertEqual(devs[1]["rxBytes"], 310_000)
+        self.assertEqual(devs[1]["txBytes"], 120_000)
+        self.assertEqual(devs[1]["totalBytes"], 430_000)
+
+        # Named .254 client via Pi-hole DHCP must NOT be dropped
+        named_254 = [
+            {
+                "ip": "192.168.1.254", "mac": "aa:00:00:00:00:99", "name": "192.168.1.254",
+                "is_localhost": True, "bytes": {"sent": 1000, "recvd": 2000}, "thpt": {"bps": 0.0},
+            }
+        ]
+        kept, _ = server_agent._parse_ntopng_hosts(
+            named_254, {"byIp": {"192.168.1.254": "GuestPhone"}, "byMac": {}},
+            host_ips={"192.168.1.7"}, infra_ips={"192.168.1.1"}
+        )
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(kept[0]["hostname"], "GuestPhone")
+
+        # 2. SQLite restart-safe delta persistence & idle device visibility
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = os.path.join(tmpdir, "history.db")
+            with mock.patch.object(server_agent, "_HISTORY_DB_PATH", db_path),                  mock.patch.object(server_agent, "_LAN_DEV_PREV", {}),                  mock.patch.object(server_agent, "_LAN_DEV_LAST_TS", 0.0),                  mock.patch.object(server_agent, "_LAN_FWD_DELTA_PENDING", [0, 0]):
+                server_agent._init_history_db()
+                import time as _t
+                now_ts = _t.time()
+                # First poll establishes baseline (0 delta)
+                server_agent._record_lan_device_usage([
+                    {"ip": "192.168.1.35", "mac": "aa:bb:cc:dd:ee:35", "hostname": "I2405", "rxBytes": 1_000_000, "txBytes": 200_000}
+                ], force=True, now=now_ts)
+                # Second poll records positive delta
+                server_agent._record_lan_device_usage([
+                    {"ip": "192.168.1.35", "mac": "aa:bb:cc:dd:ee:35", "hostname": "I2405", "rxBytes": 3_000_000, "txBytes": 700_000}
+                ], force=True, now=now_ts + 60)
+                # Third poll simulates ntopng restart (counter drops) -> new counter counted as delta
+                server_agent._record_lan_device_usage([
+                    {"ip": "192.168.1.35", "mac": "aa:bb:cc:dd:ee:35", "hostname": "I2405", "rxBytes": 500_000, "txBytes": 100_000}
+                ], force=True, now=now_ts + 120)
+
+                # Verify summary retains idle device when live_devices is empty
+                summary = server_agent._get_lan_usage_summary(live_devices=[], now=now_ts + 180)
+                self.assertEqual(summary["todayRxBytes"], 2_500_000)
+                self.assertEqual(summary["todayTxBytes"], 600_000)
+                self.assertEqual(len(summary["devices"]), 1)
+                self.assertEqual(summary["devices"][0]["hostname"], "I2405")
+                self.assertEqual(summary["devices"][0]["totalBytes"], 3_100_000)
+                self.assertFalse(summary["devices"][0]["active"])
+
+                # 3. Single-NIC gateway double-count adjustment
+                with mock.patch.object(server_agent, "_is_ip_forward_enabled", return_value=True):
+                    # Raw eno1 sees 2.5MB fwd_rx + 0.6MB fwd_tx in BOTH directions + 1MB server DL
+                    adj_rx, adj_tx = server_agent._adjust_gateway_net_deltas(
+                        raw_rx_delta=2_500_000 + 600_000 + 1_000_000,
+                        raw_tx_delta=2_500_000 + 600_000,
+                    )
+                    self.assertEqual(adj_rx, 3_500_000)
+                    self.assertEqual(adj_tx, 600_000)
+
+
 if __name__ == "__main__":
     unittest.main()
