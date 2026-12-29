@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "5.1.3"
+AGENT_VERSION = "5.1.4.beta"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -4333,14 +4333,50 @@ def _parse_iptables_lan_counters(output_text):
     return stats
 
 
+def _parse_iptables_existing_rules(output_text):
+    """Parse `iptables -n -S NODEVIGIL_LAN` output into (existing_dst_ips, existing_src_ips)."""
+    existing_dst = set()
+    existing_src = set()
+    for line in (output_text or "").splitlines():
+        parts = line.strip().split()
+        if len(parts) < 4 or parts[0] != "-A" or parts[1] != _KERNEL_CHAIN:
+            continue
+        i = 2
+        while i < len(parts) - 1:
+            if parts[i] == "-d":
+                ip = parts[i + 1].split("/", 1)[0].strip()
+                if ip and ip != "0.0.0.0":
+                    existing_dst.add(ip)
+                i += 2
+            elif parts[i] == "-s":
+                ip = parts[i + 1].split("/", 1)[0].strip()
+                if ip and ip != "0.0.0.0":
+                    existing_src.add(ip)
+                i += 2
+            else:
+                i += 1
+    return existing_dst, existing_src
+
+
 def _sync_kernel_lan_rules(ips):
     global _KERNEL_SYNCED_IPS
     if not _ensure_kernel_lan_chain():
         return False
     target_ips = set(ips or [])
-    for ip in sorted(target_ips - _KERNEL_SYNCED_IPS):
-        run_cmd(["iptables", "-A", _KERNEL_CHAIN, "-d", ip], timeout=3)
-        run_cmd(["iptables", "-A", _KERNEL_CHAIN, "-s", ip], timeout=3)
+    existing_dst, existing_src = set(), set()
+    rc, out, _ = run_cmd(["iptables", "-n", "-S", _KERNEL_CHAIN], timeout=3)
+    if rc == 0:
+        existing_dst, existing_src = _parse_iptables_existing_rules(out)
+        _KERNEL_SYNCED_IPS = _KERNEL_SYNCED_IPS | (existing_dst & existing_src)
+    for ip in sorted(target_ips):
+        if ip not in existing_dst:
+            rc_c, _, _ = run_cmd(["iptables", "-C", _KERNEL_CHAIN, "-d", ip], timeout=3)
+            if rc_c != 0:
+                run_cmd(["iptables", "-A", _KERNEL_CHAIN, "-d", ip], timeout=3)
+        if ip not in existing_src:
+            rc_c, _, _ = run_cmd(["iptables", "-C", _KERNEL_CHAIN, "-s", ip], timeout=3)
+            if rc_c != 0:
+                run_cmd(["iptables", "-A", _KERNEL_CHAIN, "-s", ip], timeout=3)
     _KERNEL_SYNCED_IPS = _KERNEL_SYNCED_IPS | target_ips
     return True
 
@@ -6956,8 +6992,21 @@ class AgentHandler(BaseHTTPRequestHandler):
 
         if path == "/api/agent/self-update":
             try:
-                self._audit("agent_self_update", "server_agent.py")
-                base_raw = "https://raw.githubusercontent.com/MGS1994/nodevigil/main/server-agent"
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                raw_body = self.rfile.read(min(length, 4096)).decode("utf-8", errors="replace") if length > 0 else "{}"
+                try:
+                    req_data = json.loads(raw_body) if raw_body.strip() else {}
+                except Exception:
+                    req_data = {}
+                env_channel = os.environ.get("AGENT_UPDATE_CHANNEL", "main").strip().lower()
+                if env_channel not in ("main", "beta"):
+                    env_channel = "main"
+                req_channel = str(req_data.get("channel") or "").strip().lower() if isinstance(req_data, dict) else ""
+                if req_channel and req_channel not in ("main", "beta"):
+                    return self._send_json(400, {"error": "Invalid update channel; must be 'main' or 'beta'"})
+                channel = req_channel or env_channel
+                self._audit("agent_self_update", f"server_agent.py ({channel})")
+                base_raw = f"https://raw.githubusercontent.com/MGS1994/nodevigil/{channel}/server-agent"
                 raw_url = f"{base_raw}/server_agent.py"
                 req = urllib.request.Request(raw_url, headers={"User-Agent": "server-monitor-agent"})
                 with urllib.request.urlopen(req, timeout=20) as resp:

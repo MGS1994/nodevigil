@@ -1105,6 +1105,36 @@ class SecurityRegressionTests(unittest.TestCase):
                 self.assertEqual(hist["daily"][0]["rxBytes"], 5000)
                 self.assertEqual(hist["daily"][0]["txBytes"], 2000)
 
+    def test_v514_kernel_rule_dedup_across_restarts(self):
+        sample_rules = "\n".join([
+            "-N NODEVIGIL_LAN",
+            "-A NODEVIGIL_LAN -d 192.168.1.35/32",
+            "-A NODEVIGIL_LAN -s 192.168.1.35/32",
+            "-A NODEVIGIL_LAN -d 192.168.1.50/32",
+        ])
+        dst, src = server_agent._parse_iptables_existing_rules(sample_rules)
+        self.assertEqual(dst, {"192.168.1.35", "192.168.1.50"})
+        self.assertEqual(src, {"192.168.1.35"})
+
+        cmds = []
+        def _fake_run(cmd, timeout=3):
+            cmds.append(cmd)
+            if cmd[:4] == ["iptables", "-n", "-S", "NODEVIGIL_LAN"]:
+                return 0, sample_rules, ""
+            if cmd[:3] == ["iptables", "-C", "NODEVIGIL_LAN"]:
+                # Simulate missing rule
+                return 1, "", ""
+            return 0, "", ""
+
+        with mock.patch.object(server_agent, "_KERNEL_SYNCED_IPS", set()), \
+             mock.patch.object(server_agent, "_ensure_kernel_lan_chain", return_value=True), \
+             mock.patch.object(server_agent, "run_cmd", side_effect=_fake_run):
+            ok = server_agent._sync_kernel_lan_rules(["192.168.1.35", "192.168.1.50"])
+            self.assertTrue(ok)
+            appended = [c for c in cmds if c[:3] == ["iptables", "-A", "NODEVIGIL_LAN"]]
+            # 192.168.1.35 already has both -d and -s; 192.168.1.50 only lacks -s
+            self.assertEqual(appended, [["iptables", "-A", "NODEVIGIL_LAN", "-s", "192.168.1.50"]])
+
 
 if __name__ == "__main__":
     unittest.main()
