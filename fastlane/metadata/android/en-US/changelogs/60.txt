@@ -1,0 +1,4 @@
+• Clean, consistent Obsidian Bento Overview polish: unified uppercase card headers (CONTAINERS, TOP APP, DEVICES, BOOKMARKS), compact pill badges, full-width Live / 1h / 24h / 7d segmented switcher, cleaner CPU line in Hero card, and fixed singular "1 update ›" text.
+• Redesigned Overview DEVICES card: ● X live + Manage header pills, clean airy rows without heavy boxes, thin 4dp Sky Cyan / Soft Indigo bars, monospace IP subtitles, and hairline dividers.
+• Cleaner BOOKMARKS card: permanent × buttons removed for safe scrolling; tap Edit to toggle × removal mode and Done when finished.
+• Device Detail popup now auto-closes after saving or clearing a custom nickname.

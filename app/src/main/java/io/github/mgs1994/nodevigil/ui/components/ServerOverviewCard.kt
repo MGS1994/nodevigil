@@ -134,11 +134,16 @@ fun ServerOverviewCard(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            val cleanCpu = server.cpuModel
+                                .replace("(R)", "")
+                                .replace("(TM)", "")
+                                .replace(Regex("\\s+CPU\\s+@.*$"), "")
+                                .replace(Regex("\\s+"), " ")
+                                .trim()
                             val hwParts = listOfNotNull(
-                                server.cpuModel.takeIf { it.isNotBlank() },
+                                cleanCpu.takeIf { it.isNotBlank() },
                                 server.cpuCores.takeIf { it > 0 }?.let { "$it cores" },
-                                server.cpuArch.takeIf { it.isNotBlank() },
-                                server.cpuTempC?.let { String.format(Locale.US, "%.1f°C", it) }
+                                server.cpuTempC?.let { String.format(Locale.US, "%.0f°C", it) }
                             )
                             if (hwParts.isNotEmpty()) {
                                 Text(
@@ -174,18 +179,43 @@ fun ServerOverviewCard(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    color = Color(0xFF0D1320),
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, Color(0x1F94A3B8)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    HistoryRange.entries.forEach { range ->
-                        FilterChip(
-                            selected = selectedRange == range,
-                            onClick = { onSelectRange(range) },
-                            label = { Text(range.label) }
-                        )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        HistoryRange.entries.forEach { range ->
+                            val sel = selectedRange == range
+                            Surface(
+                                color = if (sel) Color(0xFF1A2438) else Color.Transparent,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { onSelectRange(range) }
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(vertical = 7.dp)
+                                ) {
+                                    Text(
+                                        text = range.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (sel) Color.White else Color(0xFF94A3B8),
+                                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -644,9 +674,13 @@ fun ServerOverviewCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "Containers",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = "CONTAINERS",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = androidx.compose.ui.unit.TextUnit(10.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+                            letterSpacing = androidx.compose.ui.unit.TextUnit(0.8f, androidx.compose.ui.unit.TextUnitType.Sp)
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         text = "$runningCount / $totalCount up",
@@ -654,6 +688,7 @@ fun ServerOverviewCard(
                         fontWeight = FontWeight.Bold
                     )
                     if (updatableCount > 0) {
+                        val updWord = if (updatableCount == 1) "update" else "updates"
                         Surface(
                             color = MaterialTheme.colorScheme.primaryContainer,
                             shape = RoundedCornerShape(50),
@@ -662,7 +697,7 @@ fun ServerOverviewCard(
                                 .clickable(onClick = onOpenUpdatesFilter)
                         ) {
                             Text(
-                                text = "$updatableCount updates →",
+                                text = "$updatableCount $updWord ›",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -694,9 +729,13 @@ fun ServerOverviewCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "Top Consumer",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = "TOP APP",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = androidx.compose.ui.unit.TextUnit(10.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+                            letterSpacing = androidx.compose.ui.unit.TextUnit(0.8f, androidx.compose.ui.unit.TextUnitType.Sp)
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         text = topConsumerTitle?.let { formatServiceDisplayName(it) } ?: "—",
@@ -707,7 +746,10 @@ fun ServerOverviewCard(
                     )
                     Text(
                         text = topConsumerSubtitle ?: "No active load",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFeatureSettings = "tnum",
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                        ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
