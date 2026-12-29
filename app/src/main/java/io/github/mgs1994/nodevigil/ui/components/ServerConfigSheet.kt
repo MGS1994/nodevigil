@@ -116,7 +116,7 @@ fun ServerConfigSheet(
     kumaStatus: KumaStatusInfo = KumaStatusInfo(),
     onSaveKumaConfig: ((String, String, String?) -> Unit)? = null,
     lanDevicesStatus: NetworkDevicesStatus = NetworkDevicesStatus(),
-    onSaveNtopngConfig: ((String, Int, String?, String?, String?) -> Unit)? = null,
+    onSaveNtopngConfig: ((String, Int, String?, String?, String?, String?, String?) -> Unit)? = null,
     onOpenMultiServerGrid: (() -> Unit)? = null,
     onExportDiagnostics: (() -> Unit)? = null
 ) {
@@ -448,7 +448,15 @@ fun ServerConfigSheet(
 
                         BentoGroup("INTEGRATIONS") {
                             val kumaLive = kumaStatus.configured && kumaStatus.error.isBlank()
-                            val ntopLive = lanDevicesStatus.configured && lanDevicesStatus.error.isBlank()
+                            val lanMode = lanDevicesStatus.lanSource
+                            val lanLive = lanDevicesStatus.configured && lanDevicesStatus.error.isBlank()
+                            val lanPill = when {
+                                lanMode == "kernel" && lanLive -> "● Kernel"
+                                lanMode == "kernel" -> "Kernel"
+                                lanMode == "ntopng" && lanLive -> "● ntopng"
+                                lanMode == "ntopng" -> "Error"
+                                else -> "Off"
+                            }
                             BentoHubRow(
                                 "∿", EmeraldAccent, "Uptime Kuma",
                                 if (kumaLive) "● Online" else if (kumaStatus.configured) "Error" else "Not set",
@@ -456,9 +464,9 @@ fun ServerConfigSheet(
                             ) { activeSection = "integrations" }
                             BentoRowDivider()
                             BentoHubRow(
-                                "◎", SkyAccent, "ntopng LAN Monitor",
-                                if (ntopLive) "● ifid ${lanDevicesStatus.ifid}" else if (lanDevicesStatus.configured) "Error" else "Not set",
-                                pillColor = if (ntopLive) SkyAccent else null
+                                "◎", SkyAccent, "LAN Monitor",
+                                lanPill,
+                                pillColor = if (lanLive) SkyAccent else null
                             ) { activeSection = "integrations" }
                         }
 
@@ -781,23 +789,110 @@ fun ServerConfigSheet(
                                     }
                                 }
 
+                                var lanMode by remember(lanDevicesStatus.lanSource) {
+                                    mutableStateOf(
+                                        lanDevicesStatus.lanSource.ifBlank {
+                                            if (lanDevicesStatus.ntopngUrl.isNotBlank()) "ntopng" else "off"
+                                        }
+                                    )
+                                }
+                                var kIface by remember(lanDevicesStatus.kernelIface, lanDevicesStatus.defaultIface) {
+                                    mutableStateOf(lanDevicesStatus.kernelIface.ifBlank { lanDevicesStatus.defaultIface })
+                                }
                                 var nUrl by remember(lanDevicesStatus.ntopngUrl) { mutableStateOf(lanDevicesStatus.ntopngUrl) }
                                 var nIfid by remember(lanDevicesStatus.ifid) { mutableStateOf(lanDevicesStatus.ifid.toString()) }
                                 var nTok by remember { mutableStateOf("") }
                                 var nUser by remember(lanDevicesStatus.ntopngUser) { mutableStateOf(lanDevicesStatus.ntopngUser) }
                                 var nPass by remember { mutableStateOf("") }
-                                BentoGroup("NTOPNG LAN MONITOR") {
+                                val clipMgr = androidx.compose.ui.platform.LocalClipboardManager.current
+                                BentoGroup("LAN MONITOR") {
                                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        BentoField(nUrl, { nUrl = it }, "ntopng URL", "http://127.0.0.1:3000")
-                                        BentoField(nIfid, { nIfid = it }, "Interface ID (ifid)", "0", keyboardType = KeyboardType.Number)
-                                        BentoField(nTok, { nTok = it }, if (lanDevicesStatus.hasToken) "API Token (saved — blank keeps)" else "API Token", "ntopng token", password = true)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            BentoField(nUser, { nUser = it }, "Username (opt)", "admin", modifier = Modifier.weight(1f))
-                                            BentoField(nPass, { nPass = it }, "Password (opt)", "", password = true, modifier = Modifier.weight(1f))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            listOf("ntopng" to "ntopng", "kernel" to "Kernel", "off" to "Off").forEach { (key, label) ->
+                                                val sel = lanMode == key
+                                                Surface(
+                                                    color = if (sel) SkyAccent else SurfaceHigh,
+                                                    shape = RoundedCornerShape(50),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clickable { lanMode = key }
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                                                        Text(
+                                                            label,
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            color = if (sel) ObsidianBg else SlateMuted,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        when (lanMode) {
+                                            "ntopng" -> {
+                                                BentoField(nUrl, { nUrl = it }, "ntopng URL", "http://127.0.0.1:3000")
+                                                BentoField(nIfid, { nIfid = it }, "Interface ID (ifid)", "0", keyboardType = KeyboardType.Number)
+                                                BentoField(nTok, { nTok = it }, if (lanDevicesStatus.hasToken) "API Token (saved — blank keeps)" else "API Token", "ntopng token", password = true)
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    BentoField(nUser, { nUser = it }, "Username (opt)", "admin", modifier = Modifier.weight(1f))
+                                                    BentoField(nPass, { nPass = it }, "Password (opt)", "", password = true, modifier = Modifier.weight(1f))
+                                                }
+                                            }
+                                            "kernel" -> {
+                                                Text(
+                                                    "Lightweight Linux iptables counters + Pi-hole DHCP names. Zero extra RAM.",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = SlateMuted
+                                                )
+                                                BentoField(kIface, { kIface = it }, "Network Interface (auto if blank)", lanDevicesStatus.defaultIface.ifBlank { "eno1" })
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    val fwdOk = lanDevicesStatus.kernelIpForward
+                                                    val iptOk = lanDevicesStatus.kernelIptablesOk
+                                                    Surface(
+                                                        color = if (fwdOk) EmeraldAccent.copy(alpha = 0.16f) else Color(0x22F59E0B),
+                                                        shape = RoundedCornerShape(50)
+                                                    ) {
+                                                        Text(
+                                                            if (fwdOk) "● ip_forward OK" else "○ ip_forward OFF",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = if (fwdOk) EmeraldAccent else Color(0xFFF59E0B),
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                        )
+                                                    }
+                                                    Surface(
+                                                        color = if (iptOk) EmeraldAccent.copy(alpha = 0.16f) else Color(0x22F59E0B),
+                                                        shape = RoundedCornerShape(50)
+                                                    ) {
+                                                        Text(
+                                                            if (iptOk) "● iptables OK" else "○ iptables needs admin",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = if (iptOk) EmeraldAccent else Color(0xFFF59E0B),
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                        )
+                                                    }
+                                                }
+                                                if (!lanDevicesStatus.kernelIptablesOk) {
+                                                    BentoPillButton("Copy Setup Command", Modifier.fillMaxWidth()) {
+                                                        val setupCmd = "sudo sysctl -w net.ipv4.ip_forward=1 && echo \"\$USER ALL=(ALL) NOPASSWD: /usr/sbin/iptables\" | sudo tee /etc/sudoers.d/nodevigil-iptables"
+                                                        clipMgr.setText(androidx.compose.ui.text.AnnotatedString(setupCmd))
+                                                    }
+                                                }
+                                            }
+                                            else -> {
+                                                Text(
+                                                    "LAN device tracking is turned off. Server-side Docker data usage continues normally.",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = SlateMuted
+                                                )
+                                            }
                                         }
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            BentoPillButton("Clear", Modifier.weight(1f)) {
-                                                onSaveNtopngConfig?.invoke("", 0, "", "", "")
+                                            BentoPillButton("Turn Off", Modifier.weight(1f)) {
+                                                lanMode = "off"
+                                                onSaveNtopngConfig?.invoke("", 0, "", "", "", "off", "")
                                             }
                                             Surface(
                                                 color = SkyAccent,
@@ -805,11 +900,19 @@ fun ServerConfigSheet(
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .clickable {
-                                                        onSaveNtopngConfig?.invoke(nUrl.trim(), nIfid.toIntOrNull() ?: 0, nTok.trim().ifBlank { null }, nUser.trim(), nPass.trim().ifBlank { null })
+                                                        onSaveNtopngConfig?.invoke(
+                                                            nUrl.trim(),
+                                                            nIfid.toIntOrNull() ?: 0,
+                                                            nTok.trim().ifBlank { null },
+                                                            nUser.trim(),
+                                                            nPass.trim().ifBlank { null },
+                                                            lanMode,
+                                                            kIface.trim()
+                                                        )
                                                     }
                                             ) {
                                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp)) {
-                                                    Text("Save ntopng", style = MaterialTheme.typography.labelLarge, color = ObsidianBg, fontWeight = FontWeight.Bold)
+                                                    Text("Save Mode", style = MaterialTheme.typography.labelLarge, color = ObsidianBg, fontWeight = FontWeight.Bold)
                                                 }
                                             }
                                         }
@@ -904,6 +1007,7 @@ fun ServerConfigSheet(
                                     var whDisk by remember(webhookConfig) { mutableStateOf((webhookConfig?.diskThreshold ?: 90).toString()) }
                                     var whUpd by remember(webhookConfig) { mutableStateOf(webhookConfig?.notifyUpdates ?: true) }
                                     var whBkp by remember(webhookConfig) { mutableStateOf(webhookConfig?.notifyBackupFailure ?: true) }
+                                    var whNewDev by remember(webhookConfig) { mutableStateOf(webhookConfig?.notifyNewDevice ?: true) }
                                     BentoGroup("PUSH WEBHOOKS") {
                                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             BentoField(whUrl, { whUrl = it }, "Webhook URL (Telegram / ntfy / Discord)", "https://ntfy.sh/my-homelab")
@@ -919,6 +1023,7 @@ fun ServerConfigSheet(
                                             }
                                             BentoToggleRow("Notify on Container Updates", "", whUpd) { whUpd = it }
                                             BentoToggleRow("Notify on Backup Failure", "", whBkp) { whBkp = it }
+                                            BentoToggleRow("New Device Joined Alert", "Webhook when a new LAN MAC appears", whNewDev) { whNewDev = it }
                                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                                 if (onTestWebhook != null) {
                                                     BentoPillButton(if (isTestingWebhook) "Sending…" else "Send Test", Modifier.weight(1f)) {
@@ -938,7 +1043,8 @@ fun ServerConfigSheet(
                                                                     memThreshold = (whMem.toIntOrNull() ?: 92).coerceIn(50, 99),
                                                                     diskThreshold = (whDisk.toIntOrNull() ?: 90).coerceIn(50, 99),
                                                                     notifyUpdates = whUpd,
-                                                                    notifyBackupFailure = whBkp
+                                                                    notifyBackupFailure = whBkp,
+                                                                    notifyNewDevice = whNewDev
                                                                 )
                                                             )
                                                         }

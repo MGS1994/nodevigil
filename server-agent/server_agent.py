@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "5.1.2"
+AGENT_VERSION = "5.1.3"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -1035,6 +1035,33 @@ def _init_history_db():
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS known_lan_devices (
+                mac TEXT PRIMARY KEY,
+                ip TEXT NOT NULL DEFAULT '',
+                hostname TEXT NOT NULL DEFAULT '',
+                first_seen_ms INTEGER NOT NULL DEFAULT 0,
+                last_seen_ms INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS device_aliases (
+                device_key TEXT PRIMARY KEY,
+                alias TEXT NOT NULL DEFAULT ''
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS data_usage_alerts_sent (
+                alert_key TEXT PRIMARY KEY,
+                sent_ms INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
         conn.commit()
 
 
@@ -1063,7 +1090,8 @@ def _record_history_sample(server_metrics):
             if dt >= 1.0:
                 rx_delta = max(0, rx_now - prev_rx)
                 tx_delta = max(0, tx_now - prev_tx)
-                if _get_ntopng_config().get("ntopngUrl"):
+                _lan_cfg = _get_ntopng_config()
+                if _lan_cfg.get("lanSource") in ("ntopng", "kernel"):
                     try:
                         _fetch_ntopng_devices()
                     except Exception:
@@ -1284,6 +1312,7 @@ def _get_webhook_config():
         "diskThreshold": 90,
         "notifyUpdates": False,
         "notifyBackupFailure": True,
+        "notifyNewDevice": True,
     }
     with _WEBHOOK_CONFIG_LOCK:
         if os.path.isfile(_WEBHOOK_CONFIG_PATH):
@@ -1296,6 +1325,7 @@ def _get_webhook_config():
                     cfg["diskThreshold"] = max(50, min(99, int(data.get("diskThreshold", 90))))
                     cfg["notifyUpdates"] = bool(data.get("notifyUpdates", False))
                     cfg["notifyBackupFailure"] = bool(data.get("notifyBackupFailure", True))
+                    cfg["notifyNewDevice"] = bool(data.get("notifyNewDevice", True))
                     if data.get("webhookUrl") is not None and not WEBHOOK_URL:
                         cfg["webhookUrl"] = str(data.get("webhookUrl") or "").strip()
             except Exception:
@@ -1303,7 +1333,7 @@ def _get_webhook_config():
     return cfg
 
 
-def _save_webhook_config(webhook_url, cpu_thr=92, mem_thr=92, disk_thr=90, notify_updates=False, notify_backup_failure=True):
+def _save_webhook_config(webhook_url, cpu_thr=92, mem_thr=92, disk_thr=90, notify_updates=False, notify_backup_failure=True, notify_new_device=True):
     global WEBHOOK_URL
     clean_url = str(webhook_url or "").strip()
     if clean_url and not (clean_url.startswith("http://") or clean_url.startswith("https://")):
@@ -1315,6 +1345,7 @@ def _save_webhook_config(webhook_url, cpu_thr=92, mem_thr=92, disk_thr=90, notif
         "diskThreshold": max(50, min(99, int(disk_thr))),
         "notifyUpdates": bool(notify_updates),
         "notifyBackupFailure": bool(notify_backup_failure),
+        "notifyNewDevice": bool(notify_new_device),
     }
     with _WEBHOOK_CONFIG_LOCK:
         with open(_WEBHOOK_CONFIG_PATH, "w", encoding="utf-8") as f:
@@ -3533,32 +3564,83 @@ def _record_data_usage_delta(rx_delta, tx_delta, day=None):
         logger.debug("data_usage_daily write failed: %s", e)
 
 
+def _compute_billing_cycle(cycle_start_day=1, now_ts=None):
+    import datetime as _dt
+    ts = time.time() if now_ts is None else float(now_ts)
+    lt = time.localtime(ts)
+    today = _dt.date(lt.tm_year, lt.tm_mon, lt.tm_mday)
+    csd = max(1, min(28, int(cycle_start_day or 1)))
+    if today.day >= csd:
+        start = _dt.date(today.year, today.month, csd)
+        ny, nm = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
+        end = _dt.date(ny, nm, csd) - _dt.timedelta(days=1)
+    else:
+        py, pm = (today.year - 1, 12) if today.month == 1 else (today.year, today.month - 1)
+        start = _dt.date(py, pm, csd)
+        end = _dt.date(today.year, today.month, csd) - _dt.timedelta(days=1)
+    return start.isoformat(), end.isoformat()
+
+
 def _get_data_usage_config():
     if os.path.isfile(_DATA_USAGE_CONFIG_PATH):
         try:
             with open(_DATA_USAGE_CONFIG_PATH, "r", encoding="utf-8") as f:
                 data = json.load(f)
             if isinstance(data, dict):
-                return {"capGb": max(0.0, float(data.get("capGb") or 0.0))}
+                return {
+                    "capGb": max(0.0, float(data.get("capGb") or 0.0)),
+                    "cycleStartDay": max(1, min(28, int(data.get("cycleStartDay") or 1))),
+                }
         except Exception:
             pass
-    return {"capGb": 0.0}
+    return {"capGb": 0.0, "cycleStartDay": 1}
 
 
-def _save_data_usage_cap(cap_gb):
+def _save_data_usage_cap(cap_gb, cycle_start_day=None):
+    existing = _get_data_usage_config()
     val = max(0.0, float(cap_gb or 0.0))
-    cfg = {"capGb": round(val, 2)}
+    csd = existing["cycleStartDay"] if cycle_start_day is None else max(1, min(28, int(cycle_start_day or 1)))
+    cfg = {"capGb": round(val, 2), "cycleStartDay": csd}
     with open(_DATA_USAGE_CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
     return cfg
 
 
+def _check_data_cap_alerts(cycle_start, cycle_total_gb, cap_gb, now_ts=None):
+    if cap_gb <= 0.0 or cycle_total_gb <= 0.0:
+        return
+    pct = (cycle_total_gb / cap_gb) * 100.0
+    ts_ms = int((time.time() if now_ts is None else float(now_ts)) * 1000)
+    for thr in (80, 95):
+        if pct < thr:
+            continue
+        akey = f"cap:{cycle_start}:{thr}"
+        try:
+            with sqlite3.connect(_HISTORY_DB_PATH) as conn:
+                row = conn.execute("SELECT 1 FROM data_usage_alerts_sent WHERE alert_key = ?", (akey,)).fetchone()
+                if row:
+                    continue
+                conn.execute(
+                    "INSERT OR IGNORE INTO data_usage_alerts_sent (alert_key, sent_ms) VALUES (?, ?)",
+                    (akey, ts_ms),
+                )
+                conn.commit()
+            send_push_webhook(
+                f"Data Cap Warning ({thr}%)",
+                f"Billing cycle usage ({cycle_start}) reached {cycle_total_gb:.1f} GB / {cap_gb:.0f} GB ({pct:.0f}%).",
+                severity="critical" if thr >= 95 else "warning",
+            )
+        except Exception as e:
+            logger.debug("data cap alert failed: %s", e)
+
+
 def get_network_usage_summary():
     now_t = time.time()
+    cfg = _get_data_usage_config()
+    cycle_start, cycle_end = _compute_billing_cycle(cfg["cycleStartDay"], now_t)
     today = time.strftime("%Y-%m-%d", time.localtime(now_t))
     d7 = time.strftime("%Y-%m-%d", time.localtime(now_t - 6 * 86400))
     d30 = time.strftime("%Y-%m-%d", time.localtime(now_t - 29 * 86400))
-    month_prefix = time.strftime("%Y-%m-", time.localtime(now_t))
     rows = []
     try:
         with sqlite3.connect(_HISTORY_DB_PATH) as conn:
@@ -3582,7 +3664,7 @@ def get_network_usage_summary():
         if day >= d30:
             d30_rx += rx_b
             d30_tx += tx_b
-        if day.startswith(month_prefix):
+        if cycle_start <= day <= cycle_end:
             mon_rx += rx_b
             mon_tx += tx_b
         if len(daily) < 14:
@@ -3596,14 +3678,14 @@ def get_network_usage_summary():
                 SELECT service_id,
                        SUM(CASE WHEN day = ? THEN rx_bytes ELSE 0 END),
                        SUM(CASE WHEN day = ? THEN tx_bytes ELSE 0 END),
-                       SUM(CASE WHEN day LIKE ? THEN rx_bytes ELSE 0 END),
-                       SUM(CASE WHEN day LIKE ? THEN tx_bytes ELSE 0 END)
+                       SUM(CASE WHEN day >= ? AND day <= ? THEN rx_bytes ELSE 0 END),
+                       SUM(CASE WHEN day >= ? AND day <= ? THEN tx_bytes ELSE 0 END)
                 FROM service_data_usage_daily
                 GROUP BY service_id
-                ORDER BY (SUM(CASE WHEN day LIKE ? THEN rx_bytes + tx_bytes ELSE 0 END)) DESC
+                ORDER BY (SUM(CASE WHEN day >= ? AND day <= ? THEN rx_bytes + tx_bytes ELSE 0 END)) DESC
                 LIMIT 20
                 """,
-                (today, today, f"{month_prefix}%", f"{month_prefix}%", f"{month_prefix}%"),
+                (today, today, cycle_start, cycle_end, cycle_start, cycle_end, cycle_start, cycle_end),
             ).fetchall()
     except Exception:
         pass
@@ -3618,7 +3700,8 @@ def get_network_usage_summary():
         }
         for r in svc_rows
     ]
-    cfg = _get_data_usage_config()
+    mon_total_gb = round(gb(mon_rx) + gb(mon_tx), 2)
+    _check_data_cap_alerts(cycle_start, mon_total_gb, cfg["capGb"], now_t)
     return {
         "todayRxGb": gb(today_rx),
         "todayTxGb": gb(today_tx),
@@ -3628,14 +3711,34 @@ def get_network_usage_summary():
         "days30TxGb": gb(d30_tx),
         "monthRxGb": gb(mon_rx),
         "monthTxGb": gb(mon_tx),
-        "monthTotalGb": round(gb(mon_rx) + gb(mon_tx), 2),
+        "monthTotalGb": mon_total_gb,
         "capGb": cfg["capGb"],
+        "cycleStartDay": cfg["cycleStartDay"],
+        "cycleStart": cycle_start,
+        "cycleEnd": cycle_end,
         "daily": daily,
         "services": svc_usage,
     }
 
 
+def _get_default_iface():
+    rc, out, _ = run_cmd(["ip", "route", "show", "default"], timeout=3)
+    if rc == 0 and out:
+        m = re.search(r"\bdev\s+([a-zA-Z0-9._-]+)", out)
+        if m:
+            return m.group(1).strip()
+    return "eth0"
+
+
+def _check_kernel_lan_capabilities():
+    ip_fwd = _is_ip_forward_enabled()
+    rc, _, _ = run_cmd(["iptables", "-n", "-L", "FORWARD"], timeout=3)
+    ipt_ok = (rc == 0)
+    return {"ipForward": ip_fwd, "iptablesOk": ipt_ok, "defaultIface": _get_default_iface()}
+
+
 def _get_ntopng_config(include_secret=False):
+    caps = _check_kernel_lan_capabilities() if not include_secret else None
     if os.path.isfile(_NTOPNG_CONFIG_PATH):
         try:
             with open(_NTOPNG_CONFIG_PATH, "r", encoding="utf-8") as f:
@@ -3643,27 +3746,52 @@ def _get_ntopng_config(include_secret=False):
             if isinstance(data, dict):
                 tok = str(data.get("ntopngToken") or "").strip()
                 pwd = str(data.get("ntopngPassword") or "").strip()
+                url = str(data.get("ntopngUrl") or "").strip().rstrip("/")
+                raw_src = str(data.get("lanSource") or "").strip().lower()
+                if raw_src not in ("ntopng", "kernel", "off"):
+                    raw_src = "ntopng" if url else "off"
+                k_iface = str(data.get("kernelIface") or "").strip()
                 out = {
-                    "ntopngUrl": str(data.get("ntopngUrl") or "").strip().rstrip("/"),
+                    "lanSource": raw_src,
+                    "kernelIface": k_iface,
+                    "ntopngUrl": url,
                     "ifid": int(data.get("ifid") or 0),
                     "ntopngUser": str(data.get("ntopngUser") or "").strip(),
                     "hasToken": bool(tok),
                     "hasPassword": bool(pwd),
+                    "excludedIps": list(data.get("excludedIps") or []) if isinstance(data.get("excludedIps"), list) else [],
                 }
+                if caps is not None:
+                    out["kernelIpForward"] = caps["ipForward"]
+                    out["kernelIptablesOk"] = caps["iptablesOk"]
+                    out["defaultIface"] = caps["defaultIface"]
                 if include_secret:
                     out["ntopngToken"] = tok
                     out["ntopngPassword"] = pwd
                 return out
         except Exception:
             pass
-    out = {"ntopngUrl": "", "ifid": 0, "ntopngUser": "", "hasToken": False, "hasPassword": False}
+    out = {
+        "lanSource": "off",
+        "kernelIface": "",
+        "ntopngUrl": "",
+        "ifid": 0,
+        "ntopngUser": "",
+        "hasToken": False,
+        "hasPassword": False,
+        "excludedIps": [],
+    }
+    if caps is not None:
+        out["kernelIpForward"] = caps["ipForward"]
+        out["kernelIptablesOk"] = caps["iptablesOk"]
+        out["defaultIface"] = caps["defaultIface"]
     if include_secret:
         out["ntopngToken"] = ""
         out["ntopngPassword"] = ""
     return out
 
 
-def _save_ntopng_config(ntopng_url, ifid=0, ntopng_token=None, ntopng_user=None, ntopng_password=None):
+def _save_ntopng_config(ntopng_url, ifid=0, ntopng_token=None, ntopng_user=None, ntopng_password=None, lan_source=None, kernel_iface=None):
     global _NTOPNG_CACHE
     url = str(ntopng_url or "").strip().rstrip("/")
     if url and not re.match(r"^https?://", url, re.I):
@@ -3676,21 +3804,47 @@ def _save_ntopng_config(ntopng_url, ifid=0, ntopng_token=None, ntopng_user=None,
     tok = existing["ntopngToken"] if ntopng_token is None else str(ntopng_token).strip()
     user = existing["ntopngUser"] if ntopng_user is None else str(ntopng_user).strip()
     pwd = existing["ntopngPassword"] if ntopng_password is None else str(ntopng_password).strip()
-    if not url:
+    k_iface = existing["kernelIface"] if kernel_iface is None else str(kernel_iface).strip()
+    if k_iface and not re.match(r"^[a-zA-Z0-9._-]{1,24}$", k_iface):
+        raise ValueError("Invalid network interface name")
+    if lan_source is None:
+        src_mode = "ntopng" if url else ("kernel" if existing["lanSource"] == "kernel" else "off")
+    else:
+        src_mode = str(lan_source or "").strip().lower()
+        if src_mode not in ("ntopng", "kernel", "off"):
+            raise ValueError("lanSource must be 'ntopng', 'kernel', or 'off'")
+    if src_mode == "off" and not url:
         tok = ""
         pwd = ""
         user = ""
+    if existing["lanSource"] == "kernel" and src_mode != "kernel":
+        _cleanup_kernel_lan_chain()
     cfg = {
+        "lanSource": src_mode,
+        "kernelIface": k_iface,
         "ntopngUrl": url,
         "ifid": iface,
         "ntopngUser": user,
         "ntopngToken": tok,
         "ntopngPassword": pwd,
+        "excludedIps": existing.get("excludedIps") or [],
     }
     with open(_NTOPNG_CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
     _NTOPNG_CACHE = (0.0, None)
-    return {"ntopngUrl": url, "ifid": iface, "ntopngUser": user, "hasToken": bool(tok), "hasPassword": bool(pwd)}
+    caps = _check_kernel_lan_capabilities()
+    return {
+        "lanSource": src_mode,
+        "kernelIface": k_iface,
+        "ntopngUrl": url,
+        "ifid": iface,
+        "ntopngUser": user,
+        "hasToken": bool(tok),
+        "hasPassword": bool(pwd),
+        "kernelIpForward": caps["ipForward"],
+        "kernelIptablesOk": caps["iptablesOk"],
+        "defaultIface": caps["defaultIface"],
+    }
 
 
 def _parse_pihole_leases_text(text):
@@ -3970,11 +4124,13 @@ def _record_lan_device_usage(devices, force=False, now=None):
 
 
 def _get_lan_usage_summary(live_devices=None, now=None, infra_ips=None):
-    """Merge persisted SQLite LAN usage (Today / 7d / Month) with live ntopng device state."""
+    """Merge persisted SQLite LAN usage (Today / 7d / Billing Cycle) with live device state."""
     ts = time.time() if now is None else float(now)
+    du_cfg = _get_data_usage_config()
+    cycle_start, cycle_end = _compute_billing_cycle(du_cfg["cycleStartDay"], ts)
     today = time.strftime("%Y-%m-%d", time.localtime(ts))
     d7 = time.strftime("%Y-%m-%d", time.localtime(ts - 6 * 86400))
-    month_prefix = time.strftime("%Y-%m-", time.localtime(ts))
+    aliases = _get_device_aliases()
     today_rx = today_tx = d7_rx = d7_tx = mon_rx = mon_tx = 0
     persisted = {}
     try:
@@ -3986,11 +4142,11 @@ def _get_lan_usage_summary(live_devices=None, now=None, infra_ips=None):
                     SUM(CASE WHEN day = ? THEN tx_bytes ELSE 0 END),
                     SUM(CASE WHEN day >= ? THEN rx_bytes ELSE 0 END),
                     SUM(CASE WHEN day >= ? THEN tx_bytes ELSE 0 END),
-                    SUM(CASE WHEN day LIKE ? THEN rx_bytes ELSE 0 END),
-                    SUM(CASE WHEN day LIKE ? THEN tx_bytes ELSE 0 END)
+                    SUM(CASE WHEN day >= ? AND day <= ? THEN rx_bytes ELSE 0 END),
+                    SUM(CASE WHEN day >= ? AND day <= ? THEN tx_bytes ELSE 0 END)
                 FROM lan_device_data_usage_daily
                 """,
-                (today, today, d7, d7, f"{month_prefix}%", f"{month_prefix}%"),
+                (today, today, d7, d7, cycle_start, cycle_end, cycle_start, cycle_end),
             ).fetchone()
             if t_row:
                 today_rx = int(t_row[0] or 0)
@@ -4007,14 +4163,14 @@ def _get_lan_usage_summary(live_devices=None, now=None, infra_ips=None):
                        MAX(hostname),
                        SUM(CASE WHEN day = ? THEN rx_bytes ELSE 0 END),
                        SUM(CASE WHEN day = ? THEN tx_bytes ELSE 0 END),
-                       SUM(CASE WHEN day LIKE ? THEN rx_bytes ELSE 0 END),
-                       SUM(CASE WHEN day LIKE ? THEN tx_bytes ELSE 0 END),
+                       SUM(CASE WHEN day >= ? AND day <= ? THEN rx_bytes ELSE 0 END),
+                       SUM(CASE WHEN day >= ? AND day <= ? THEN tx_bytes ELSE 0 END),
                        MAX(last_seen_ms)
                 FROM lan_device_data_usage_daily
-                WHERE day LIKE ? OR day = ?
+                WHERE (day >= ? AND day <= ?) OR day = ?
                 GROUP BY device_key
                 """,
-                (today, today, f"{month_prefix}%", f"{month_prefix}%", f"{month_prefix}%", today),
+                (today, today, cycle_start, cycle_end, cycle_start, cycle_end, cycle_start, cycle_end, today),
             ).fetchall()
             for r in dev_rows:
                 dk = str(r[0] or "")
@@ -4103,6 +4259,13 @@ def _get_lan_usage_summary(live_devices=None, now=None, infra_ips=None):
                 merged[dk]["txGb"] = gb(live_tx)
                 merged[dk]["totalGb"] = gb(live_rx + live_tx)
 
+    for dk, item in merged.items():
+        custom = aliases.get(dk.lower()) or aliases.get(str(item.get("ip") or "").lower())
+        if custom:
+            item["hostname"] = custom
+            item["alias"] = custom
+        else:
+            item["alias"] = ""
     devices_out = list(merged.values())
     devices_out.sort(key=lambda d: (-d["totalBytes"], -(d["rxMbps"] + d["txMbps"]), d["hostname"].lower()))
     return {
@@ -4119,21 +4282,286 @@ def _get_lan_usage_summary(live_devices=None, now=None, infra_ips=None):
         "days7TxGb": round(d7_tx / (1024.0 ** 3), 3),
         "monthRxGb": round(mon_rx / (1024.0 ** 3), 3),
         "monthTxGb": round(mon_tx / (1024.0 ** 3), 3),
+        "cycleStartDay": du_cfg["cycleStartDay"],
+        "cycleStart": cycle_start,
+        "cycleEnd": cycle_end,
     }
+
+
+_KERNEL_CHAIN = "NODEVIGIL_LAN"
+_KERNEL_PREV_BYTES = {}
+_KERNEL_PREV_TS = 0.0
+_KERNEL_SYNCED_IPS = set()
+
+
+def _cleanup_kernel_lan_chain():
+    global _KERNEL_SYNCED_IPS
+    run_cmd(["iptables", "-D", "FORWARD", "-j", _KERNEL_CHAIN], timeout=3)
+    run_cmd(["iptables", "-F", _KERNEL_CHAIN], timeout=3)
+    run_cmd(["iptables", "-X", _KERNEL_CHAIN], timeout=3)
+    _KERNEL_SYNCED_IPS = set()
+
+
+def _ensure_kernel_lan_chain():
+    rc, _, _ = run_cmd(["iptables", "-n", "-L", _KERNEL_CHAIN], timeout=3)
+    if rc != 0:
+        rc2, _, _ = run_cmd(["iptables", "-N", _KERNEL_CHAIN], timeout=3)
+        if rc2 != 0:
+            return False
+    rc_chk, _, _ = run_cmd(["iptables", "-C", "FORWARD", "-j", _KERNEL_CHAIN], timeout=3)
+    if rc_chk != 0:
+        run_cmd(["iptables", "-I", "FORWARD", "1", "-j", _KERNEL_CHAIN], timeout=3)
+    return True
+
+
+def _parse_iptables_lan_counters(output_text):
+    """Parse `iptables -nvx -L NODEVIGIL_LAN` output into {ip: (rx_bytes, tx_bytes)}."""
+    stats = {}
+    for line in (output_text or "").splitlines():
+        parts = line.strip().split()
+        if len(parts) < 9 or not parts[0].isdigit() or not parts[1].isdigit():
+            continue
+        b_cnt = int(parts[1])
+        src_ip = parts[7]
+        dst_ip = parts[8]
+        if src_ip == "0.0.0.0/0" and dst_ip != "0.0.0.0/0":
+            cur = stats.get(dst_ip, (0, 0))
+            stats[dst_ip] = (cur[0] + b_cnt, cur[1])
+        elif dst_ip == "0.0.0.0/0" and src_ip != "0.0.0.0/0":
+            cur = stats.get(src_ip, (0, 0))
+            stats[src_ip] = (cur[0], cur[1] + b_cnt)
+    return stats
+
+
+def _sync_kernel_lan_rules(ips):
+    global _KERNEL_SYNCED_IPS
+    if not _ensure_kernel_lan_chain():
+        return False
+    target_ips = set(ips or [])
+    for ip in sorted(target_ips - _KERNEL_SYNCED_IPS):
+        run_cmd(["iptables", "-A", _KERNEL_CHAIN, "-d", ip], timeout=3)
+        run_cmd(["iptables", "-A", _KERNEL_CHAIN, "-s", ip], timeout=3)
+    _KERNEL_SYNCED_IPS = _KERNEL_SYNCED_IPS | target_ips
+    return True
+
+
+def _discover_kernel_lan_hosts(iface, leases, host_ips=None, infra_ips=None):
+    """Discover LAN clients from Pi-hole dhcp.leases + `ip neigh` ARP table."""
+    found = {}
+    by_ip = leases.get("byIp") or {}
+    by_mac = leases.get("byMac") or {}
+    rc, out, _ = run_cmd(["ip", "neigh", "show", "dev", iface], timeout=3)
+    if rc == 0 and out:
+        for line in out.splitlines():
+            parts = line.strip().split()
+            if not parts:
+                continue
+            ip = parts[0].strip()
+            if not _is_lan_client_ip(ip, host_ips=host_ips, infra_ips=infra_ips):
+                continue
+            mac = ""
+            if "lladdr" in parts:
+                idx = parts.index("lladdr")
+                if idx + 1 < len(parts):
+                    mac = parts[idx + 1].strip().lower()
+            state = parts[-1].upper() if parts else ""
+            if state in ("FAILED", "INCOMPLETE"):
+                continue
+            pihole_name = by_ip.get(ip) or (by_mac.get(mac) if mac else None)
+            if ip.endswith(".254") and not pihole_name:
+                continue
+            found[ip] = {"ip": ip, "mac": mac, "hostname": pihole_name or ip, "reachable": state in ("REACHABLE", "DELAY", "STALE", "PROBE")}
+    for ip, host in by_ip.items():
+        if not _is_lan_client_ip(ip, host_ips=host_ips, infra_ips=infra_ips):
+            continue
+        if ip not in found:
+            mac = next((m for m, h in by_mac.items() if h == host), "")
+            found[ip] = {"ip": ip, "mac": mac, "hostname": host, "reachable": False}
+    return list(found.values())
+
+
+def _collect_kernel_lan_devices(iface, leases, host_ips=None, infra_ips=None, now=None):
+    global _KERNEL_PREV_BYTES, _KERNEL_PREV_TS
+    ts = time.time() if now is None else float(now)
+    hosts = _discover_kernel_lan_hosts(iface, leases, host_ips=host_ips, infra_ips=infra_ips)
+    ips = [h["ip"] for h in hosts]
+    if not _sync_kernel_lan_rules(ips):
+        return [], 0.0, 0.0, "iptables permission denied — grant CAP_NET_ADMIN or sudoers access."
+    rc, out, err = run_cmd(["iptables", "-nvx", "-L", _KERNEL_CHAIN], timeout=3)
+    if rc != 0:
+        return [], 0.0, 0.0, f"iptables read failed: {(err or '').strip()[:120]}"
+    stats = _parse_iptables_lan_counters(out)
+    aliases = _get_device_aliases()
+    dt = (ts - _KERNEL_PREV_TS) if _KERNEL_PREV_TS > 0 else 0.0
+    _KERNEL_PREV_TS = ts
+    devices = []
+    tot_rx_mbps = 0.0
+    tot_tx_mbps = 0.0
+    gb = lambda b: round(float(b or 0) / (1024.0 ** 3), 3)
+    for h in hosts:
+        ip = h["ip"]
+        mac = h["mac"]
+        rx_b, tx_b = stats.get(ip, (0, 0))
+        prev = _KERNEL_PREV_BYTES.get(ip)
+        _KERNEL_PREV_BYTES[ip] = (rx_b, tx_b)
+        rx_mbps = tx_mbps = 0.0
+        if prev is not None and dt >= 0.5:
+            drx = max(0, rx_b - prev[0])
+            dtx = max(0, tx_b - prev[1])
+            rx_mbps = round((drx * 8.0) / (dt * 1_000_000.0), 2)
+            tx_mbps = round((dtx * 8.0) / (dt * 1_000_000.0), 2)
+        tot_rx_mbps += rx_mbps
+        tot_tx_mbps += tx_mbps
+        dk = _lan_device_key({"ip": ip, "mac": mac})
+        friendly = aliases.get(dk) or aliases.get(ip) or h["hostname"]
+        devices.append({
+            "ip": ip,
+            "mac": mac,
+            "hostname": friendly,
+            "rxBytes": int(rx_b),
+            "txBytes": int(tx_b),
+            "totalBytes": int(rx_b + tx_b),
+            "rxGb": gb(rx_b),
+            "txGb": gb(tx_b),
+            "totalGb": gb(rx_b + tx_b),
+            "rxMbps": rx_mbps,
+            "txMbps": tx_mbps,
+            "active": bool(h.get("reachable")) or (rx_mbps + tx_mbps) > 0.05,
+        })
+    return devices, round(tot_rx_mbps, 2), round(tot_tx_mbps, 2), ""
+
+
+def _get_device_aliases():
+    aliases = {}
+    try:
+        with sqlite3.connect(_HISTORY_DB_PATH) as conn:
+            for k, v in conn.execute("SELECT device_key, alias FROM device_aliases").fetchall():
+                if k and v:
+                    aliases[str(k).strip().lower()] = str(v).strip()
+    except Exception:
+        pass
+    return aliases
+
+
+def _save_device_alias(device_key, alias):
+    dk = str(device_key or "").strip().lower()
+    if not dk or len(dk) > 64:
+        raise ValueError("Invalid device key")
+    clean = str(alias or "").strip()[:48]
+    with _DATA_USAGE_LOCK:
+        with sqlite3.connect(_HISTORY_DB_PATH) as conn:
+            if clean:
+                conn.execute(
+                    "INSERT INTO device_aliases (device_key, alias) VALUES (?, ?) ON CONFLICT(device_key) DO UPDATE SET alias = excluded.alias",
+                    (dk, clean),
+                )
+                conn.execute(
+                    "UPDATE lan_device_data_usage_daily SET hostname = ? WHERE LOWER(device_key) = ?",
+                    (clean, dk),
+                )
+            else:
+                conn.execute("DELETE FROM device_aliases WHERE device_key = ?", (dk,))
+            conn.commit()
+    global _NTOPNG_CACHE
+    _NTOPNG_CACHE = (0.0, None)
+    return {"deviceKey": dk, "alias": clean}
+
+
+def _get_lan_device_history(device_key, days=14, now=None):
+    dk = str(device_key or "").strip().lower()
+    n_days = max(1, min(90, int(days or 14)))
+    ts = time.time() if now is None else float(now)
+    cutoff = time.strftime("%Y-%m-%d", time.localtime(ts - (n_days - 1) * 86400))
+    daily = []
+    meta = {"deviceKey": dk, "ip": "", "mac": "", "hostname": dk, "alias": "", "firstSeenMs": 0, "lastSeenMs": 0}
+    aliases = _get_device_aliases()
+    if dk in aliases:
+        meta["alias"] = aliases[dk]
+    try:
+        with sqlite3.connect(_HISTORY_DB_PATH) as conn:
+            rows = conn.execute(
+                "SELECT day, rx_bytes, tx_bytes, ip, mac, hostname, last_seen_ms FROM lan_device_data_usage_daily WHERE LOWER(device_key) = ? AND day >= ? ORDER BY day ASC",
+                (dk, cutoff),
+            ).fetchall()
+            for r in rows:
+                daily.append({"day": str(r[0]), "rxBytes": int(r[1] or 0), "txBytes": int(r[2] or 0)})
+                if r[3]: meta["ip"] = str(r[3])
+                if r[4]: meta["mac"] = str(r[4]).lower()
+                if r[5]: meta["hostname"] = str(r[5])
+                if r[6]: meta["lastSeenMs"] = max(meta["lastSeenMs"], int(r[6]))
+            krow = conn.execute("SELECT first_seen_ms, last_seen_ms FROM known_lan_devices WHERE LOWER(mac) = ?", (dk,)).fetchone()
+            if krow:
+                meta["firstSeenMs"] = int(krow[0] or 0)
+                meta["lastSeenMs"] = max(meta["lastSeenMs"], int(krow[1] or 0))
+    except Exception:
+        pass
+    if meta["alias"]:
+        meta["hostname"] = meta["alias"]
+    meta["daily"] = daily
+    return meta
+
+
+def _check_new_lan_devices(devices, now_ms=None):
+    """Seed silently on first poll; fire push webhook for never-seen-before MACs afterward."""
+    ts_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    valid = [d for d in (devices or []) if str(d.get("mac") or "").strip().lower() not in ("", "00:00:00:00:00:00")]
+    if not valid:
+        return
+    new_devs = []
+    try:
+        with _DATA_USAGE_LOCK:
+            with sqlite3.connect(_HISTORY_DB_PATH) as conn:
+                existing_count = conn.execute("SELECT COUNT(*) FROM known_lan_devices").fetchone()[0]
+                for d in valid:
+                    mac = str(d.get("mac") or "").strip().lower()
+                    ip = str(d.get("ip") or "").strip()
+                    host = str(d.get("hostname") or ip or mac).strip()
+                    row = conn.execute("SELECT 1 FROM known_lan_devices WHERE mac = ?", (mac,)).fetchone()
+                    if row:
+                        conn.execute(
+                            "UPDATE known_lan_devices SET ip = ?, hostname = ?, last_seen_ms = ? WHERE mac = ?",
+                            (ip, host, ts_ms, mac),
+                        )
+                    else:
+                        conn.execute(
+                            "INSERT INTO known_lan_devices (mac, ip, hostname, first_seen_ms, last_seen_ms) VALUES (?, ?, ?, ?, ?)",
+                            (mac, ip, host, ts_ms, ts_ms),
+                        )
+                        if existing_count > 0:
+                            new_devs.append({"mac": mac, "ip": ip, "hostname": host})
+                conn.commit()
+    except Exception as e:
+        logger.debug("known_lan_devices update failed: %s", e)
+        return
+    if new_devs and _get_webhook_config().get("notifyNewDevice", True):
+        for nd in new_devs[:5]:
+            send_push_webhook(
+                "New LAN Device Joined",
+                f"{nd['hostname']} ({nd['ip']}) • MAC {nd['mac']}",
+                severity="info",
+            )
 
 
 def _fetch_ntopng_devices():
     global _NTOPNG_CACHE, _NTOPNG_PREV_IF_BYTES
     cfg = _get_ntopng_config(include_secret=True)
+    src_mode = cfg.get("lanSource") or "off"
     base = cfg["ntopngUrl"]
-    if not base:
+    caps = _check_kernel_lan_capabilities()
+    k_iface = cfg.get("kernelIface") or caps["defaultIface"]
+    if src_mode == "off" or (src_mode == "ntopng" and not base):
         return {
             "configured": False,
-            "ntopngUrl": "",
+            "lanSource": "off" if src_mode == "off" else "ntopng",
+            "kernelIface": cfg.get("kernelIface") or "",
+            "defaultIface": caps["defaultIface"],
+            "kernelIpForward": caps["ipForward"],
+            "kernelIptablesOk": caps["iptablesOk"],
+            "ntopngUrl": base,
             "ifid": cfg["ifid"],
             "ntopngUser": cfg["ntopngUser"],
-            "hasToken": False,
-            "hasPassword": False,
+            "hasToken": cfg["hasToken"],
+            "hasPassword": cfg["hasPassword"],
             "rxMbps": 0.0,
             "txMbps": 0.0,
             "todayRxBytes": 0,
@@ -4148,6 +4576,9 @@ def _fetch_ntopng_devices():
             "days7TxGb": 0.0,
             "monthRxGb": 0.0,
             "monthTxGb": 0.0,
+            "cycleStartDay": _get_data_usage_config()["cycleStartDay"],
+            "cycleStart": "",
+            "cycleEnd": "",
             "devices": [],
             "error": "",
         }
@@ -4162,51 +4593,62 @@ def _fetch_ntopng_devices():
     leases = _get_pihole_leases()
     host_ips = _get_host_local_ips()
     infra_ips = _get_infra_ips()
-    try:
-        # 1. Interface-wide live throughput via bytes_download / bytes_upload deltas (ntopng 7.0)
+    if src_mode == "kernel":
+        live_devices, rx_mbps, tx_mbps, err_msg = _collect_kernel_lan_devices(
+            k_iface, leases, host_ips=host_ips, infra_ips=infra_ips, now=now
+        )
+        if not err_msg:
+            _record_lan_device_usage(live_devices, now=now)
+            _check_new_lan_devices(live_devices, now_ms=int(now * 1000))
+    else:
         try:
-            if_data = _ntopng_request_json(f"{base}/lua/rest/v2/get/interface/data.lua?ifid={ifid}", cfg)
-            rsp = if_data.get("rsp") if isinstance(if_data.get("rsp"), dict) else if_data
-            if isinstance(rsp, dict):
-                dl_b = rsp.get("bytes_download")
-                ul_b = rsp.get("bytes_upload")
-                if dl_b is not None and ul_b is not None:
-                    dl_b = float(dl_b)
-                    ul_b = float(ul_b)
-                    if _NTOPNG_PREV_IF_BYTES is not None:
-                        prev_ts, prev_dl, prev_ul = _NTOPNG_PREV_IF_BYTES
-                        dt = now - prev_ts
-                        if dt > 0.2 and dl_b >= prev_dl and ul_b >= prev_ul:
-                            rx_mbps = round(((dl_b - prev_dl) * 8.0) / (dt * 1_000_000.0), 2)
-                            tx_mbps = round(((ul_b - prev_ul) * 8.0) / (dt * 1_000_000.0), 2)
-                    _NTOPNG_PREV_IF_BYTES = (now, dl_b, ul_b)
-                if rx_mbps == 0.0 and tx_mbps == 0.0:
-                    tp_bps = float(rsp.get("throughput_bps") or 0.0)
-                    if tp_bps > 0:
-                        rx_mbps = round(tp_bps / 1_000_000.0, 2)
-        except Exception:
-            pass
-
-        # 2. Active LAN client hosts only (exclude remote internet IPs, Tailscale, server & router/AP IPs)
-        h_data = _ntopng_request_json(f"{base}/lua/rest/v2/get/host/active.lua?ifid={ifid}&perPage=100&sortColumn=bytes&sortOrder=desc", cfg)
-        rsp = h_data.get("rsp") if isinstance(h_data.get("rsp"), dict) else h_data
-        raw_list = rsp.get("data") if isinstance(rsp, dict) else (rsp if isinstance(rsp, list) else [])
-        live_devices, sum_bps = _parse_ntopng_hosts(raw_list, leases, host_ips=host_ips, infra_ips=infra_ips)
-        if rx_mbps == 0.0 and tx_mbps == 0.0 and sum_bps > 0:
-            rx_mbps = round(sum_bps / 1_000_000.0, 2)
-        _record_lan_device_usage(live_devices, now=now)
-    except urllib.error.HTTPError as he:
-        if he.code in (401, 403):
-            err_msg = f"ntopng auth failed (HTTP {he.code}) — check API Token or username/password."
-        elif he.code == 404:
-            err_msg = f"ntopng API not found (HTTP 404) — check URL & ifid={ifid}."
-        else:
-            err_msg = f"ntopng returned HTTP {he.code}."
-    except Exception as e:
-        err_msg = f"Unable to reach ntopng: {e}"
+            try:
+                if_data = _ntopng_request_json(f"{base}/lua/rest/v2/get/interface/data.lua?ifid={ifid}", cfg)
+                rsp = if_data.get("rsp") if isinstance(if_data.get("rsp"), dict) else if_data
+                if isinstance(rsp, dict):
+                    dl_b = rsp.get("bytes_download")
+                    ul_b = rsp.get("bytes_upload")
+                    if dl_b is not None and ul_b is not None:
+                        dl_b = float(dl_b)
+                        ul_b = float(ul_b)
+                        if _NTOPNG_PREV_IF_BYTES is not None:
+                            prev_ts, prev_dl, prev_ul = _NTOPNG_PREV_IF_BYTES
+                            dt = now - prev_ts
+                            if dt > 0.2 and dl_b >= prev_dl and ul_b >= prev_ul:
+                                rx_mbps = round(((dl_b - prev_dl) * 8.0) / (dt * 1_000_000.0), 2)
+                                tx_mbps = round(((ul_b - prev_ul) * 8.0) / (dt * 1_000_000.0), 2)
+                        _NTOPNG_PREV_IF_BYTES = (now, dl_b, ul_b)
+                    if rx_mbps == 0.0 and tx_mbps == 0.0:
+                        tp_bps = float(rsp.get("throughput_bps") or 0.0)
+                        if tp_bps > 0:
+                            rx_mbps = round(tp_bps / 1_000_000.0, 2)
+            except Exception:
+                pass
+            h_data = _ntopng_request_json(f"{base}/lua/rest/v2/get/host/active.lua?ifid={ifid}&perPage=100&sortColumn=bytes&sortOrder=desc", cfg)
+            rsp = h_data.get("rsp") if isinstance(h_data.get("rsp"), dict) else h_data
+            raw_list = rsp.get("data") if isinstance(rsp, dict) else (rsp if isinstance(rsp, list) else [])
+            live_devices, sum_bps = _parse_ntopng_hosts(raw_list, leases, host_ips=host_ips, infra_ips=infra_ips)
+            if rx_mbps == 0.0 and tx_mbps == 0.0 and sum_bps > 0:
+                rx_mbps = round(sum_bps / 1_000_000.0, 2)
+            _record_lan_device_usage(live_devices, now=now)
+            _check_new_lan_devices(live_devices, now_ms=int(now * 1000))
+        except urllib.error.HTTPError as he:
+            if he.code in (401, 403):
+                err_msg = f"ntopng auth failed (HTTP {he.code}) — check API Token or username/password."
+            elif he.code == 404:
+                err_msg = f"ntopng API not found (HTTP 404) — check URL & ifid={ifid}."
+            else:
+                err_msg = f"ntopng returned HTTP {he.code}."
+        except Exception as e:
+            err_msg = f"Unable to reach ntopng: {e}"
     summary = _get_lan_usage_summary(live_devices, now=now, infra_ips=infra_ips)
     res = {
         "configured": True,
+        "lanSource": src_mode,
+        "kernelIface": cfg.get("kernelIface") or "",
+        "defaultIface": caps["defaultIface"],
+        "kernelIpForward": caps["ipForward"],
+        "kernelIptablesOk": caps["iptablesOk"],
         "ntopngUrl": base,
         "ifid": ifid,
         "ntopngUser": cfg["ntopngUser"],
@@ -4226,6 +4668,9 @@ def _fetch_ntopng_devices():
         "days7TxGb": summary["days7TxGb"],
         "monthRxGb": summary["monthRxGb"],
         "monthTxGb": summary["monthTxGb"],
+        "cycleStartDay": summary["cycleStartDay"],
+        "cycleStart": summary["cycleStart"],
+        "cycleEnd": summary["cycleEnd"],
         "devices": summary["devices"],
         "error": err_msg,
     }
@@ -5095,16 +5540,38 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
 </div>
 
 <div id="ntopngModal" class="glass card modal-card hidden" style="max-width:500px;height:auto;max-height:85vh;overflow:auto;">
-  <div class="row"><strong>ntopng LAN Devices</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
-  <div class="sub">Connect <strong>ntopng</strong> for real-time LAN throughput &amp; per-device usage (automatically enriched with Pi-hole DHCP hostnames when present).</div>
-  <div><div class="sub" style="margin-bottom:4px;">ntopng URL</div><input id="ntopUrl" placeholder="http://127.0.0.1:3000" style="width:100%;" /></div>
-  <div><div class="sub" style="margin-bottom:4px;">Interface ID (ifid)</div><input id="ntopIfid" type="number" min="0" value="0" style="width:100%;" /></div>
-  <div><div class="sub" style="margin-bottom:4px;">API Token (recommended — leave blank to keep existing)</div><input id="ntopToken" type="password" placeholder="ntopng API token" style="width:100%;" /></div>
-  <div class="bento-2" style="margin:0;">
-    <div><div class="sub" style="margin-bottom:4px;">Username (optional)</div><input id="ntopUser" placeholder="admin" style="width:100%;" /></div>
-    <div><div class="sub" style="margin-bottom:4px;">Password (optional)</div><input id="ntopPass" type="password" placeholder="leave blank to keep" style="width:100%;" /></div>
+  <div class="row"><strong>LAN Monitor</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
+  <div class="row-l" style="gap:6px;margin:4px 0;">
+    <button id="lanSrcNtopBtn" class="btn ghost" onclick="selectLanSource('ntopng')">ntopng</button>
+    <button id="lanSrcKernelBtn" class="btn ghost" onclick="selectLanSource('kernel')">Kernel Counters</button>
+    <button id="lanSrcOffBtn" class="btn ghost" onclick="selectLanSource('off')">Off</button>
   </div>
+  <div id="lanNtopFields">
+    <div class="sub" style="margin-bottom:6px;">Connect <strong>ntopng</strong> for per-device usage &amp; L7 app visibility (Pi-hole DHCP hostnames included).</div>
+    <div><div class="sub" style="margin-bottom:4px;">ntopng URL</div><input id="ntopUrl" placeholder="http://127.0.0.1:3000" style="width:100%;" /></div>
+    <div><div class="sub" style="margin-bottom:4px;">Interface ID (ifid)</div><input id="ntopIfid" type="number" min="0" value="0" style="width:100%;" /></div>
+    <div><div class="sub" style="margin-bottom:4px;">API Token (recommended — leave blank to keep existing)</div><input id="ntopToken" type="password" placeholder="ntopng API token" style="width:100%;" /></div>
+    <div class="bento-2" style="margin:0;">
+      <div><div class="sub" style="margin-bottom:4px;">Username (optional)</div><input id="ntopUser" placeholder="admin" style="width:100%;" /></div>
+      <div><div class="sub" style="margin-bottom:4px;">Password (optional)</div><input id="ntopPass" type="password" placeholder="leave blank to keep" style="width:100%;" /></div>
+    </div>
+  </div>
+  <div id="lanKernelFields" class="hidden">
+    <div class="sub" style="margin-bottom:6px;">Zero extra RAM. Counts exact per-IP bytes via Linux <code>FORWARD</code> chain (<code>NODEVIGIL_LAN</code>) + Pi-hole DHCP names.</div>
+    <div id="kernelCapPills" class="row-l" style="margin-bottom:8px;"></div>
+    <div><div class="sub" style="margin-bottom:4px;">Interface override (blank = auto-detect)</div><input id="kernelIfaceIn" placeholder="eno1" style="width:100%;" /></div>
+  </div>
+  <div id="lanOffFields" class="hidden"><div class="sub">LAN monitoring is disabled. Existing SQLite history is preserved.</div></div>
   <div class="row"><span id="ntopMsg" class="sub"></span><div class="row-l"><button class="btn red" onclick="clearNtopngCfg()">Clear</button><button class="btn green" onclick="saveNtopngCfg()">Save</button></div></div>
+</div>
+
+<div id="deviceModal" class="glass card modal-card hidden" style="max-width:480px;height:auto;max-height:85vh;overflow:auto;">
+  <div class="row"><strong id="devModalTitle">Device Details</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
+  <div id="devModalMeta" class="row-l" style="gap:6px;flex-wrap:wrap;"></div>
+  <div class="row" style="gap:8px;align-items:center;"><input id="devAliasIn" placeholder="Custom nickname (blank = auto)" style="flex:1;" /><button class="btn green" onclick="saveDeviceAlias()">Save Name</button></div>
+  <div class="sub" style="margin-top:4px;">14-Day Usage (Download Cyan / Upload Indigo)</div>
+  <div id="devHistBars" class="usage-bars" style="height:90px;"></div>
+  <div id="devHistMsg" class="sub"></div>
 </div>
 
 <div id="usageModal" class="glass card modal-card hidden" style="max-width:660px;height:auto;max-height:85vh;overflow:auto;">
@@ -5125,10 +5592,12 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
   </div>
 </div>
 
-<div id="capModal" class="glass card modal-card hidden" style="max-width:420px;max-height:250px;">
-  <div class="row"><strong>Monthly ISP Data Cap</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
-  <div class="sub">Set a monthly GB target (0 to disable cap bar).</div>
+<div id="capModal" class="glass card modal-card hidden" style="max-width:420px;height:auto;">
+  <div class="row"><strong>ISP Data Cap &amp; Billing Cycle</strong><button class="btn red" onclick="closeAllModals()">Close</button></div>
+  <div class="sub">Set a monthly GB target (0 to disable; alerts fire at 80% &amp; 95%).</div>
   <input id="capGbIn" type="number" min="0" step="1" placeholder="e.g. 1000" style="width:100%;" />
+  <div class="sub" style="margin-top:6px;">Billing cycle start day (1–28)</div>
+  <input id="cycleDayIn" type="number" min="1" max="28" step="1" value="1" style="width:100%;" />
   <div class="row"><span id="capMsg" class="sub"></span><button class="btn green" onclick="saveCapGb()">Save</button></div>
 </div>
 
@@ -5435,7 +5904,8 @@ function openUsageModal() {
       const rxP = Math.round((rxB/maxD)*100), txP = Math.round((txB/maxD)*100);
       const sp = Number(x.rxMbps||0) + Number(x.txMbps||0);
       const spBadge = sp >= 0.1 ? ` • ${sp.toFixed(1)} Mbps` : '';
-      return `<div style="margin:7px 0;"><div class="row"><strong style="color:var(--text);">${esc(x.hostname||x.ip)}${spBadge ? `<span style="color:#38BDF8;font-weight:400;font-size:11px;">${spBadge}</span>` : ''}</strong><span>↓ ${fmtDevBytes(rxB, true)} • ↑ ${fmtDevBytes(txB, true)}</span></div><div style="display:flex;height:4px;border-radius:4px;overflow:hidden;background:rgba(148,163,184,.12);gap:1px;"><div style="width:${rxP}%;background:#38BDF8;"></div><div style="width:${txP}%;background:#818CF8;"></div></div></div>`;
+      const dk = encodeURIComponent(x.mac || x.ip || '');
+      return `<div style="margin:7px 0;cursor:pointer;" onclick="openDeviceModal(decodeURIComponent('${dk}'))"><div class="row"><strong style="color:var(--text);">${esc(x.hostname||x.ip)}${spBadge ? `<span style="color:#38BDF8;font-weight:400;font-size:11px;">${spBadge}</span>` : ''}</strong><span>↓ ${fmtDevBytes(rxB, true)} • ↑ ${fmtDevBytes(txB, true)}</span></div><div style="display:flex;height:4px;border-radius:4px;overflow:hidden;background:rgba(148,163,184,.12);gap:1px;"><div style="width:${rxP}%;background:#38BDF8;"></div><div style="width:${txP}%;background:#818CF8;"></div></div></div>`;
     }).join('');
   } else if (lanSec) { lanSec.classList.add('hidden'); }
   document.getElementById('usageModal').classList.remove('hidden');
@@ -5874,21 +6344,43 @@ async function clearKumaCfg() {
   try { await api('/api/kuma/config', { method:'POST', body:JSON.stringify({ kumaUrl:'', kumaSlug:'default', kumaApiKey:'' }) }); document.getElementById('kumaMsg').textContent = 'Cleared'; await refreshAll(); }
   catch (e) { document.getElementById('kumaMsg').textContent = 'Error: '+e.message; }
 }
+let curLanSource = 'off', curDeviceKey = '';
+function selectLanSource(src) {
+  curLanSource = src;
+  document.getElementById('lanSrcNtopBtn').style.borderColor = src==='ntopng' ? '#38BDF8' : '';
+  document.getElementById('lanSrcKernelBtn').style.borderColor = src==='kernel' ? '#38BDF8' : '';
+  document.getElementById('lanSrcOffBtn').style.borderColor = src==='off' ? '#38BDF8' : '';
+  document.getElementById('lanNtopFields').classList.toggle('hidden', src!=='ntopng');
+  document.getElementById('lanKernelFields').classList.toggle('hidden', src!=='kernel');
+  document.getElementById('lanOffFields').classList.toggle('hidden', src!=='off');
+}
 async function openNtopngModal() {
   document.getElementById('ntopngModal').classList.remove('hidden'); document.getElementById('ntopMsg').textContent = 'Loading...';
   try {
     const cfg = await api('/api/ntopng/config');
+    selectLanSource(cfg.lanSource || (cfg.ntopngUrl ? 'ntopng' : 'off'));
     document.getElementById('ntopUrl').value = cfg.ntopngUrl||'';
     document.getElementById('ntopIfid').value = cfg.ifid != null ? cfg.ifid : 0;
     document.getElementById('ntopToken').value = '';
     document.getElementById('ntopUser').value = cfg.ntopngUser||'';
     document.getElementById('ntopPass').value = '';
-    document.getElementById('ntopMsg').textContent = cfg.hasToken ? 'API token saved (leave blank to keep)' : (cfg.hasPassword ? 'Password saved (leave blank to keep)' : '');
+    document.getElementById('kernelIfaceIn').value = cfg.kernelIface||'';
+    document.getElementById('kernelIfaceIn').placeholder = cfg.defaultIface || 'eno1';
+    document.getElementById('kernelCapPills').innerHTML =
+      `<span class="pill ${cfg.kernelIpForward?'run':'stop'}">ip_forward ${cfg.kernelIpForward?'On':'Off'}</span>` +
+      `<span class="pill ${cfg.kernelIptablesOk?'run':'stop'}">iptables ${cfg.kernelIptablesOk?'Ready':'Needs CAP_NET_ADMIN'}</span>`;
+    document.getElementById('ntopMsg').textContent = cfg.lanSource==='ntopng' && cfg.hasToken ? 'API token saved (leave blank to keep)' : '';
   } catch (e) { document.getElementById('ntopMsg').textContent = 'Error: '+e.message; }
 }
 async function saveNtopngCfg() {
   document.getElementById('ntopMsg').textContent = 'Saving...';
-  const body = { ntopngUrl:document.getElementById('ntopUrl').value.trim(), ifid:parseInt(document.getElementById('ntopIfid').value||'0',10)||0, ntopngUser:document.getElementById('ntopUser').value.trim() };
+  const body = {
+    lanSource: curLanSource,
+    kernelIface: document.getElementById('kernelIfaceIn').value.trim(),
+    ntopngUrl: document.getElementById('ntopUrl').value.trim(),
+    ifid: parseInt(document.getElementById('ntopIfid').value||'0',10)||0,
+    ntopngUser: document.getElementById('ntopUser').value.trim()
+  };
   const tok = document.getElementById('ntopToken').value.trim();
   const pwd = document.getElementById('ntopPass').value.trim();
   if (tok) body.ntopngToken = tok;
@@ -5897,16 +6389,46 @@ async function saveNtopngCfg() {
   catch (e) { document.getElementById('ntopMsg').textContent = 'Error: '+e.message; }
 }
 async function clearNtopngCfg() {
-  try { await api('/api/ntopng/config', { method:'POST', body:JSON.stringify({ ntopngUrl:'', ifid:0, ntopngToken:'', ntopngUser:'', ntopngPassword:'' }) }); document.getElementById('ntopMsg').textContent = 'Cleared'; await refreshAll(); }
+  try { await api('/api/ntopng/config', { method:'POST', body:JSON.stringify({ lanSource:'off', kernelIface:'', ntopngUrl:'', ifid:0, ntopngToken:'', ntopngUser:'', ntopngPassword:'' }) }); selectLanSource('off'); document.getElementById('ntopMsg').textContent = 'Disabled'; await refreshAll(); }
   catch (e) { document.getElementById('ntopMsg').textContent = 'Error: '+e.message; }
+}
+async function openDeviceModal(key) {
+  curDeviceKey = key;
+  document.getElementById('deviceModal').classList.remove('hidden');
+  document.getElementById('devHistMsg').textContent = 'Loading...';
+  try {
+    const h = await api('/api/network/devices/' + encodeURIComponent(key) + '/history?days=14');
+    document.getElementById('devModalTitle').textContent = h.hostname || h.ip || key;
+    document.getElementById('devAliasIn').value = h.alias || '';
+    const ls = h.lastSeenMs ? new Date(h.lastSeenMs).toLocaleString() : '—';
+    document.getElementById('devModalMeta').innerHTML = `<span class="pill upd">IP ${esc(h.ip||'—')}</span><span class="pill upd">MAC ${esc(h.mac||'—')}</span><span class="pill run">Seen ${esc(ls)}</span>`;
+    const dailyGb = (h.daily||[]).map(d => ({ day:d.day, rxGb:d.rxBytes/1073741824, txGb:d.txBytes/1073741824 }));
+    document.getElementById('devHistBars').innerHTML = renderBarHtml(dailyGb);
+    document.getElementById('devHistMsg').textContent = (h.daily||[]).length ? '' : 'No daily history recorded yet.';
+  } catch (e) { document.getElementById('devHistMsg').textContent = 'Error: '+e.message; }
+}
+async function saveDeviceAlias() {
+  try {
+    await api('/api/network/devices/' + encodeURIComponent(curDeviceKey) + '/alias', { method:'POST', body:JSON.stringify({ alias: document.getElementById('devAliasIn').value.trim() }) });
+    document.getElementById('devHistMsg').textContent = 'Saved!';
+    await refreshAll();
+    await openDeviceModal(curDeviceKey);
+  } catch (e) { document.getElementById('devHistMsg').textContent = 'Error: '+e.message; }
 }
 async function openCapModal() {
   document.getElementById('capModal').classList.remove('hidden'); document.getElementById('capMsg').textContent = '';
-  const u = await api('/api/network/usage').catch(()=>({capGb:0}));
+  const u = await api('/api/network/usage').catch(()=>({capGb:0,cycleStartDay:1}));
   document.getElementById('capGbIn').value = u.capGb > 0 ? u.capGb : '';
+  document.getElementById('cycleDayIn').value = u.cycleStartDay || 1;
 }
 async function saveCapGb() {
-  try { const cap = parseFloat(document.getElementById('capGbIn').value || '0') || 0; await api('/api/network/usage/config', { method:'POST', body:JSON.stringify({ capGb:cap }) }); document.getElementById('capMsg').textContent = 'Saved!'; await refreshAll(); }
+  try {
+    const cap = parseFloat(document.getElementById('capGbIn').value || '0') || 0;
+    const csd = Math.max(1, Math.min(28, parseInt(document.getElementById('cycleDayIn').value || '1', 10) || 1));
+    await api('/api/network/usage/config', { method:'POST', body:JSON.stringify({ capGb:cap, cycleStartDay:csd }) });
+    document.getElementById('capMsg').textContent = 'Saved!';
+    await refreshAll();
+  }
   catch (e) { document.getElementById('capMsg').textContent = 'Error: '+e.message; }
 }
 async function downloadDiagLogs() {
@@ -6029,6 +6551,16 @@ class AgentHandler(BaseHTTPRequestHandler):
 
         if path == "/api/network/devices":
             return self._send_json(200, _fetch_ntopng_devices())
+
+        m_dev_hist = re.match(r"^/api/network/devices/([^/]+)/history$", path)
+        if m_dev_hist:
+            from urllib.parse import unquote
+            dk = unquote(m_dev_hist.group(1))
+            try:
+                days = int((qs.get("days") or ["14"])[0] or "14")
+            except Exception:
+                days = 14
+            return self._send_json(200, _get_lan_device_history(dk, days=days))
 
         if path == "/api/diagnostics/logs":
             text = _get_diagnostic_logs().encode("utf-8")
@@ -6706,6 +7238,7 @@ class AgentHandler(BaseHTTPRequestHandler):
                     disk_thr=payload.get("diskThreshold", 90),
                     notify_updates=payload.get("notifyUpdates", False),
                     notify_backup_failure=payload.get("notifyBackupFailure", True),
+                    notify_new_device=payload.get("notifyNewDevice", True),
                 )
                 self._audit("webhook_config_save", "manual")
                 return self._send_json(200, saved)
@@ -6783,7 +7316,10 @@ class AgentHandler(BaseHTTPRequestHandler):
                 length = int(self.headers.get("Content-Length", "0") or "0")
                 raw_body = self.rfile.read(min(length, 4096)).decode("utf-8", errors="replace") if length > 0 else "{}"
                 payload = json.loads(raw_body or "{}")
-                saved = _save_data_usage_cap(payload.get("capGb", 0))
+                saved = _save_data_usage_cap(
+                    payload.get("capGb", 0),
+                    cycle_start_day=payload.get("cycleStartDay") if "cycleStartDay" in payload else None,
+                )
                 return self._send_json(200, saved)
             except Exception as e:
                 return self._send_json(400, {"error": str(e)})
@@ -6806,6 +7342,22 @@ class AgentHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._send_json(500, {"error": str(e)})
 
+        m_dev_alias = re.match(r"^/api/network/devices/([^/]+)/alias$", path)
+        if m_dev_alias:
+            if READ_ONLY:
+                return self._send_json(403, {"error": "Agent is running in READ_ONLY mode"})
+            try:
+                from urllib.parse import unquote
+                dk = unquote(m_dev_alias.group(1))
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                raw_body = self.rfile.read(min(length, 2048)).decode("utf-8", errors="replace") if length > 0 else "{}"
+                payload = json.loads(raw_body or "{}")
+                return self._send_json(200, _save_device_alias(dk, payload.get("alias", "")))
+            except ValueError as e:
+                return self._send_json(400, {"error": str(e)})
+            except Exception as e:
+                return self._send_json(500, {"error": str(e)})
+
         if path == "/api/ntopng/config":
             if READ_ONLY:
                 return self._send_json(403, {"error": "Agent is running in READ_ONLY mode"})
@@ -6819,6 +7371,8 @@ class AgentHandler(BaseHTTPRequestHandler):
                     ntopng_token=payload.get("ntopngToken") if "ntopngToken" in payload else None,
                     ntopng_user=payload.get("ntopngUser") if "ntopngUser" in payload else None,
                     ntopng_password=payload.get("ntopngPassword") if "ntopngPassword" in payload else None,
+                    lan_source=payload.get("lanSource") if "lanSource" in payload else None,
+                    kernel_iface=payload.get("kernelIface") if "kernelIface" in payload else None,
                 )
                 return self._send_json(200, saved)
             except ValueError as e:

@@ -1327,15 +1327,22 @@ class ServerMonitorViewModel(
         }
     }
 
-    fun saveNetworkUsageCap(capGb: Double) {
+    fun saveNetworkUsageCap(capGb: Double, cycleStartDay: Int? = null) {
         viewModelScope.launch {
-            repository.saveNetworkUsageCap(capGb)
-                .onSuccess { saved ->
+            repository.saveNetworkUsageCap(capGb, cycleStartDay)
+                .onSuccess { (savedCap, savedDay) ->
                     _uiState.update {
                         it.copy(
-                            networkUsage = it.networkUsage.copy(capGb = saved),
-                            snackbarMessage = if (saved > 0) "Monthly cap set to ${saved.toInt()} GB" else "Monthly cap cleared"
+                            networkUsage = it.networkUsage.copy(capGb = savedCap, cycleStartDay = savedDay),
+                            lanDevicesStatus = it.lanDevicesStatus.copy(cycleStartDay = savedDay),
+                            snackbarMessage = if (savedCap > 0) "Cap ${savedCap.toInt()} GB (cycle day $savedDay)" else "Cycle day $savedDay saved • cap cleared"
                         )
+                    }
+                    repository.fetchNetworkUsage().onSuccess { u ->
+                        _uiState.update { it.copy(networkUsage = u) }
+                    }
+                    repository.fetchNetworkDevices().onSuccess { lan ->
+                        _uiState.update { it.copy(lanDevicesStatus = lan) }
                     }
                 }
                 .onFailure { err ->
@@ -1362,28 +1369,75 @@ class ServerMonitorViewModel(
         _uiState.update { it.copy(useLanNetworkView = useLan) }
     }
 
+    fun fetchLanDeviceHistory(
+        deviceKey: String,
+        days: Int = 14,
+        onResult: (io.github.mgs1994.nodevigil.data.model.LanDeviceHistory?) -> Unit
+    ) {
+        viewModelScope.launch {
+            repository.fetchLanDeviceHistory(deviceKey, days)
+                .onSuccess { hist -> onResult(hist) }
+                .onFailure { onResult(null) }
+        }
+    }
+
+    fun saveLanDeviceAlias(deviceKey: String, alias: String, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            repository.saveLanDeviceAlias(deviceKey, alias)
+                .onSuccess { savedAlias ->
+                    _uiState.update { state ->
+                        val updatedDevs = state.lanDevicesStatus.devices.map { d ->
+                            val k = d.mac.ifBlank { d.ip }.lowercase()
+                            if (k == deviceKey.lowercase()) {
+                                d.copy(alias = savedAlias, hostname = savedAlias.ifBlank { d.hostname })
+                            } else d
+                        }
+                        state.copy(
+                            lanDevicesStatus = state.lanDevicesStatus.copy(devices = updatedDevs),
+                            snackbarMessage = if (savedAlias.isBlank()) "Cleared device nickname" else "Renamed to $savedAlias"
+                        )
+                    }
+                    repository.fetchNetworkDevices().onSuccess { lan ->
+                        _uiState.update { it.copy(lanDevicesStatus = lan) }
+                    }
+                    onDone(true)
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(snackbarMessage = err.message ?: "Failed to save nickname") }
+                    onDone(false)
+                }
+        }
+    }
+
     fun saveNtopngConfig(
         url: String,
         ifid: Int = 0,
         token: String? = null,
         user: String? = null,
-        password: String? = null
+        password: String? = null,
+        lanSource: String? = null,
+        kernelIface: String? = null
     ) {
         viewModelScope.launch {
-            repository.saveNtopngConfig(url, ifid, token, user, password)
+            repository.saveNtopngConfig(url, ifid, token, user, password, lanSource, kernelIface)
                 .onSuccess {
                     repository.fetchNetworkDevices().onSuccess { lan ->
+                        val modeLabel = when (lan.lanSource) {
+                            "kernel" -> "Kernel Counters enabled"
+                            "ntopng" -> "Saved ntopng settings"
+                            else -> "LAN Monitor disabled"
+                        }
                         _uiState.update {
                             it.copy(
                                 lanDevicesStatus = lan,
-                                useLanNetworkView = if (url.isBlank()) false else it.useLanNetworkView,
-                                snackbarMessage = if (url.isBlank()) "Cleared ntopng settings" else "Saved ntopng settings"
+                                useLanNetworkView = if (lan.lanSource == "off") false else it.useLanNetworkView,
+                                snackbarMessage = modeLabel
                             )
                         }
                     }
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(snackbarMessage = err.message ?: "Failed to save ntopng settings") }
+                    _uiState.update { it.copy(snackbarMessage = err.message ?: "Failed to save LAN Monitor settings") }
                 }
         }
     }

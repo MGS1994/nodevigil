@@ -1,0 +1,5 @@
+• Optional Kernel Byte Counters mode: switch between ntopng, Kernel Counters (iptables + Pi-hole DHCP, zero extra RAM), or Off in Settings → Integrations → LAN Monitor.
+• New Device Joined webhook alert when a never-seen-before MAC appears on your LAN (toggleable in Settings → Alerts & Webhooks).
+• Tap any LAN device to view its 14-day Download/Upload bar chart, IP/MAC, last seen time, and set a custom nickname.
+• ISP Billing Cycle start day (1–28) with one-time 80% and 95% data-cap webhook alerts.
+• Removed [skip ci] from automated signature commits (loop-guarded by bot actor) so tag pushes auto-trigger releases.

@@ -466,7 +466,9 @@ internal fun LazyListScope.overviewTabItems(
                                     val u = uiState.networkUsage
                                     var showCapDialog by remember { mutableStateOf(false) }
                                     var showDetailDialog by remember { mutableStateOf(false) }
+                                    var selectedLanDevice by remember { mutableStateOf<io.github.mgs1994.nodevigil.data.model.NetworkDeviceInfo?>(null) }
                                     var capInput by remember(u.capGb) { mutableStateOf(if (u.capGb > 0) u.capGb.toInt().toString() else "") }
+                                    var cycleDayInput by remember(u.cycleStartDay) { mutableStateOf(u.cycleStartDay.coerceIn(1, 28).toString()) }
                                     androidx.compose.material3.Surface(
                                         color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedCardBg,
                                         shape = RoundedCornerShape(20.dp),
@@ -574,19 +576,34 @@ internal fun LazyListScope.overviewTabItems(
                                     if (showCapDialog) {
                                         androidx.compose.material3.AlertDialog(
                                             onDismissRequest = { showCapDialog = false },
-                                            title = { Text("Monthly ISP Data Cap") },
+                                            title = { Text("Data Cap & Billing Cycle") },
                                             text = {
-                                                androidx.compose.material3.OutlinedTextField(
-                                                    value = capInput,
-                                                    onValueChange = { capInput = it },
-                                                    label = { Text("Cap (GB, 0 to clear)") },
-                                                    singleLine = true,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
+                                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                    androidx.compose.material3.OutlinedTextField(
+                                                        value = capInput,
+                                                        onValueChange = { capInput = it },
+                                                        label = { Text("Cap (GB, 0 to clear)") },
+                                                        singleLine = true,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                    androidx.compose.material3.OutlinedTextField(
+                                                        value = cycleDayInput,
+                                                        onValueChange = { cycleDayInput = it.filter { ch -> ch.isDigit() }.take(2) },
+                                                        label = { Text("Billing Cycle Start Day (1–28)") },
+                                                        singleLine = true,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                    Text(
+                                                        "Alerts fire via webhook once per cycle at 80% and 95%.",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
                                             },
                                             confirmButton = {
                                                 Button(onClick = {
-                                                    viewModel.saveNetworkUsageCap(capInput.toDoubleOrNull() ?: 0.0)
+                                                    val csd = (cycleDayInput.toIntOrNull() ?: 1).coerceIn(1, 28)
+                                                    viewModel.saveNetworkUsageCap(capInput.toDoubleOrNull() ?: 0.0, csd)
                                                     showCapDialog = false
                                                 }) { Text("Save") }
                                             },
@@ -672,10 +689,11 @@ internal fun LazyListScope.overviewTabItems(
                                                         modifier = Modifier.fillMaxWidth(),
                                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                     ) {
+                                                        val cycleLabel = if (u.cycleStartDay > 1) "Cycle" else "Month"
                                                         listOf(
                                                             "Today" to kpiToday,
                                                             "7 Days" to kpi7d,
-                                                            "Month" to kpiMonth
+                                                            cycleLabel to kpiMonth
                                                         ).forEach { (lbl, v) ->
                                                             androidx.compose.material3.Surface(
                                                                 color = androidx.compose.ui.graphics.Color(0xFF121A2B),
@@ -692,6 +710,13 @@ internal fun LazyListScope.overviewTabItems(
                                                                 }
                                                             }
                                                         }
+                                                    }
+                                                    if (u.cycleStart.isNotBlank() && u.cycleEnd.isNotBlank()) {
+                                                        Text(
+                                                            "Cycle: ${u.cycleStart} → ${u.cycleEnd} (starts day ${u.cycleStartDay})",
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
                                                     }
                                                     // Legend row
                                                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -767,10 +792,17 @@ internal fun LazyListScope.overviewTabItems(
                                                                         val remF = (1f - rxF - txF).coerceAtLeast(0f)
                                                                         val liveMbps = d.rxMbps + d.txMbps
                                                                         val liveTag = if (liveMbps >= 0.1f) String.format(Locale.US, " • %.1f Mbps", liveMbps) else ""
-                                                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                                        Column(
+                                                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                                            modifier = Modifier
+                                                                                .fillMaxWidth()
+                                                                                .clip(RoundedCornerShape(8.dp))
+                                                                                .clickable { selectedLanDevice = d }
+                                                                                .padding(vertical = 2.dp)
+                                                                        ) {
                                                                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                                                Text((if (d.active) "● " else "○ ") + d.hostname.ifBlank { d.ip }, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                                                                Text(formatLanBytes(d.totalBytes) + liveTag, style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                                Text((if (d.active) "● " else "○ ") + d.alias.ifBlank { d.hostname.ifBlank { d.ip } }, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                                                                Text(formatLanBytes(d.totalBytes) + liveTag + " ›", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                                             }
                                                                             Row(
                                                                                 modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(androidx.compose.ui.graphics.Color(0xFF1D2638)),
@@ -789,6 +821,13 @@ internal fun LazyListScope.overviewTabItems(
                                                 }
                                             }
                                         }
+                                    }
+                                    selectedLanDevice?.let { dev ->
+                                        LanDeviceDetailDialog(
+                                            device = dev,
+                                            viewModel = viewModel,
+                                            onDismiss = { selectedLanDevice = null }
+                                        )
                                     }
                                 }
                                 "kuma" -> {
@@ -932,6 +971,13 @@ internal fun LazyListScope.overviewTabItems(
                                 "lan_devices" -> {
                                     val lan = uiState.lanDevicesStatus
                                     var showNtopCfg by remember { mutableStateOf(false) }
+                                    var selectedCardDevice by remember { mutableStateOf<io.github.mgs1994.nodevigil.data.model.NetworkDeviceInfo?>(null) }
+                                    var lanModeIn by remember(lan.lanSource) {
+                                        mutableStateOf(lan.lanSource.ifBlank { if (lan.ntopngUrl.isNotBlank()) "ntopng" else "off" })
+                                    }
+                                    var kIfaceIn by remember(lan.kernelIface, lan.defaultIface) {
+                                        mutableStateOf(lan.kernelIface.ifBlank { lan.defaultIface })
+                                    }
                                     var ntopUrlIn by remember(lan.ntopngUrl) { mutableStateOf(lan.ntopngUrl) }
                                     var ntopIfidIn by remember(lan.ifid) { mutableStateOf(lan.ifid.toString()) }
                                     var ntopTokIn by remember { mutableStateOf("") }
@@ -959,7 +1005,7 @@ internal fun LazyListScope.overviewTabItems(
                                                 Text(lan.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                             } else if (lan.devices.isEmpty()) {
                                                 Text(
-                                                    if (lan.configured) "No active LAN devices reported yet." else "Tap Configure to connect ntopng + Pi-hole DHCP.",
+                                                    if (lan.configured) "No active LAN devices reported yet." else "Tap Configure to choose ntopng or Kernel Counters.",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -974,14 +1020,21 @@ internal fun LazyListScope.overviewTabItems(
                                                     val txF = (d.txBytes / maxDev).toFloat().coerceIn(0f, 1f)
                                                     val liveMbps = d.rxMbps + d.txMbps
                                                     val liveTag = if (liveMbps >= 0.1f) String.format(Locale.US, " • %.1f Mbps", liveMbps) else ""
-                                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                    Column(
+                                                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .clickable { selectedCardDevice = d }
+                                                            .padding(vertical = 2.dp)
+                                                    ) {
                                                         Row(
                                                             modifier = Modifier.fillMaxWidth(),
                                                             horizontalArrangement = Arrangement.SpaceBetween,
                                                             verticalAlignment = Alignment.CenterVertically
                                                         ) {
                                                             Text(
-                                                                text = (if (d.active) "● " else "○ ") + d.hostname.ifBlank { d.ip },
+                                                                text = (if (d.active) "● " else "○ ") + d.alias.ifBlank { d.hostname.ifBlank { d.ip } },
                                                                 style = MaterialTheme.typography.bodySmall,
                                                                 fontWeight = FontWeight.Medium,
                                                                 maxLines = 1,
@@ -989,7 +1042,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                 modifier = Modifier.weight(1f)
                                                             )
                                                             Text(
-                                                                text = formatLanBytes(d.totalBytes) + liveTag,
+                                                                text = formatLanBytes(d.totalBytes) + liveTag + " ›",
                                                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                                             )
@@ -1028,53 +1081,94 @@ internal fun LazyListScope.overviewTabItems(
                                             }
                                         }
                                     }
+                                    selectedCardDevice?.let { dev ->
+                                        LanDeviceDetailDialog(
+                                            device = dev,
+                                            viewModel = viewModel,
+                                            onDismiss = { selectedCardDevice = null }
+                                        )
+                                    }
                                     if (showNtopCfg) {
                                         androidx.compose.material3.AlertDialog(
                                             onDismissRequest = { showNtopCfg = false },
-                                            title = { Text("ntopng LAN Devices") },
+                                            title = { Text("LAN Monitor") },
                                             text = {
                                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    Text(
-                                                        "Connect ntopng for real-time LAN throughput & per-device usage (Pi-hole DHCP hostnames auto-applied).",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                    androidx.compose.material3.OutlinedTextField(
-                                                        value = ntopUrlIn,
-                                                        onValueChange = { ntopUrlIn = it },
-                                                        label = { Text("ntopng URL") },
-                                                        placeholder = { Text("http://127.0.0.1:3000") },
-                                                        singleLine = true,
-                                                        modifier = Modifier.fillMaxWidth()
-                                                    )
-                                                    androidx.compose.material3.OutlinedTextField(
-                                                        value = ntopIfidIn,
-                                                        onValueChange = { ntopIfidIn = it },
-                                                        label = { Text("Interface ID (ifid)") },
-                                                        singleLine = true,
-                                                        modifier = Modifier.fillMaxWidth()
-                                                    )
-                                                    androidx.compose.material3.OutlinedTextField(
-                                                        value = ntopTokIn,
-                                                        onValueChange = { ntopTokIn = it },
-                                                        label = { Text(if (lan.hasToken) "API Token (saved — blank keeps)" else "API Token (recommended)") },
-                                                        singleLine = true,
-                                                        modifier = Modifier.fillMaxWidth()
-                                                    )
-                                                    androidx.compose.material3.OutlinedTextField(
-                                                        value = ntopUserIn,
-                                                        onValueChange = { ntopUserIn = it },
-                                                        label = { Text("Username (optional)") },
-                                                        singleLine = true,
-                                                        modifier = Modifier.fillMaxWidth()
-                                                    )
-                                                    androidx.compose.material3.OutlinedTextField(
-                                                        value = ntopPassIn,
-                                                        onValueChange = { ntopPassIn = it },
-                                                        label = { Text(if (lan.hasPassword) "Password (saved — blank keeps)" else "Password (optional)") },
-                                                        singleLine = true,
-                                                        modifier = Modifier.fillMaxWidth()
-                                                    )
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        listOf("ntopng" to "ntopng", "kernel" to "Kernel", "off" to "Off").forEach { (k, lbl) ->
+                                                            FilterChip(
+                                                                selected = lanModeIn == k,
+                                                                onClick = { lanModeIn = k },
+                                                                label = { Text(lbl) },
+                                                                modifier = Modifier.weight(1f)
+                                                            )
+                                                        }
+                                                    }
+                                                    when (lanModeIn) {
+                                                        "ntopng" -> {
+                                                            androidx.compose.material3.OutlinedTextField(
+                                                                value = ntopUrlIn,
+                                                                onValueChange = { ntopUrlIn = it },
+                                                                label = { Text("ntopng URL") },
+                                                                placeholder = { Text("http://127.0.0.1:3000") },
+                                                                singleLine = true,
+                                                                modifier = Modifier.fillMaxWidth()
+                                                            )
+                                                            androidx.compose.material3.OutlinedTextField(
+                                                                value = ntopIfidIn,
+                                                                onValueChange = { ntopIfidIn = it },
+                                                                label = { Text("Interface ID (ifid)") },
+                                                                singleLine = true,
+                                                                modifier = Modifier.fillMaxWidth()
+                                                            )
+                                                            androidx.compose.material3.OutlinedTextField(
+                                                                value = ntopTokIn,
+                                                                onValueChange = { ntopTokIn = it },
+                                                                label = { Text(if (lan.hasToken) "API Token (saved — blank keeps)" else "API Token (recommended)") },
+                                                                singleLine = true,
+                                                                modifier = Modifier.fillMaxWidth()
+                                                            )
+                                                            androidx.compose.material3.OutlinedTextField(
+                                                                value = ntopUserIn,
+                                                                onValueChange = { ntopUserIn = it },
+                                                                label = { Text("Username (optional)") },
+                                                                singleLine = true,
+                                                                modifier = Modifier.fillMaxWidth()
+                                                            )
+                                                            androidx.compose.material3.OutlinedTextField(
+                                                                value = ntopPassIn,
+                                                                onValueChange = { ntopPassIn = it },
+                                                                label = { Text(if (lan.hasPassword) "Password (saved — blank keeps)" else "Password (optional)") },
+                                                                singleLine = true,
+                                                                modifier = Modifier.fillMaxWidth()
+                                                            )
+                                                        }
+                                                        "kernel" -> {
+                                                            Text(
+                                                                "Lightweight Linux iptables counters + Pi-hole DHCP names.",
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                            androidx.compose.material3.OutlinedTextField(
+                                                                value = kIfaceIn,
+                                                                onValueChange = { kIfaceIn = it },
+                                                                label = { Text("Interface (auto if blank)") },
+                                                                placeholder = { Text(lan.defaultIface.ifBlank { "eno1" }) },
+                                                                singleLine = true,
+                                                                modifier = Modifier.fillMaxWidth()
+                                                            )
+                                                        }
+                                                        else -> {
+                                                            Text(
+                                                                "LAN device tracking disabled.",
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             },
                                             confirmButton = {
@@ -1084,7 +1178,9 @@ internal fun LazyListScope.overviewTabItems(
                                                         ifid = ntopIfidIn.toIntOrNull() ?: 0,
                                                         token = ntopTokIn.trim().ifBlank { null },
                                                         user = ntopUserIn.trim(),
-                                                        password = ntopPassIn.trim().ifBlank { null }
+                                                        password = ntopPassIn.trim().ifBlank { null },
+                                                        lanSource = lanModeIn,
+                                                        kernelIface = kIfaceIn.trim()
                                                     )
                                                     showNtopCfg = false
                                                 }) { Text("Save") }
@@ -1092,9 +1188,9 @@ internal fun LazyListScope.overviewTabItems(
                                             dismissButton = {
                                                 Row {
                                                     TextButton(onClick = {
-                                                        viewModel.saveNtopngConfig("", 0, "", "", "")
+                                                        viewModel.saveNtopngConfig("", 0, "", "", "", "off", "")
                                                         showNtopCfg = false
-                                                    }) { Text("Clear") }
+                                                    }) { Text("Turn Off") }
                                                     TextButton(onClick = { showNtopCfg = false }) { Text("Cancel") }
                                                 }
                                             }
@@ -1330,5 +1426,245 @@ private fun formatLanBytes(bytes: Long): String {
         b >= 1024.0 -> String.format(Locale.US, "%.0f KB", b / 1024.0)
         b > 0.0 -> String.format(Locale.US, "%.0f B", b)
         else -> "0 KB"
+    }
+}
+
+@Composable
+private fun LanDeviceDetailDialog(
+    device: io.github.mgs1994.nodevigil.data.model.NetworkDeviceInfo,
+    viewModel: ServerMonitorViewModel,
+    onDismiss: () -> Unit
+) {
+    val sky = androidx.compose.ui.graphics.Color(0xFF38BDF8)
+    val indigo = androidx.compose.ui.graphics.Color(0xFF818CF8)
+    val devKey = device.mac.ifBlank { device.ip }.lowercase()
+    var history by remember(devKey) { mutableStateOf<io.github.mgs1994.nodevigil.data.model.LanDeviceHistory?>(null) }
+    var loading by remember(devKey) { mutableStateOf(true) }
+    var aliasInput by remember(devKey, device.alias) { mutableStateOf(device.alias) }
+    var saving by remember { mutableStateOf(false) }
+
+    LaunchedEffect(devKey) {
+        loading = true
+        viewModel.fetchLanDeviceHistory(devKey, 14) { hist ->
+            history = hist
+            if (hist != null && aliasInput.isBlank() && hist.alias.isNotBlank()) {
+                aliasInput = hist.alias
+            }
+            loading = false
+        }
+    }
+
+    val lastSeenText = remember(history?.lastSeenMs, device.lastSeenMs) {
+        val ms = maxOf(history?.lastSeenMs ?: 0L, device.lastSeenMs)
+        if (ms > 0L) {
+            java.text.SimpleDateFormat("MMM d, HH:mm", Locale.US).format(java.util.Date(ms))
+        } else "—"
+    }
+
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        androidx.compose.material3.Surface(
+            color = androidx.compose.ui.graphics.Color(0xFF0A0F1B),
+            shape = RoundedCornerShape(24.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1F94A3B8)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            device.alias.ifBlank { device.hostname.ifBlank { device.ip } },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = androidx.compose.ui.graphics.Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            listOfNotNull(
+                                device.ip.takeIf { it.isNotBlank() },
+                                device.mac.takeIf { it.isNotBlank() }?.uppercase()
+                            ).joinToString(" • "),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = onDismiss) { Text("Close") }
+                }
+
+                // Meta pills
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        "Total" to formatLanBytes(device.totalBytes),
+                        "Last Seen" to lastSeenText
+                    ).forEach { (lbl, valTxt) ->
+                        androidx.compose.material3.Surface(
+                            color = androidx.compose.ui.graphics.Color(0xFF121A2B),
+                            shape = RoundedCornerShape(12.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1A94A3B8)),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                                Text(lbl, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(valTxt, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+
+                // Nickname editor
+                androidx.compose.material3.Surface(
+                    color = androidx.compose.ui.graphics.Color(0xFF101624),
+                    shape = RoundedCornerShape(14.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1A94A3B8)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = aliasInput,
+                            onValueChange = { aliasInput = it.take(48) },
+                            label = { Text("Custom Nickname") },
+                            placeholder = { Text("e.g. Living Room TV") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            TextButton(
+                                enabled = !saving,
+                                onClick = {
+                                    saving = true
+                                    aliasInput = ""
+                                    viewModel.saveLanDeviceAlias(devKey, "") {
+                                        saving = false
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Clear") }
+                            Button(
+                                enabled = !saving,
+                                onClick = {
+                                    saving = true
+                                    viewModel.saveLanDeviceAlias(devKey, aliasInput.trim()) {
+                                        saving = false
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text(if (saving) "Saving…" else "Save Name") }
+                        }
+                    }
+                }
+
+                // 14-day Download/Upload bar chart
+                androidx.compose.material3.Surface(
+                    color = androidx.compose.ui.graphics.Color(0xFF101624),
+                    shape = RoundedCornerShape(14.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1A94A3B8)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("14-Day History", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("● DL", style = MaterialTheme.typography.labelSmall, color = sky)
+                                Text("● UL", style = MaterialTheme.typography.labelSmall, color = indigo)
+                            }
+                        }
+                        if (loading) {
+                            Text("Loading…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            val dayMap = (history?.daily ?: emptyList()).associateBy { it.day }
+                            val cal = java.util.Calendar.getInstance()
+                            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                            val slots = (13 downTo 0).map { offset ->
+                                val c = cal.clone() as java.util.Calendar
+                                c.add(java.util.Calendar.DAY_OF_YEAR, -offset)
+                                val k = fmt.format(c.time)
+                                dayMap[k] ?: io.github.mgs1994.nodevigil.data.model.LanDeviceDailyUsage(k, 0L, 0L)
+                            }
+                            val maxB = slots.maxOf { it.rxBytes + it.txBytes }.coerceAtLeast(1L).toDouble()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(78.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.Bottom
+                            ) {
+                                slots.forEach { d ->
+                                    val totFrac = ((d.rxBytes + d.txBytes) / maxB).toFloat().coerceIn(0f, 1f)
+                                    val rxRatio = if (d.rxBytes + d.txBytes > 0L) (d.rxBytes.toFloat() / (d.rxBytes + d.txBytes).toFloat()) else 0.5f
+                                    androidx.compose.foundation.layout.Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(androidx.compose.ui.graphics.Color(0xFF1D2638)),
+                                        contentAlignment = Alignment.BottomCenter
+                                    ) {
+                                        if (totFrac > 0f) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .fillMaxHeight(totFrac.coerceAtLeast(0.06f))
+                                            ) {
+                                                val txR = (1f - rxRatio).coerceAtLeast(0f)
+                                                if (txR > 0.01f) {
+                                                    androidx.compose.foundation.layout.Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .weight(txR)
+                                                            .background(indigo)
+                                                    )
+                                                }
+                                                if (rxRatio > 0.01f) {
+                                                    androidx.compose.foundation.layout.Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .weight(rxRatio)
+                                                            .background(sky)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(slots.first().day.takeLast(5), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(slots.last().day.takeLast(5), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

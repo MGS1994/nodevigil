@@ -2,6 +2,14 @@
 
 All notable changes to **NodeVigil** (formerly **Server Monitor**) are documented here.
 
+## [5.1.3] - 2026-12-29
+### Added & Improved
+- **Optional Kernel Byte Counters Mode (`server_agent.py` `v5.1.3`, Android, `:8085`)**: Added a 3-way **`ntopng` | `Kernel` | `Off`** selector inside **Settings → Integrations → LAN Monitor** and the **Network Devices** Configure modal. Kernel mode uses lightweight Linux `iptables` (`NODEVIGIL_LAN`) counters + Pi-hole DHCP names with zero extra RAM, shows `ip_forward` / `iptables` status pills with a 1-tap setup command copy button, and reuses `lan_device_data_usage_daily`.
+- **New Device Joined Alert (`server_agent.py`, Android)**: Added `known_lan_devices` tracking (silently seeds on first poll) and fires existing webhooks (`ntfy` / Telegram / Discord / Gotify) whenever a never-seen-before MAC joins the LAN. Toggleable via **New Device Joined Alert** in **Settings → Alerts & Webhooks**.
+- **Per-Device 14-Day History & Custom Nicknames (`server_agent.py`, Android, `:8085`)**: Tapping any LAN device row opens an Obsidian **Device Detail** dialog with IP, MAC, Last Seen, a **Custom Nickname** editor (overrides both `ntopng` and Pi-hole DHCP names), and a 14-day stacked Download/Upload bar chart.
+- **ISP Billing Cycle Start Day & 80% / 95% Cap Alerts (`server_agent.py`, Android, `:8085`)**: Configure your billing cycle start day (`1–28`) in **Set Limit** alongside your monthly GB cap. Totals and cycle labels reflect the active billing period, and webhook warnings fire once per cycle at **80%** and **95%**.
+- **CI Auto-Release Tag Fix (`.github/workflows/ci-release.yml`)**: Removed `[skip ci]` from the bot's `chore: update server_agent.py.sig` commit and guarded `test-and-build` with `github.actor != 'github-actions[bot]'` so tag pushes on signed `main` commits automatically trigger releases without looping.
+
 ## [5.1.2] - 2026-12-29
 ### Added & Fixed
 - **SQLite Daily Persistence for LAN Devices (`server_agent.py` `v5.1.2`)**: Added `lan_device_data_usage_daily` table (90-day retention, keyed by `(day, device_key)` using server local timezone e.g. IST) with restart-safe 60s delta recording and background polling so idle devices stay visible and totals survive `ntopng` restarts.

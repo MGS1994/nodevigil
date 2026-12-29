@@ -888,17 +888,21 @@ class HttpServerRepository(
                 monthTxGb = o.optDouble("monthTxGb", 0.0),
                 monthTotalGb = o.optDouble("monthTotalGb", 0.0),
                 capGb = o.optDouble("capGb", 0.0),
+                cycleStartDay = o.optInt("cycleStartDay", 1).coerceIn(1, 28),
+                cycleStart = o.optString("cycleStart", ""),
+                cycleEnd = o.optString("cycleEnd", ""),
                 daily = daily,
                 services = svcs
             )
         }
     }
 
-    override suspend fun saveNetworkUsageCap(capGb: Double): Result<Double> = withContext(Dispatchers.IO) {
+    override suspend fun saveNetworkUsageCap(capGb: Double, cycleStartDay: Int?): Result<Pair<Double, Int>> = withContext(Dispatchers.IO) {
         runCatching {
-            val body = JSONObject().put("capGb", capGb).toString()
-            val o = requestJson("POST", "$baseUrl/api/network/usage/config", readTimeoutSec = 8, jsonBody = body)
-            o.optDouble("capGb", capGb)
+            val obj = JSONObject().put("capGb", capGb)
+            if (cycleStartDay != null) obj.put("cycleStartDay", cycleStartDay.coerceIn(1, 28))
+            val o = requestJson("POST", "$baseUrl/api/network/usage/config", readTimeoutSec = 8, jsonBody = obj.toString())
+            o.optDouble("capGb", capGb) to o.optInt("cycleStartDay", cycleStartDay ?: 1).coerceIn(1, 28)
         }
     }
 
@@ -958,6 +962,7 @@ class HttpServerRepository(
                             ip = d.optString("ip", ""),
                             mac = d.optString("mac", ""),
                             hostname = d.optString("hostname", d.optString("ip", "")),
+                            alias = d.optString("alias", ""),
                             rxBytes = rxBytes,
                             txBytes = txBytes,
                             totalBytes = totalBytes,
@@ -976,9 +981,19 @@ class HttpServerRepository(
                     )
                 }
             }
+            val rawUrl = o.optString("ntopngUrl", "")
+            val lanSource = o.optString("lanSource", "").ifBlank { if (rawUrl.isNotBlank()) "ntopng" else "off" }
             io.github.mgs1994.nodevigil.data.model.NetworkDevicesStatus(
                 configured = o.optBoolean("configured", false),
-                ntopngUrl = o.optString("ntopngUrl", ""),
+                lanSource = lanSource,
+                kernelIface = o.optString("kernelIface", ""),
+                defaultIface = o.optString("defaultIface", ""),
+                kernelIpForward = o.optBoolean("kernelIpForward", false),
+                kernelIptablesOk = o.optBoolean("kernelIptablesOk", false),
+                cycleStartDay = o.optInt("cycleStartDay", 1).coerceIn(1, 28),
+                cycleStart = o.optString("cycleStart", ""),
+                cycleEnd = o.optString("cycleEnd", ""),
+                ntopngUrl = rawUrl,
                 ifid = o.optInt("ifid", 0),
                 ntopngUser = o.optString("ntopngUser", ""),
                 hasToken = o.optBoolean("hasToken", false),
@@ -997,12 +1012,56 @@ class HttpServerRepository(
         }
     }
 
+    override suspend fun fetchLanDeviceHistory(
+        deviceKey: String,
+        days: Int
+    ): Result<io.github.mgs1994.nodevigil.data.model.LanDeviceHistory> = withContext(Dispatchers.IO) {
+        runCatching {
+            val enc = java.net.URLEncoder.encode(deviceKey, "UTF-8")
+            val o = requestJson("GET", "$baseUrl/api/network/devices/$enc/history?days=$days", readTimeoutSec = 10)
+            val arr = o.optJSONArray("daily") ?: JSONArray()
+            val daily = buildList {
+                for (i in 0 until arr.length()) {
+                    val d = arr.optJSONObject(i) ?: continue
+                    add(
+                        io.github.mgs1994.nodevigil.data.model.LanDeviceDailyUsage(
+                            day = d.optString("day", ""),
+                            rxBytes = d.optLong("rxBytes", 0L),
+                            txBytes = d.optLong("txBytes", 0L)
+                        )
+                    )
+                }
+            }
+            io.github.mgs1994.nodevigil.data.model.LanDeviceHistory(
+                deviceKey = o.optString("deviceKey", deviceKey),
+                ip = o.optString("ip", ""),
+                mac = o.optString("mac", ""),
+                hostname = o.optString("hostname", deviceKey),
+                alias = o.optString("alias", ""),
+                firstSeenMs = o.optLong("firstSeenMs", 0L),
+                lastSeenMs = o.optLong("lastSeenMs", 0L),
+                daily = daily
+            )
+        }
+    }
+
+    override suspend fun saveLanDeviceAlias(deviceKey: String, alias: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val enc = java.net.URLEncoder.encode(deviceKey, "UTF-8")
+            val body = JSONObject().put("alias", alias.trim()).toString()
+            val o = requestJson("POST", "$baseUrl/api/network/devices/$enc/alias", readTimeoutSec = 8, jsonBody = body)
+            o.optString("alias", alias.trim())
+        }
+    }
+
     override suspend fun saveNtopngConfig(
         ntopngUrl: String,
         ifid: Int,
         ntopngToken: String?,
         ntopngUser: String?,
-        ntopngPassword: String?
+        ntopngPassword: String?,
+        lanSource: String?,
+        kernelIface: String?
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val obj = JSONObject()
@@ -1011,6 +1070,8 @@ class HttpServerRepository(
             if (ntopngToken != null) obj.put("ntopngToken", ntopngToken)
             if (ntopngUser != null) obj.put("ntopngUser", ntopngUser)
             if (ntopngPassword != null) obj.put("ntopngPassword", ntopngPassword)
+            if (lanSource != null) obj.put("lanSource", lanSource)
+            if (kernelIface != null) obj.put("kernelIface", kernelIface)
             requestJson("POST", "$baseUrl/api/ntopng/config", readTimeoutSec = 8, jsonBody = obj.toString())
             Unit
         }
@@ -1099,7 +1160,8 @@ class HttpServerRepository(
                 memThreshold = json.optInt("memThreshold", 92),
                 diskThreshold = json.optInt("diskThreshold", 90),
                 notifyUpdates = json.optBoolean("notifyUpdates", false),
-                notifyBackupFailure = json.optBoolean("notifyBackupFailure", true)
+                notifyBackupFailure = json.optBoolean("notifyBackupFailure", true),
+                notifyNewDevice = json.optBoolean("notifyNewDevice", true)
             )
         }
     }
@@ -1115,6 +1177,7 @@ class HttpServerRepository(
                 put("diskThreshold", config.diskThreshold)
                 put("notifyUpdates", config.notifyUpdates)
                 put("notifyBackupFailure", config.notifyBackupFailure)
+                put("notifyNewDevice", config.notifyNewDevice)
             }.toString()
             val json = requestJson("POST", "$baseUrl/api/webhooks/config", readTimeoutSec = 8, jsonBody = body)
             io.github.mgs1994.nodevigil.data.model.WebhookConfigInfo(
@@ -1123,7 +1186,8 @@ class HttpServerRepository(
                 memThreshold = json.optInt("memThreshold", config.memThreshold),
                 diskThreshold = json.optInt("diskThreshold", config.diskThreshold),
                 notifyUpdates = json.optBoolean("notifyUpdates", config.notifyUpdates),
-                notifyBackupFailure = json.optBoolean("notifyBackupFailure", config.notifyBackupFailure)
+                notifyBackupFailure = json.optBoolean("notifyBackupFailure", config.notifyBackupFailure),
+                notifyNewDevice = json.optBoolean("notifyNewDevice", config.notifyNewDevice)
             )
         }
     }
