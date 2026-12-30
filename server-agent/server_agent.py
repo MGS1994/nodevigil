@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "5.1.9.beta"
+AGENT_VERSION = "5.1.10.beta"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -5270,9 +5270,11 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
   .svc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(310px,1fr)); gap:10px; }
   .svc { padding:14px; display:flex; flex-direction:column; gap:10px; }
   .app-badge {
-    width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center;
-    font-weight:700; font-size:13px; flex-shrink:0; border:1px solid rgba(16,185,129,.4); background:rgba(16,185,129,.12);
+    width:38px; height:38px; border-radius:11px; display:flex; align-items:center; justify-content:center;
+    font-weight:700; font-size:12.5px; flex-shrink:0; border:1px solid rgba(148,163,184,.18); background:rgba(15,23,42,.85);
+    overflow:hidden; position:relative;
   }
+  .app-badge img { width:26px; height:26px; object-fit:contain; display:block; }
   .app-badge.off { border-color:rgba(239,68,68,.4); background:rgba(239,68,68,.12); }
   .logs-box {
     background:#04060B; border:1px solid var(--border); border-radius:12px; padding:14px;
@@ -6084,17 +6086,23 @@ function renderLanDevices(lan) {
   }
   const maxTot = Math.max(1, ...devs.map(d => Number(d.totalBytes != null ? d.totalBytes : (d.totalGb || 0) * 1073741824)));
   if (el) {
-    el.innerHTML = devs.slice(0, 10).map(d => {
+    const activeDevs = devs.filter(d => d.active || (Number(d.rxMbps||0) + Number(d.txMbps||0)) > 0.05);
+    const idleCount = Math.max(0, devs.length - activeDevs.length);
+    const aMax = Math.max(1, ...activeDevs.map(d => Number(d.totalBytes != null ? d.totalBytes : (d.totalGb || 0) * 1073741824)));
+    let rowsHtml = activeDevs.slice(0, 10).map(d => {
       const rxB = Number(d.rxBytes != null ? d.rxBytes : (d.rxGb||0) * 1073741824);
       const txB = Number(d.txBytes != null ? d.txBytes : (d.txGb||0) * 1073741824);
       const totB = Number(d.totalBytes != null ? d.totalBytes : (rxB + txB));
-      const rxP = Math.round((rxB / maxTot) * 100);
-      const txP = Math.round((txB / maxTot) * 100);
-      const dot = d.active ? 'var(--green)' : '#64748B';
+      const rxP = Math.round((rxB / aMax) * 100);
+      const txP = Math.round((txB / aMax) * 100);
       const speed = (d.rxMbps + d.txMbps) > 0.05 ? ` • ${(d.rxMbps+d.txMbps).toFixed(1)} Mbps` : '';
       const dk = encodeURIComponent(d.mac || d.ip || '');
-      return `<div class="hair-row" style="cursor:pointer;" onclick="openDeviceModal(decodeURIComponent('${dk}'))"><div class="row"><div class="row-l" style="min-width:0;flex-wrap:nowrap;gap:7px;"><span class="dot" style="width:6px;height:6px;background:${dot};"></span><strong style="color:var(--text);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(d.hostname || d.ip)}</strong>${d.ip && d.hostname ? `<span class="sub" style="margin:0;font-family:ui-monospace,monospace;font-size:10.5px;">${esc(d.ip)}</span>` : ''}</div><span style="font-family:ui-monospace,monospace;font-size:11.5px;color:var(--text);white-space:nowrap;">${fmtDevBytes(totB, true)}${speed ? `<span style="color:var(--cyan);font-size:10.5px;">${speed}</span>` : ''}</span></div><div style="display:flex;height:4px;border-radius:4px;overflow:hidden;background:rgba(148,163,184,.12);margin-top:6px;gap:1px;"><div style="width:${rxP}%;background:#38BDF8;"></div><div style="width:${txP}%;background:#818CF8;"></div></div></div>`;
-    }).join('') || '<div class="hair-row">No active LAN devices reported yet.</div>';
+      return `<div class="hair-row" style="cursor:pointer;" onclick="openDeviceModal(decodeURIComponent('${dk}'))"><div class="row"><div class="row-l" style="min-width:0;flex-wrap:nowrap;gap:7px;"><span class="dot" style="width:6px;height:6px;background:var(--green);"></span><strong style="color:var(--text);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(d.hostname || d.ip)}</strong>${d.ip && d.hostname ? `<span class="sub" style="margin:0;font-family:ui-monospace,monospace;font-size:10.5px;">${esc(d.ip)}</span>` : ''}</div><span style="font-family:ui-monospace,monospace;font-size:11.5px;color:var(--text);white-space:nowrap;">${fmtDevBytes(totB, true)}${speed ? `<span style="color:var(--cyan);font-size:10.5px;">${speed}</span>` : ''}</span></div><div style="display:flex;height:4px;border-radius:4px;overflow:hidden;background:rgba(148,163,184,.12);margin-top:6px;gap:1px;"><div style="width:${rxP}%;background:#38BDF8;"></div><div style="width:${txP}%;background:#818CF8;"></div></div></div>`;
+    }).join('') || '<div class="hair-row">No active devices right now.</div>';
+    if (idleCount > 0) {
+      rowsHtml += `<div class="hair-row" style="text-align:center;cursor:pointer;color:var(--cyan);font-size:11.5px;" onclick="usageTab='lan';openUsageModal();">${idleCount} idle hidden • View all in Data Usage ›</div>`;
+    }
+    el.innerHTML = rowsHtml;
   }
   if (netSrc === 'lan' && histRange === 'live') {
     const rx = Number(lan.rxMbps || 0), tx = Number(lan.txMbps || 0);
@@ -6369,6 +6377,38 @@ async function stackAct(proj, act) {
   }
   await refreshAll();
 }
+const SVC_ICON_SLUGS = [
+  ['jellyseerr','jellyseerr'],['overseerr','overseerr'],['jellyfin','jellyfin'],
+  ['qbittorrent','qbittorrent'],['prowlarr','prowlarr'],['sonarr','sonarr'],
+  ['radarr','radarr'],['bazarr','bazarr'],['lidarr','lidarr'],['tautulli','tautulli'],
+  ['pi-hole','pi-hole'],['pihole','pi-hole'],['adguard','adguard-home'],
+  ['nginx-proxy','nginx-proxy-manager'],['npm','nginx-proxy-manager'],['nginx','nginx'],
+  ['mariadb','mariadb'],['mysql','mysql'],['postgres','postgresql'],['redis','redis'],
+  ['mongodb','mongodb'],['uptime-kuma','uptime-kuma'],['kuma','uptime-kuma'],
+  ['portainer','portainer'],['grafana','grafana'],['prometheus','prometheus'],
+  ['nextcloud','nextcloud'],['immich','immich'],['homeassistant','home-assistant'],
+  ['home-assistant','home-assistant'],['vaultwarden','vaultwarden'],['syncthing','syncthing'],
+  ['plex','plex'],['emby','emby'],['navidrome','navidrome'],['caddy','caddy'],
+  ['traefik','traefik'],['wireguard','wireguard'],['tailscale','tailscale'],
+  ['cloudflared','cloudflare'],['homepage','homepage'],['watchtower','watchtower'],
+  ['dozzle','dozzle'],['freshrss','freshrss']
+];
+const SVC_BRAND_COLORS = {
+  jellyfin:'#8B5CF6',sonarr:'#0EA5E9',radarr:'#F59E0B',prowlarr:'#F97316',
+  'pi-hole':'#EF4444',qbittorrent:'#3B82F6',nginx:'#10B981','nginx-proxy-manager':'#06B6D4',
+  mariadb:'#F59E0B',redis:'#DC2626','uptime-kuma':'#10B981',plex:'#EAB308'
+};
+function svcBadgeHtml(s) {
+  const key = ((s.name||'') + ' ' + (s.image||'')).toLowerCase();
+  const initials = esc((s.name||'??').slice(0,2).toUpperCase());
+  const hit = SVC_ICON_SLUGS.find(([k]) => key.includes(k));
+  const slug = hit ? hit[1] : '';
+  const tint = SVC_BRAND_COLORS[slug] || (s.status === 'RUNNING' ? '#10B981' : '#EF4444');
+  const style = `border-color:${tint}55;background:${tint}1A;color:${tint};`;
+  if (!slug) return `<div class="app-badge" style="${style}">${initials}</div>`;
+  const url = `https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/${slug}.svg`;
+  return `<div class="app-badge" style="${style}"><img src="${url}" alt="" loading="lazy" onerror="this.remove();this.parentNode.textContent='${initials}';" /></div>`;
+}
 function renderSvcCard(s, host) {
   const run = s.status === 'RUNNING';
   const webUrl = (run && s.port) ? `http://${host}:${s.port}` : '';
@@ -6378,8 +6418,8 @@ function renderSvcCard(s, host) {
   return `<div class="glass svc">
     <div class="row">
       <div class="row-l" style="min-width:0;flex-wrap:nowrap;">
-        <div class="app-badge ${run?'':'off'}">${initials}</div>
-        <div style="min-width:0;"><strong style="font-size:14.5px;">${esc(s.name)}</strong><div class="sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px;">${esc(s.currentVersion||'latest')} • ${esc(s.uptime)}</div></div>
+        ${svcBadgeHtml(s)}
+        <div style="min-width:0;"><strong style="font-size:14.5px;">${esc(s.name)}</strong><div class="sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px;">${esc(s.currentVersion||'latest')} • ${esc(s.uptime)}${s.composeProject?` • <span style="color:var(--dim);">${esc(s.composeProject)}</span>`:''}</div></div>
       </div>
       <span class="pill ${run?'run':'stop'}">${s.status}</span>
     </div>
@@ -6416,32 +6456,15 @@ function renderServices() {
     return true;
   });
   if (!svcs.length) { document.getElementById('svcList').innerHTML = '<div class="sub">No matching containers.</div>'; return; }
-  const groups = new Map(), standalone = [];
-  svcs.forEach(s => {
-    if (s.composeProject) { if (!groups.has(s.composeProject)) groups.set(s.composeProject, []); groups.get(s.composeProject).push(s); }
-    else standalone.push(s);
+  // Single flat unified grid — no grouping/splitting stack banners
+  const sorted = [...svcs].sort((a, b) => {
+    const ua = a.availableUpdateVersion ? 0 : 1, ub = b.availableUpdateVersion ? 0 : 1;
+    if (ua !== ub) return ua - ub;
+    const ra = a.status === 'RUNNING' ? 0 : 1, rb = b.status === 'RUNNING' ? 0 : 1;
+    if (ra !== rb) return ra - rb;
+    return (a.name || '').localeCompare(b.name || '');
   });
-  let html = '';
-  for (const [proj, members] of groups.entries()) {
-    const collapsed = collapsedStacks.has(proj);
-    const up = members.filter(m => m.status === 'RUNNING').length;
-    const upd = members.filter(m => m.availableUpdateVersion).length;
-    html += `<div class="stack-group">
-      <div class="stack-hdr" onclick="toggleStack('${esc(proj)}')">
-        <div class="row-l"><strong>${collapsed?'▸':'▾'} ${esc(proj)}</strong><span class="pill run">${up}/${members.length} up</span>${upd?`<span class="pill upd">${upd} upd</span>`:''}</div>
-        <div class="row-l" onclick="event.stopPropagation()">
-          <button class="btn ghost" style="padding:4px 9px;font-size:11px;" onclick="viewYaml('${esc(proj)}')">YAML</button>
-          <button class="btn green" style="padding:4px 9px;font-size:11px;" onclick="stackAct('${esc(proj)}','start')">Start</button>
-          <button class="btn ghost" style="padding:4px 9px;font-size:11px;" onclick="stackAct('${esc(proj)}','restart')">Restart</button>
-          <button class="btn red" style="padding:4px 9px;font-size:11px;" onclick="stackAct('${esc(proj)}','stop')">Stop</button>
-          ${upd?`<button class="btn" style="padding:4px 9px;font-size:11px;" onclick="stackAct('${esc(proj)}','update')">Update Stack</button>`:''}
-        </div>
-      </div>
-      ${collapsed ? '' : `<div class="svc-grid">${members.map(m => renderSvcCard(m, host)).join('')}</div>`}
-    </div>`;
-  }
-  if (standalone.length) html += `<div class="svc-grid">${standalone.map(s => renderSvcCard(s, host)).join('')}</div>`;
-  document.getElementById('svcList').innerHTML = html;
+  document.getElementById('svcList').innerHTML = `<div class="svc-grid">${sorted.map(s => renderSvcCard(s, host)).join('')}</div>`;
 }
 async function svcAct(id, act) { await api(`/api/services/${encodeURIComponent(id)}/${act}`, { method:'POST' }); await refreshAll(); }
 async function checkUpdates() { await api('/api/docker/check-updates', { method:'POST' }); await refreshAll(); }

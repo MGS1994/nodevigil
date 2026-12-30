@@ -1416,120 +1416,145 @@ internal fun LazyListScope.overviewTabItems(
                                                     color = lanMuted
                                                 )
                                             } else {
-                                                val sortedDevs = lan.devices.sortedWith(
-                                                    compareByDescending<io.github.mgs1994.nodevigil.data.model.NetworkDeviceInfo> { it.totalBytes }
-                                                        .thenByDescending { it.rxMbps + it.txMbps }
-                                                )
-                                                val maxDev = sortedDevs.maxOf { it.totalBytes }.coerceAtLeast(1L).toDouble()
-                                                val shown = sortedDevs.take(6)
-                                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    shown.forEachIndexed { idx, d ->
-                                                        val rxF = (d.rxBytes / maxDev).toFloat().coerceIn(0f, 1f)
-                                                        val txF = (d.txBytes / maxDev).toFloat().coerceIn(0f, 1f)
-                                                        val remF = (1f - rxF - txF).coerceAtLeast(0f)
-                                                        val liveMbps = d.rxMbps + d.txMbps
-                                                        Column(
-                                                            verticalArrangement = Arrangement.spacedBy(5.dp),
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .clip(RoundedCornerShape(8.dp))
-                                                                .clickable { selectedCardDevice = d }
-                                                                .padding(vertical = 7.dp)
-                                                        ) {
-                                                            Row(
-                                                                modifier = Modifier.fillMaxWidth(),
-                                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                                verticalAlignment = Alignment.CenterVertically
+                                                val activeDevs = lan.devices.filter { it.active }
+                                                val idleCount = (lan.devices.size - activeDevs.size).coerceAtLeast(0)
+                                                if (activeDevs.isEmpty()) {
+                                                    Text(
+                                                        "No active devices right now.",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = lanMuted
+                                                    )
+                                                } else {
+                                                    val sortedDevs = activeDevs.sortedWith(
+                                                        compareByDescending<io.github.mgs1994.nodevigil.data.model.NetworkDeviceInfo> { it.totalBytes }
+                                                            .thenByDescending { it.rxMbps + it.txMbps }
+                                                    )
+                                                    val maxDev = sortedDevs.maxOf { it.totalBytes }.coerceAtLeast(1L).toDouble()
+                                                    val shown = sortedDevs.take(8)
+                                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                        shown.forEachIndexed { idx, d ->
+                                                            val rxF = (d.rxBytes / maxDev).toFloat().coerceIn(0f, 1f)
+                                                            val txF = (d.txBytes / maxDev).toFloat().coerceIn(0f, 1f)
+                                                            val remF = (1f - rxF - txF).coerceAtLeast(0f)
+                                                            val liveMbps = d.rxMbps + d.txMbps
+                                                            Column(
+                                                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .clip(RoundedCornerShape(8.dp))
+                                                                    .clickable { selectedCardDevice = d }
+                                                                    .padding(vertical = 7.dp)
                                                             ) {
                                                                 Row(
-                                                                    modifier = Modifier.weight(1f),
-                                                                    verticalAlignment = Alignment.CenterVertically,
-                                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                                    modifier = Modifier.fillMaxWidth(),
+                                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                                    verticalAlignment = Alignment.CenterVertically
                                                                 ) {
-                                                                    Text(
-                                                                        text = d.alias.ifBlank { d.hostname.ifBlank { d.ip } },
-                                                                        style = MaterialTheme.typography.bodyMedium,
-                                                                        fontWeight = FontWeight.Medium,
-                                                                        color = if (d.active) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0xFF94A3B8),
-                                                                        maxLines = 1,
-                                                                        overflow = TextOverflow.Ellipsis
-                                                                    )
-                                                                    if (d.active) {
+                                                                    Row(
+                                                                        modifier = Modifier.weight(1f),
+                                                                        verticalAlignment = Alignment.CenterVertically,
+                                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                                    ) {
                                                                         Box(
                                                                             modifier = Modifier
                                                                                 .size(6.dp)
                                                                                 .clip(CircleShape)
                                                                                 .background(lanEmerald)
                                                                         )
+                                                                        Text(
+                                                                            text = d.alias.ifBlank { d.hostname.ifBlank { d.ip } },
+                                                                            style = MaterialTheme.typography.bodyMedium,
+                                                                            fontWeight = FontWeight.Medium,
+                                                                            color = androidx.compose.ui.graphics.Color.White,
+                                                                            maxLines = 1,
+                                                                            overflow = TextOverflow.Ellipsis
+                                                                        )
+                                                                    }
+                                                                    Row(
+                                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                                        verticalAlignment = Alignment.CenterVertically
+                                                                    ) {
+                                                                        Text(
+                                                                            text = formatLanBytes(d.totalBytes),
+                                                                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                                                            fontWeight = FontWeight.SemiBold,
+                                                                            color = androidx.compose.ui.graphics.Color.White
+                                                                        )
+                                                                        if (liveMbps >= 0.1f) {
+                                                                            Text(
+                                                                                text = String.format(Locale.US, "↓ %.1f Mbps", liveMbps),
+                                                                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                                                color = lanMuted
+                                                                            )
+                                                                        }
                                                                     }
                                                                 }
                                                                 Row(
-                                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                                    verticalAlignment = Alignment.CenterVertically
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth()
+                                                                        .height(4.dp)
+                                                                        .clip(RoundedCornerShape(50))
+                                                                        .background(lanTrack),
+                                                                    horizontalArrangement = Arrangement.spacedBy(1.dp)
                                                                 ) {
-                                                                    Text(
-                                                                        text = formatLanBytes(d.totalBytes),
-                                                                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                                                                        fontWeight = FontWeight.SemiBold,
-                                                                        color = if (d.active) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0xFFCBD5E1)
-                                                                    )
-                                                                    if (liveMbps >= 0.1f) {
-                                                                        Text(
-                                                                            text = String.format(Locale.US, "↓ %.1f Mbps", liveMbps),
-                                                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                                                            color = lanMuted
+                                                                    if (rxF > 0f) {
+                                                                        Box(
+                                                                            modifier = Modifier
+                                                                                .fillMaxHeight()
+                                                                                .weight(rxF.coerceAtLeast(0.01f))
+                                                                                .background(lanSky)
                                                                         )
                                                                     }
+                                                                    if (txF > 0f) {
+                                                                        Box(
+                                                                            modifier = Modifier
+                                                                                .fillMaxHeight()
+                                                                                .weight(txF.coerceAtLeast(0.01f))
+                                                                                .background(lanIndigo)
+                                                                        )
+                                                                    }
+                                                                    if (remF > 0.001f) {
+                                                                        Spacer(modifier = Modifier.weight(remF))
+                                                                    }
                                                                 }
-                                                            }
-                                                            Row(
-                                                                modifier = Modifier
-                                                                    .fillMaxWidth()
-                                                                    .height(4.dp)
-                                                                    .clip(RoundedCornerShape(50))
-                                                                    .background(lanTrack),
-                                                                horizontalArrangement = Arrangement.spacedBy(1.dp)
-                                                            ) {
-                                                                if (rxF > 0f) {
-                                                                    Box(
-                                                                        modifier = Modifier
-                                                                            .fillMaxHeight()
-                                                                            .weight(rxF.coerceAtLeast(0.01f))
-                                                                            .background(lanSky)
+                                                                if (d.ip.isNotBlank()) {
+                                                                    Text(
+                                                                        text = d.ip,
+                                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                                            fontFeatureSettings = "tnum",
+                                                                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                                                                        ),
+                                                                        color = androidx.compose.ui.graphics.Color(0xFF64748B)
                                                                     )
                                                                 }
-                                                                if (txF > 0f) {
-                                                                    Box(
-                                                                        modifier = Modifier
-                                                                            .fillMaxHeight()
-                                                                            .weight(txF.coerceAtLeast(0.01f))
-                                                                            .background(lanIndigo)
-                                                                    )
-                                                                }
-                                                                if (remF > 0.001f) {
-                                                                    Spacer(modifier = Modifier.weight(remF))
-                                                                }
                                                             }
-                                                            if (d.ip.isNotBlank()) {
-                                                                Text(
-                                                                    text = d.ip,
-                                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                                        fontFeatureSettings = "tnum",
-                                                                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
-                                                                    ),
-                                                                    color = androidx.compose.ui.graphics.Color(0xFF64748B)
+                                                            if (idx < shown.lastIndex) {
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth()
+                                                                        .height(1.dp)
+                                                                        .background(androidx.compose.ui.graphics.Color(0x1494A3B8))
                                                                 )
                                                             }
                                                         }
-                                                        if (idx < shown.lastIndex) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .fillMaxWidth()
-                                                                    .height(1.dp)
-                                                                    .background(androidx.compose.ui.graphics.Color(0x1494A3B8))
-                                                            )
-                                                        }
                                                     }
+                                                }
+                                                if (idleCount > 0) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(1.dp)
+                                                            .background(androidx.compose.ui.graphics.Color(0x1494A3B8))
+                                                    )
+                                                    Text(
+                                                        text = "$idleCount idle hidden • View all in Data Usage",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = lanMuted,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(top = 2.dp),
+                                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                                    )
                                                 }
                                             }
                                         }
@@ -1806,11 +1831,23 @@ internal fun LazyListScope.overviewTabItems(
         if (uiState.incidents.isNotEmpty()) {
             item(key = "incident_timeline") {
                 var expanded by remember { mutableStateOf(false) }
-                ElevatedCard(
-                    shape = RoundedCornerShape(16.dp),
+                val incAmber = androidx.compose.ui.graphics.Color(0xFFF59E0B)
+                val incRed = androidx.compose.ui.graphics.Color(0xFFEF4444)
+                val incSky = androidx.compose.ui.graphics.Color(0xFF38BDF8)
+                val incMuted = androidx.compose.ui.graphics.Color(0xFF94A3B8)
+                val incChipBg = androidx.compose.ui.graphics.Color(0xFF172033)
+                val incRail = androidx.compose.ui.graphics.Color(0x3394A3B8)
+                val incBorder = androidx.compose.ui.graphics.Color(0x1F94A3B8)
+                androidx.compose.material3.Surface(
+                    color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedCardBg,
+                    shape = RoundedCornerShape(20.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1818,49 +1855,204 @@ internal fun LazyListScope.overviewTabItems(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Incident Timeline (${uiState.incidents.size})",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = viewModel::clearIncidents) {
-                                    Text("Clear")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    "INCIDENTS",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                        letterSpacing = androidx.compose.ui.unit.TextUnit(0.9f, androidx.compose.ui.unit.TextUnitType.Sp)
+                                    ),
+                                    color = incMuted,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                androidx.compose.material3.Surface(
+                                    color = incAmber.copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        text = "${uiState.incidents.size}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = incAmber,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                androidx.compose.material3.Surface(
+                                    color = androidx.compose.ui.graphics.Color(0xFF141D2E),
+                                    shape = RoundedCornerShape(50),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, incBorder),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { viewModel.clearIncidents() }
+                                ) {
+                                    Text(
+                                        text = "Clear",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = androidx.compose.ui.graphics.Color.White,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
                                 }
                                 Text(
                                     text = if (expanded) "▾" else "▸",
-                                    style = MaterialTheme.typography.titleMedium
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = incMuted
                                 )
                             }
                         }
+
                         val shown = if (expanded) uiState.incidents else uiState.incidents.take(3)
-                        shown.forEach { inc ->
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                            val timeStr = remember(inc.timestampMs) {
-                                java.text.SimpleDateFormat("MM-dd HH:mm", Locale.US)
-                                    .format(java.util.Date(inc.timestampMs))
-                            }
-                            Text(
-                                text = "$timeStr • ${inc.title}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "${inc.summary} (CPU ${inc.cpuPercent.toInt()}% • RAM ${inc.memoryPercent.toInt()}% • Disk ${inc.diskPercent.toInt()}%)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (expanded && inc.logSnippet.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant
+                        Column {
+                            shown.forEachIndexed { idx, inc ->
+                                val isCritical = inc.cpuPercent >= 95f || inc.memoryPercent >= 95f || inc.diskPercent >= 95f ||
+                                    inc.title.contains("down", ignoreCase = true) || inc.title.contains("fail", ignoreCase = true)
+                                val isWarn = inc.cpuPercent >= 80f || inc.memoryPercent >= 80f || inc.diskPercent >= 80f ||
+                                    inc.title.contains("high", ignoreCase = true)
+                                val dotColor = when {
+                                    isCritical -> incRed
+                                    isWarn -> incAmber
+                                    else -> incSky
+                                }
+                                // Strip leading "host: " and extract trailing "(93%)" into a clean pill
+                                val rawTitle = inc.title.substringAfter(": ").trim()
+                                val pctMatch = remember(rawTitle) { Regex("\\((\\d+%)\\)\\s*$").find(rawTitle) }
+                                val cleanTitle = if (pctMatch != null) rawTitle.removeRange(pctMatch.range).trim() else rawTitle
+                                val pctBadge = pctMatch?.groupValues?.getOrNull(1)
+                                val timeStr = remember(inc.timestampMs) {
+                                    val nowCal = java.util.Calendar.getInstance()
+                                    val incCal = java.util.Calendar.getInstance().apply { timeInMillis = inc.timestampMs }
+                                    val sameDay = nowCal.get(java.util.Calendar.YEAR) == incCal.get(java.util.Calendar.YEAR) &&
+                                        nowCal.get(java.util.Calendar.DAY_OF_YEAR) == incCal.get(java.util.Calendar.DAY_OF_YEAR)
+                                    java.text.SimpleDateFormat(if (sameDay) "HH:mm" else "MM-dd HH:mm", Locale.US)
+                                        .format(java.util.Date(inc.timestampMs))
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Text(
-                                        text = inc.logSnippet,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(8.dp)
-                                    )
+                                    // Vertical timeline rail + severity dot
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.width(12.dp)
+                                    ) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .size(9.dp)
+                                                .clip(CircleShape)
+                                                .background(dotColor)
+                                        )
+                                        if (idx < shown.lastIndex) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(1.5.dp)
+                                                    .weight(1f)
+                                                    .padding(top = 4.dp)
+                                                    .background(incRail)
+                                            )
+                                        }
+                                    }
+
+                                    // Incident content
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(bottom = if (idx < shown.lastIndex) 14.dp else 2.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text(
+                                                    text = cleanTitle,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = androidx.compose.ui.graphics.Color.White,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (!pctBadge.isNullOrBlank()) {
+                                                    androidx.compose.material3.Surface(
+                                                        color = dotColor.copy(alpha = 0.16f),
+                                                        shape = RoundedCornerShape(50)
+                                                    ) {
+                                                        Text(
+                                                            text = pctBadge,
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                            color = dotColor,
+                                                            fontWeight = FontWeight.Bold,
+                                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = timeStr,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                                    fontFeatureSettings = "tnum"
+                                                ),
+                                                color = incMuted
+                                            )
+                                        }
+                                        // Single-row compact metric chips
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            listOf(
+                                                "CPU ${inc.cpuPercent.toInt()}%",
+                                                "RAM ${inc.memoryPercent.toInt()}%",
+                                                "Disk ${inc.diskPercent.toInt()}%"
+                                            ).forEach { metric ->
+                                                androidx.compose.material3.Surface(
+                                                    color = incChipBg,
+                                                    shape = RoundedCornerShape(6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = metric,
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                        color = androidx.compose.ui.graphics.Color(0xFFCBD5E1),
+                                                        maxLines = 1,
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        if (expanded && inc.logSnippet.isNotBlank()) {
+                                            androidx.compose.material3.Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = androidx.compose.ui.graphics.Color(0xFF070A10),
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, incBorder),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    text = inc.logSnippet,
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                                                    ),
+                                                    color = androidx.compose.ui.graphics.Color(0xFFCBD5E1),
+                                                    modifier = Modifier.padding(8.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
