@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "5.1.10.beta"
+AGENT_VERSION = "5.1.11.beta"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -5769,12 +5769,28 @@ _WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
 </div>
 
 <div id="deviceModal" class="glass card modal-card hidden" style="width:min(94vw,480px);">
-  <div class="row"><strong id="devModalTitle">Device Details</strong><button class="modal-x" onclick="closeAllModals()" aria-label="Close">×</button></div>
+  <div class="row">
+    <div class="row-l" style="gap:8px;min-width:0;flex-wrap:nowrap;">
+      <span id="devStatusDot" class="dot" style="width:8px;height:8px;background:var(--green);"></span>
+      <strong id="devModalTitle" style="font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Device Details</strong>
+    </div>
+    <button class="modal-x" onclick="closeAllModals()" aria-label="Close">×</button>
+  </div>
   <div id="devModalMeta" class="row-l" style="gap:6px;flex-wrap:wrap;"></div>
-  <div class="row" style="gap:8px;align-items:center;"><input id="devAliasIn" placeholder="Custom nickname (blank = auto)" style="flex:1;" /><button class="btn green" onclick="saveDeviceAlias()">Save Name</button></div>
-  <div class="sub" style="margin-top:4px;">14-Day Usage (Download Cyan / Upload Indigo)</div>
-  <div id="devHistBars" class="usage-bars" style="height:90px;"></div>
-  <div id="devHistMsg" class="sub"></div>
+  <div class="row" style="gap:8px;align-items:center;">
+    <input id="devAliasIn" placeholder="Custom nickname (blank = auto)" style="flex:1;" />
+    <button class="btn green" style="padding:8px 14px;" onclick="saveDeviceAlias()">Save</button>
+  </div>
+  <div id="devKpiStrip" class="kpi-strip"></div>
+  <div class="subcard" style="padding:12px;">
+    <div class="row" style="margin-bottom:6px;">
+      <span class="label" style="font-size:10.5px;">14-Day Usage</span>
+      <span class="sub" style="font-size:11px;margin:0;"><span style="color:#38BDF8;">● Down</span> &nbsp;<span style="color:#818CF8;">● Up</span></span>
+    </div>
+    <div id="devHistBars" class="bar-chart" style="height:112px;"></div>
+    <div id="devDayLabels" class="row" style="font-size:10px;color:var(--dim);font-family:ui-monospace,monospace;margin-top:5px;"></div>
+  </div>
+  <div id="devHistMsg" class="sub" style="margin:0;"></div>
 </div>
 
 <div id="usageModal" class="glass card modal-card hidden" style="width:min(94vw,660px);">
@@ -6722,21 +6738,34 @@ async function openDeviceModal(key) {
   document.getElementById('devHistMsg').textContent = 'Loading...';
   try {
     const h = await api('/api/network/devices/' + encodeURIComponent(key) + '/history?days=14');
-    document.getElementById('devModalTitle').textContent = h.hostname || h.ip || key;
+    document.getElementById('devModalTitle').textContent = h.alias || h.hostname || h.ip || key;
     document.getElementById('devAliasIn').value = h.alias || '';
-    const ls = h.lastSeenMs ? new Date(h.lastSeenMs).toLocaleString() : '—';
-    document.getElementById('devModalMeta').innerHTML = `<span class="pill upd">IP ${esc(h.ip||'—')}</span><span class="pill upd">MAC ${esc(h.mac||'—')}</span><span class="pill run">Seen ${esc(ls)}</span>`;
-    const dailyGb = (h.daily||[]).map(d => ({ day:d.day, rxGb:d.rxBytes/1073741824, txGb:d.txBytes/1073741824 }));
+    const ls = h.lastSeenMs ? new Date(h.lastSeenMs).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', hour12:false }) : '—';
+    const metaPill = 'display:inline-flex;align-items:center;font-family:ui-monospace,monospace;font-size:11px;line-height:1;padding:5px 9px;border-radius:8px;border:1px solid rgba(148,163,184,.16);background:rgba(15,23,42,.85);color:#CBD5E1;font-weight:500;';
+    const seenPill = 'display:inline-flex;align-items:center;font-family:ui-monospace,monospace;font-size:11px;line-height:1;padding:5px 9px;border-radius:8px;border:1px solid rgba(16,185,129,.28);background:rgba(16,185,129,.12);color:#34D399;font-weight:500;';
+    document.getElementById('devModalMeta').innerHTML =
+      `<span style="${metaPill}">${esc(h.ip||'—')}</span>` +
+      `<span style="${metaPill}">${esc(h.mac||'—')}</span>` +
+      `<span style="${seenPill}">Seen ${esc(ls)}</span>`;
+    const dailyGb = (h.daily||[]).map(d => ({ day:d.day, rxGb:Number(d.rxBytes||0)/1073741824, txGb:Number(d.txBytes||0)/1073741824 }));
+    const slots = pad14Days(dailyGb);
+    const todayB = (h.daily||[]).length ? (Number((h.daily[h.daily.length-1]||{}).rxBytes||0) + Number((h.daily[h.daily.length-1]||{}).txBytes||0)) : 0;
+    const d7B = (h.daily||[]).slice(-7).reduce((s, d) => s + Number(d.rxBytes||0) + Number(d.txBytes||0), 0);
+    const d14B = (h.daily||[]).slice(-14).reduce((s, d) => s + Number(d.rxBytes||0) + Number(d.txBytes||0), 0);
+    document.getElementById('devKpiStrip').innerHTML =
+      `<div class="kpi-tile"><span class="kpi-lbl">Today</span><span class="kpi-val" style="color:var(--cyan);font-size:15px;">${fmtDevBytes(todayB, true)}</span></div>` +
+      `<div class="kpi-tile"><span class="kpi-lbl">7 Days</span><span class="kpi-val" style="font-size:15px;">${fmtDevBytes(d7B, true)}</span></div>` +
+      `<div class="kpi-tile"><span class="kpi-lbl">14 Days</span><span class="kpi-val" style="font-size:15px;">${fmtDevBytes(d14B, true)}</span></div>`;
     document.getElementById('devHistBars').innerHTML = renderBarHtml(dailyGb);
+    document.getElementById('devDayLabels').innerHTML = `<span>${esc(slots[0].day.slice(5))}</span><span>${esc(slots[slots.length-1].day.slice(5))}</span>`;
     document.getElementById('devHistMsg').textContent = (h.daily||[]).length ? '' : 'No daily history recorded yet.';
   } catch (e) { document.getElementById('devHistMsg').textContent = 'Error: '+e.message; }
 }
 async function saveDeviceAlias() {
   try {
     await api('/api/network/devices/' + encodeURIComponent(curDeviceKey) + '/alias', { method:'POST', body:JSON.stringify({ alias: document.getElementById('devAliasIn').value.trim() }) });
-    document.getElementById('devHistMsg').textContent = 'Saved!';
     await refreshAll();
-    await openDeviceModal(curDeviceKey);
+    closeAllModals();
   } catch (e) { document.getElementById('devHistMsg').textContent = 'Error: '+e.message; }
 }
 async function openCapModal() {
