@@ -18,20 +18,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,7 +72,8 @@ fun MultiServerGridDialog(
                 .fillMaxWidth(0.95f)
                 .fillMaxHeight(0.84f),
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface
+            color = StatusColors.sheetBg,
+            border = BorderStroke(1.dp, StatusColors.border)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
@@ -84,23 +85,60 @@ fun MultiServerGridDialog(
                         Text(
                             text = "All Servers",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = StatusColors.textPrimary
                         )
                         Text(
                             text = "${profiles.size} saved profile(s)",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = StatusColors.textMuted
                         )
                     }
-                    IconButton(onClick = onRefresh, enabled = !isLoading) {
-                        if (isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(Icons.Default.Refresh, contentDescription = "Refresh all servers")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            color = StatusColors.pillBg,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, StatusColors.border),
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = !isLoading, onClick = onRefresh)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                if (isLoading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = StatusColors.accent
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.Default.Refresh,
+                                        contentDescription = "Refresh all servers",
+                                        tint = StatusColors.textSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                         }
-                    }
-                    TextButton(onClick = onDismiss) {
-                        Text("Close")
+                        Surface(
+                            color = StatusColors.pillBg,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, StatusColors.border),
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onDismiss)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Close",
+                                    tint = StatusColors.textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -128,16 +166,16 @@ fun MultiServerGridDialog(
                                 else -> StatusColors.stopped
                             }
                             Surface(
-                                color = StatusColors.frostedCardBg,
-                                shape = RoundedCornerShape(20.dp),
+                                color = StatusColors.cardBg,
+                                shape = RoundedCornerShape(18.dp),
                                 border = BorderStroke(
-                                    1.2.dp,
-                                    if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-                                    else StatusColors.frostedBorder
+                                    if (isActive) 1.4.dp else 1.dp,
+                                    if (isActive) StatusColors.accent.copy(alpha = 0.75f)
+                                    else StatusColors.border
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
+                                    .clip(RoundedCornerShape(18.dp))
                                     .clickable { onSelectProfile(profile) }
                             ) {
                                 Column(
@@ -165,13 +203,15 @@ fun MultiServerGridDialog(
                                                     text = profile.name,
                                                     style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = FontWeight.Bold,
+                                                    color = StatusColors.textPrimary,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                                 Text(
                                                     text = profile.baseUrl,
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    color = StatusColors.textMuted,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -179,14 +219,16 @@ fun MultiServerGridDialog(
                                         }
                                         if (isActive) {
                                             Surface(
-                                                color = MaterialTheme.colorScheme.primaryContainer,
-                                                shape = RoundedCornerShape(50)
+                                                color = StatusColors.accent.copy(alpha = 0.16f),
+                                                shape = RoundedCornerShape(50),
+                                                border = BorderStroke(1.dp, StatusColors.accent.copy(alpha = 0.35f))
                                             ) {
                                                 Text(
                                                     text = "Active",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = StatusColors.accent,
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
                                                 )
                                             }
                                         }
@@ -197,7 +239,7 @@ fun MultiServerGridDialog(
                                             Text(
                                                 text = if (isLoading) "Checking status..." else "Tap refresh to probe",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = StatusColors.textMuted
                                             )
                                         }
                                         !summary.online -> {
@@ -231,15 +273,18 @@ fun MultiServerGridDialog(
                                             ) {
                                                 Text(
                                                     text = String.format(Locale.US, "CPU %.0f%%", summary.cpuPercent),
-                                                    style = MaterialTheme.typography.labelSmall
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = StatusColors.textSecondary
                                                 )
                                                 Text(
                                                     text = String.format(Locale.US, "RAM %.0f%%", summary.memoryPercent),
-                                                    style = MaterialTheme.typography.labelSmall
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = StatusColors.textSecondary
                                                 )
                                                 Text(
                                                     text = String.format(Locale.US, "Disk %.0f%%", summary.diskPercent),
-                                                    style = MaterialTheme.typography.labelSmall
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = StatusColors.textSecondary
                                                 )
                                                 Text(
                                                     text = "${summary.runningContainers}/${summary.totalContainers} up",
@@ -250,6 +295,8 @@ fun MultiServerGridDialog(
                                             }
                                             LinearProgressIndicator(
                                                 progress = { (summary.cpuPercent / 100f).coerceIn(0f, 1f) },
+                                                color = StatusColors.accent,
+                                                trackColor = StatusColors.trackBg,
                                                 strokeCap = StrokeCap.Round,
                                                 modifier = Modifier
                                                     .fillMaxWidth()

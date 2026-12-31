@@ -41,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import io.github.mgs1994.nodevigil.ui.theme.StatusColors
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -75,15 +76,15 @@ import io.github.mgs1994.nodevigil.data.updater.AppUpdater
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private val ObsidianBg = Color(0xFF07090F)
-private val BentoCardBg = Color(0xFF101624)
-private val BentoInputBg = Color(0xFF161E30)
-private val BentoBorder = Color(0x1F94A3B8)
-private val SkyAccent = Color(0xFF38BDF8)
+private val ObsidianBg: Color @Composable get() = StatusColors.sheetBg
+private val BentoCardBg: Color @Composable get() = StatusColors.cardBg
+private val BentoInputBg: Color @Composable get() = StatusColors.innerCardBg
+private val BentoBorder: Color @Composable get() = StatusColors.border
+private val SkyAccent: Color @Composable get() = StatusColors.accent
 private val IndigoAccent = Color(0xFF818CF8)
 private val EmeraldAccent = Color(0xFF34D399)
 private val AmberAccent = Color(0xFFF59E0B)
-private val SlateMuted = Color(0xFF94A3B8)
+private val SlateMuted: Color @Composable get() = StatusColors.textMuted
 
 @Composable
 fun ServerConfigSheet(
@@ -294,7 +295,7 @@ fun ServerConfigSheet(
                             text = activeSection?.let { sectionTitles[it] } ?: "Settings",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = StatusColors.textPrimary
                         )
                     }
                     Surface(
@@ -347,7 +348,7 @@ fun ServerConfigSheet(
                                             text = serverStatus?.name?.ifBlank { "NodeVigil" } ?: "NodeVigil",
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color.White
+                                            color = StatusColors.textPrimary
                                         )
                                         Text(
                                             text = if (useDemoMode) "Demo Mode" else normalizedUrl.ifBlank { sshHost.ifBlank { "Not configured" } },
@@ -387,7 +388,7 @@ fun ServerConfigSheet(
                                                     Text(
                                                         text = if (isTestingConnection) "Testing…" else "Test Connection",
                                                         style = MaterialTheme.typography.labelLarge,
-                                                        color = Color(0xFFE2E8F0)
+                                                        color = StatusColors.textPrimary
                                                     )
                                                 }
                                             }
@@ -561,7 +562,7 @@ fun ServerConfigSheet(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Column(modifier = Modifier.weight(1f)) {
-                                                    Text((if (isAct) "● " else "○ ") + p.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = if (isAct) SkyAccent else Color.White)
+                                                    Text((if (isAct) "● " else "○ ") + p.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = if (isAct) SkyAccent else StatusColors.textPrimary)
                                                     Text(p.baseUrl, style = MaterialTheme.typography.labelSmall, color = SlateMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 }
                                                 if (profiles.size > 1) {
@@ -814,7 +815,7 @@ fun ServerConfigSheet(
                                             listOf("ntopng" to "ntopng", "kernel" to "Kernel", "off" to "Off").forEach { (key, label) ->
                                                 val sel = lanMode == key
                                                 Surface(
-                                                    color = if (sel) SkyAccent else Color(0xFF161E30),
+                                                    color = if (sel) SkyAccent else StatusColors.innerCardBg,
                                                     shape = RoundedCornerShape(50),
                                                     modifier = Modifier
                                                         .weight(1f)
@@ -1312,7 +1313,7 @@ private fun BentoGroup(eyebrow: String, content: @Composable ColumnScope.() -> U
         Text(
             text = eyebrow,
             style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFF64748B),
+            color = StatusColors.textMuted,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = 8.dp)
         )
@@ -1361,7 +1362,7 @@ private fun BentoHubRow(
             text = title,
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Medium,
-            color = Color(0xFFE2E8F0),
+            color = StatusColors.textPrimary,
             modifier = Modifier.weight(1f)
         )
         if (trailingText.isNotBlank()) {
@@ -1383,7 +1384,7 @@ private fun BentoHubRow(
                 Text(text = trailingText, style = MaterialTheme.typography.bodySmall, color = SlateMuted)
             }
         }
-        Text(text = "›", style = MaterialTheme.typography.titleLarge, color = Color(0xFF64748B))
+        Text(text = "›", style = MaterialTheme.typography.titleLarge, color = StatusColors.textMuted)
     }
 }
 
@@ -1404,7 +1405,7 @@ private fun BentoField(
             value = value,
             onValueChange = onValueChange,
             placeholder = if (placeholder.isNotBlank()) ({
-                Text(placeholder, color = Color(0xFF475569), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Text(placeholder, color = StatusColors.textMuted, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }) else null,
             singleLine = singleLine,
             visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
@@ -1415,8 +1416,8 @@ private fun BentoField(
                 unfocusedContainerColor = BentoInputBg,
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent,
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color(0xFFE2E8F0)
+                focusedTextColor = StatusColors.textPrimary,
+                unfocusedTextColor = StatusColors.textPrimary
             ),
             modifier = Modifier.fillMaxWidth()
         )
@@ -1438,7 +1439,7 @@ private fun BentoToggleRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = Color(0xFFE2E8F0))
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = StatusColors.textPrimary)
             if (subtitle.isNotBlank()) {
                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = SlateMuted)
             }
@@ -1495,7 +1496,7 @@ private fun BentoPillButton(
         modifier = modifier.clickable(onClick = onClick)
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp)) {
-            Text(text = text, style = MaterialTheme.typography.labelLarge, color = Color(0xFFE2E8F0))
+            Text(text = text, style = MaterialTheme.typography.labelLarge, color = StatusColors.textPrimary)
         }
     }
 }

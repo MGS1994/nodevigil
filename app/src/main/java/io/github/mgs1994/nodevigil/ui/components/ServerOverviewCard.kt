@@ -182,7 +182,7 @@ fun ServerOverviewCard(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Surface(
-                    color = Color(0xFF0D1320),
+                    color = StatusColors.sheetBg,
                     shape = RoundedCornerShape(50),
                     border = BorderStroke(1.dp, Color(0x1F94A3B8)),
                     modifier = Modifier.fillMaxWidth()
@@ -196,7 +196,7 @@ fun ServerOverviewCard(
                         HistoryRange.entries.forEach { range ->
                             val sel = selectedRange == range
                             Surface(
-                                color = if (sel) Color(0xFF1A2438) else Color.Transparent,
+                                color = if (sel) StatusColors.pillBg else Color.Transparent,
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier
                                     .weight(1f)
@@ -290,14 +290,14 @@ fun ServerOverviewCard(
                         ) {
                             if (g.services.isNotEmpty()) {
                                 Surface(
-                                    color = Color(0xFF161E30),
+                                    color = StatusColors.innerCardBg,
                                     shape = RoundedCornerShape(50),
                                     border = BorderStroke(1.dp, Color(0x1F94A3B8))
                                 ) {
                                     Text(
                                         text = "${g.services.size} ${if (g.services.size == 1) "app" else "apps"} ›",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFF38BDF8),
+                                        color = StatusColors.accent,
                                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                     )
                                 }
@@ -305,7 +305,7 @@ fun ServerOverviewCard(
                             Text(
                                 "${util.toInt()}%",
                                 style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-                                color = Color(0xFF38BDF8),
+                                color = StatusColors.accent,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -320,9 +320,9 @@ fun ServerOverviewCard(
                         for (i in 0 until totalBars) {
                             val isLit = i < litBars
                             val barCol = if (isLit) {
-                                if (i % 2 == 0) Color(0xFF38BDF8) else Color(0xFF2DD4BF)
+                                if (i % 2 == 0) StatusColors.accent else Color(0xFF2DD4BF)
                             } else {
-                                Color(0xFF1D2638)
+                                StatusColors.trackBg
                             }
                             Box(
                                 modifier = Modifier
@@ -353,7 +353,7 @@ fun ServerOverviewCard(
                     properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
                 ) {
                     Surface(
-                        color = Color(0xFF0A0F1B),
+                        color = StatusColors.sheetBg,
                         shape = RoundedCornerShape(24.dp),
                         border = BorderStroke(1.dp, Color(0x1F94A3B8)),
                         modifier = Modifier
@@ -378,12 +378,12 @@ fun ServerOverviewCard(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
                                             .size(40.dp)
-                                            .background(Color(0xFF38BDF8).copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                                            .background(StatusColors.accent.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
                                     ) {
-                                        Text("▤", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+                                        Text("▤", color = StatusColors.accent, fontWeight = FontWeight.Bold)
                                     }
                                     Column {
-                                        Text("${g.vendor} GPU", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                                        Text("${g.vendor} GPU", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = StatusColors.textPrimary)
                                         Text(g.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
@@ -391,7 +391,7 @@ fun ServerOverviewCard(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("${util.toInt()}%", style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+                                    Text("${util.toInt()}%", style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), color = StatusColors.accent, fontWeight = FontWeight.Bold)
                                     TextButton(onClick = { showGpuSheet = false }) { Text("Done") }
                                 }
                             }
@@ -401,7 +401,7 @@ fun ServerOverviewCard(
                             ) {
                                 for (i in 0 until totalBars) {
                                     val isLit = i < litBars
-                                    val col = if (isLit) (if (i % 2 == 0) Color(0xFF38BDF8) else Color(0xFF2DD4BF)) else Color(0xFF1D2638)
+                                    val col = if (isLit) (if (i % 2 == 0) StatusColors.accent else Color(0xFF2DD4BF)) else StatusColors.trackBg
                                     Box(modifier = Modifier.weight(1f).height(20.dp).background(col, RoundedCornerShape(4.dp)))
                                 }
                             }
@@ -426,7 +426,7 @@ fun ServerOverviewCard(
                                     "Apps" to "${g.services.size} attached"
                                 ).forEach { (lbl, v) ->
                                     Surface(
-                                        color = Color(0xFF121A2B),
+                                        color = StatusColors.innerCardBg,
                                         shape = RoundedCornerShape(14.dp),
                                         border = BorderStroke(1.dp, Color(0x1A94A3B8)),
                                         modifier = Modifier.weight(1f)
@@ -438,9 +438,9 @@ fun ServerOverviewCard(
                                     }
                                 }
                             }
-                            Text("ATTACHED CONTAINERS", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B), fontWeight = FontWeight.SemiBold)
+                            Text("ATTACHED CONTAINERS", style = MaterialTheme.typography.labelSmall, color = StatusColors.textMuted, fontWeight = FontWeight.SemiBold)
                             Surface(
-                                color = Color(0xFF121A2B),
+                                color = StatusColors.innerCardBg,
                                 shape = RoundedCornerShape(16.dp),
                                 border = BorderStroke(1.dp, Color(0x1A94A3B8)),
                                 modifier = Modifier.fillMaxWidth()
@@ -451,7 +451,7 @@ fun ServerOverviewCard(
                                     } else {
                                         g.services.forEach { gs ->
                                             val isAct = gs.state == "active"
-                                            val badgeCol = if (isAct) Color(0xFF38BDF8) else Color(0xFF94A3B8)
+                                            val badgeCol = if (isAct) StatusColors.accent else Color(0xFF94A3B8)
                                             val tag = when {
                                                 gs.memoryMb != null -> "${gs.memoryMb.toInt()} MB"
                                                 gs.engine.isNotBlank() -> gs.engine
@@ -465,7 +465,7 @@ fun ServerOverviewCard(
                                             ) {
                                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                                     Box(modifier = Modifier.size(7.dp).background(if (isAct) Color(0xFF34D399) else Color(0xFF64748B), CircleShape))
-                                                    Text(gs.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                                    Text(gs.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = StatusColors.textPrimary)
                                                 }
                                                 Surface(
                                                     color = badgeCol.copy(alpha = 0.14f),
@@ -521,14 +521,14 @@ fun ServerOverviewCard(
                                 )
                             }
                             Surface(
-                                color = if (useLanNetworkView) androidx.compose.ui.graphics.Color(0xFF38BDF8).copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                color = if (useLanNetworkView) androidx.compose.ui.graphics.StatusColors.accent.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier.clickable { onSetUseLanNetworkView(true) }
                             ) {
                                 Text(
                                     "LAN",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (useLanNetworkView) androidx.compose.ui.graphics.Color(0xFF38BDF8) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (useLanNetworkView) androidx.compose.ui.graphics.StatusColors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
@@ -565,13 +565,13 @@ fun ServerOverviewCard(
                                 Text(
                                     text = rxHeadline,
                                     style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = androidx.compose.ui.graphics.Color(0xFF38BDF8),
+                                    color = androidx.compose.ui.graphics.StatusColors.accent,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                             SparklineChart(
                                 values = rxSeries,
-                                lineColor = androidx.compose.ui.graphics.Color(0xFF38BDF8),
+                                lineColor = androidx.compose.ui.graphics.StatusColors.accent,
                                 maxValue = ((rxSeries.maxOrNull() ?: 0f) * 1.2f).coerceAtLeast(1f),
                                 showGrid = true
                             )
@@ -811,7 +811,7 @@ fun ServerOverviewCard(
                         Text(
                             text = "$diskPct% used",
                             style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                            color = androidx.compose.ui.graphics.Color(0xFF38BDF8),
+                            color = androidx.compose.ui.graphics.StatusColors.accent,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -829,7 +829,7 @@ fun ServerOverviewCard(
                                 dPct >= 88 -> StatusColors.stopped
                                 dPct >= 75 -> StatusColors.paused
                                 !disk.isLocal -> androidx.compose.ui.graphics.Color(0xFF2DD4BF)
-                                else -> androidx.compose.ui.graphics.Color(0xFF38BDF8)
+                                else -> androidx.compose.ui.graphics.StatusColors.accent
                             }
                             val shortMount = when {
                                 disk.mountPoint == "/" -> "/"
@@ -848,7 +848,7 @@ fun ServerOverviewCard(
                                 if (gb >= 1000f) String.format(Locale.US, "%.0fT", gb / 1024f) else String.format(Locale.US, "%.0fG", gb)
                             }
                             Surface(
-                                color = androidx.compose.ui.graphics.Color(0xFF161E30),
+                                color = androidx.compose.ui.graphics.StatusColors.innerCardBg,
                                 shape = RoundedCornerShape(14.dp),
                                 border = BorderStroke(1.dp, StatusColors.frostedBorder),
                                 modifier = Modifier.weight(1f)
@@ -887,7 +887,7 @@ fun ServerOverviewCard(
                                             .fillMaxWidth()
                                             .height(7.dp)
                                             .clip(RoundedCornerShape(50))
-                                            .background(Color(0xFF1D2638))
+                                            .background(StatusColors.trackBg)
                                     ) {
                                         val fillFrac = disk.usageFraction.coerceIn(0f, 1f)
                                         if (fillFrac > 0.01f) {
@@ -913,7 +913,7 @@ fun ServerOverviewCard(
                         Text(
                             text = if (disksExpanded) "Show fewer drives ▴" else "Show all ${server.disks.size} drives ▾",
                             style = MaterialTheme.typography.labelSmall,
-                            color = androidx.compose.ui.graphics.Color(0xFF38BDF8),
+                            color = androidx.compose.ui.graphics.StatusColors.accent,
                             modifier = Modifier.clickable { disksExpanded = !disksExpanded }
                         )
                     }

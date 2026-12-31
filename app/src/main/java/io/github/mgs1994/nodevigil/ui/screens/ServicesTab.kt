@@ -211,9 +211,9 @@ internal fun LazyListScope.servicesTabItems(
 
                 if (uiState.updatableCount > 0 && !readOnly) {
                     Surface(
-                        color = Color(0xFF101624),
+                        color = StatusColors.cardBg,
                         shape = RoundedCornerShape(16.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.30f)),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, StatusColors.accent.copy(alpha = 0.30f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { viewModel.setFilter(ServiceFilter.UPDATES) }
@@ -229,17 +229,17 @@ internal fun LazyListScope.servicesTabItems(
                                 text = "● ${uiState.updatableCount} update${if (uiState.updatableCount == 1) "" else "s"} ready",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF38BDF8)
+                                color = StatusColors.accent
                             )
                             Surface(
-                                color = Color(0xFF38BDF8).copy(alpha = 0.16f),
+                                color = StatusColors.accent.copy(alpha = 0.16f),
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier.clickable(enabled = !uiState.isUpdatingAll) { onRequestUpdateAll() }
                             ) {
                                 Text(
                                     text = if (uiState.isUpdatingAll) "Updating…" else "Update All",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFF38BDF8),
+                                    color = StatusColors.accent,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
@@ -261,7 +261,7 @@ internal fun LazyListScope.servicesTabItems(
 
                 // Unified Borderless Search + Filter Dropdown + Sort Pill
                 Surface(
-                    color = Color(0xFF121A2B),
+                    color = StatusColors.cardBg,
                     shape = RoundedCornerShape(16.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x1F94A3B8)),
                     modifier = Modifier.fillMaxWidth()
@@ -270,15 +270,15 @@ internal fun LazyListScope.servicesTabItems(
                         value = uiState.searchQuery,
                         onValueChange = viewModel::setSearchQuery,
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Search services...", color = Color(0xFF64748B)) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFF64748B)) },
+                        placeholder = { Text("Search services...", color = StatusColors.textMuted) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = StatusColors.textMuted) },
                         colors = TextFieldDefaults.colors(
                             focusedContainerColor = Color.Transparent,
                             unfocusedContainerColor = Color.Transparent,
                             focusedIndicatorColor = Color.Transparent,
                             unfocusedIndicatorColor = Color.Transparent,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color(0xFFE2E8F0)
+                            focusedTextColor = StatusColors.textPrimary,
+                            unfocusedTextColor = StatusColors.textSecondary
                         ),
                         trailingIcon = {
                             Row(
@@ -302,7 +302,7 @@ internal fun LazyListScope.servicesTabItems(
                                         else -> uiState.filter.label
                                     }
                                     Surface(
-                                        color = if (uiState.filter != ServiceFilter.ALL) Color(0xFF38BDF8).copy(alpha = 0.18f) else Color(0xFF1A2438),
+                                        color = if (uiState.filter != ServiceFilter.ALL) StatusColors.accent.copy(alpha = 0.18f) else StatusColors.pillBg,
                                         shape = RoundedCornerShape(50),
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(50))
@@ -319,7 +319,7 @@ internal fun LazyListScope.servicesTabItems(
                                             Text(
                                                 text = filterText,
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = if (uiState.filter != ServiceFilter.ALL) Color(0xFF38BDF8) else Color(0xFFE2E8F0),
+                                                color = if (uiState.filter != ServiceFilter.ALL) StatusColors.accent else StatusColors.textPrimary,
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                             Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Filter", modifier = Modifier.size(15.dp))
@@ -348,7 +348,7 @@ internal fun LazyListScope.servicesTabItems(
                                 // Sort Icon Pill
                                 Box {
                                     Surface(
-                                        color = Color(0xFF1A2438),
+                                        color = StatusColors.pillBg,
                                         shape = CircleShape,
                                         modifier = Modifier
                                             .size(30.dp)
@@ -356,7 +356,7 @@ internal fun LazyListScope.servicesTabItems(
                                             .clickable { showSortMenu = true }
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Text("⇅", style = MaterialTheme.typography.labelMedium, color = Color(0xFFE2E8F0))
+                                            Text("⇅", style = MaterialTheme.typography.labelMedium, color = StatusColors.textPrimary)
                                         }
                                     }
                                     DropdownMenu(

@@ -270,8 +270,8 @@ internal fun LazyListScope.overviewTabItems(
                 }
 
                 if (showCustomizeDialog) {
-                    val dlgBg = androidx.compose.ui.graphics.Color(0xFF0D1320)
-                    val dlgCard = androidx.compose.ui.graphics.Color(0xFF121A2B)
+                    val dlgBg = androidx.compose.ui.graphics.StatusColors.sheetBg
+                    val dlgCard = androidx.compose.ui.graphics.StatusColors.cardBg
                     val dlgBorder = androidx.compose.ui.graphics.Color(0x1F94A3B8)
                     val dlgSky = androidx.compose.ui.graphics.Color(0xFF38BDF8)
                     val dlgMuted = androidx.compose.ui.graphics.Color(0xFF94A3B8)
@@ -309,7 +309,7 @@ internal fun LazyListScope.overviewTabItems(
                                             text = "Customize Overview",
                                             style = MaterialTheme.typography.titleLarge,
                                             fontWeight = FontWeight.Bold,
-                                            color = androidx.compose.ui.graphics.Color.White
+                                            color = StatusColors.textPrimary
                                         )
                                         Text(
                                             text = "Choose visible modules & order",
@@ -318,7 +318,7 @@ internal fun LazyListScope.overviewTabItems(
                                         )
                                     }
                                     androidx.compose.material3.Surface(
-                                        color = androidx.compose.ui.graphics.Color(0xFF141D2E),
+                                        color = androidx.compose.ui.graphics.StatusColors.pillBg,
                                         shape = CircleShape,
                                         border = androidx.compose.foundation.BorderStroke(1.dp, dlgBorder),
                                         modifier = Modifier
@@ -347,7 +347,7 @@ internal fun LazyListScope.overviewTabItems(
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 androidx.compose.material3.Surface(
-                                    color = androidx.compose.ui.graphics.Color(0xFF080C15),
+                                    color = StatusColors.sheetBg,
                                     shape = RoundedCornerShape(50),
                                     border = androidx.compose.foundation.BorderStroke(1.dp, dlgBorder),
                                     modifier = Modifier.fillMaxWidth()
@@ -458,7 +458,7 @@ internal fun LazyListScope.overviewTabItems(
                                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                                 ) {
                                                     androidx.compose.material3.Surface(
-                                                        color = androidx.compose.ui.graphics.Color(0xFF1A2438),
+                                                        color = androidx.compose.ui.graphics.StatusColors.pillBg,
                                                         shape = RoundedCornerShape(8.dp),
                                                         border = androidx.compose.foundation.BorderStroke(1.dp, dlgBorder),
                                                         modifier = Modifier
@@ -481,7 +481,7 @@ internal fun LazyListScope.overviewTabItems(
                                                         }
                                                     }
                                                     androidx.compose.material3.Surface(
-                                                        color = androidx.compose.ui.graphics.Color(0xFF1A2438),
+                                                        color = androidx.compose.ui.graphics.StatusColors.pillBg,
                                                         shape = RoundedCornerShape(8.dp),
                                                         border = androidx.compose.foundation.BorderStroke(1.dp, dlgBorder),
                                                         modifier = Modifier
@@ -514,7 +514,7 @@ internal fun LazyListScope.overviewTabItems(
                                                             checkedThumbColor = androidx.compose.ui.graphics.Color.White,
                                                             checkedTrackColor = dlgSky,
                                                             uncheckedThumbColor = dlgMuted,
-                                                            uncheckedTrackColor = androidx.compose.ui.graphics.Color(0xFF1E293B),
+                                                            uncheckedTrackColor = androidx.compose.ui.graphics.StatusColors.border,
                                                             uncheckedBorderColor = dlgBorder
                                                         )
                                                     )
@@ -537,7 +537,7 @@ internal fun LazyListScope.overviewTabItems(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     androidx.compose.material3.Surface(
-                                        color = androidx.compose.ui.graphics.Color(0xFF141D2E),
+                                        color = androidx.compose.ui.graphics.StatusColors.pillBg,
                                         shape = RoundedCornerShape(12.dp),
                                         border = androidx.compose.foundation.BorderStroke(1.dp, dlgBorder),
                                         modifier = Modifier
@@ -553,7 +553,7 @@ internal fun LazyListScope.overviewTabItems(
                                                 "Reset",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = androidx.compose.ui.graphics.Color.White
+                                                color = StatusColors.textPrimary
                                             )
                                         }
                                     }
@@ -765,7 +765,7 @@ internal fun LazyListScope.overviewTabItems(
                                                             modifier = Modifier
                                                                 .weight(1f)
                                                                 .fillMaxHeight()
-                                                                .background(androidx.compose.ui.graphics.Color(0xFF1D2638), RoundedCornerShape(4.dp)),
+                                                                .background(androidx.compose.ui.graphics.StatusColors.trackBg, RoundedCornerShape(4.dp)),
                                                             contentAlignment = Alignment.BottomCenter
                                                         ) {
                                                             if (rxF > 0f || txF > 0f) {
@@ -843,7 +843,7 @@ internal fun LazyListScope.overviewTabItems(
                                         val emerald = androidx.compose.ui.graphics.Color(0xFF34D399)
                                         val muted = androidx.compose.ui.graphics.Color(0xFF94A3B8)
                                         val borderSubtle = androidx.compose.ui.graphics.Color(0x1F94A3B8)
-                                        val trackColor = androidx.compose.ui.graphics.Color(0xFF1D2638)
+                                        val trackColor = androidx.compose.ui.graphics.StatusColors.trackBg
                                         val lanStats = uiState.lanDevicesStatus
                                         val showLanTotals = usageTab == "lan" && lanStats.configured
                                         val liveDeviceCount = lanStats.devices.count { it.active }
@@ -882,7 +882,7 @@ internal fun LazyListScope.overviewTabItems(
                                             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
                                         ) {
                                             androidx.compose.material3.Surface(
-                                                color = androidx.compose.ui.graphics.Color(0xFF0A0F1B),
+                                                color = StatusColors.sheetBg,
                                                 shape = RoundedCornerShape(26.dp),
                                                 border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
                                                 modifier = Modifier
@@ -921,7 +921,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                 "Data Usage",
                                                                 style = MaterialTheme.typography.titleLarge,
                                                                 fontWeight = FontWeight.Bold,
-                                                                color = androidx.compose.ui.graphics.Color.White
+                                                                color = StatusColors.textPrimary
                                                             )
                                                             Text(
                                                                 cycleSub,
@@ -934,7 +934,7 @@ internal fun LazyListScope.overviewTabItems(
                                                             verticalAlignment = Alignment.CenterVertically
                                                         ) {
                                                             androidx.compose.material3.Surface(
-                                                                color = androidx.compose.ui.graphics.Color(0xFF141D2E),
+                                                                color = androidx.compose.ui.graphics.StatusColors.pillBg,
                                                                 shape = RoundedCornerShape(50),
                                                                 border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
                                                                 modifier = Modifier.clickable {
@@ -945,13 +945,13 @@ internal fun LazyListScope.overviewTabItems(
                                                                 Text(
                                                                     "Limit",
                                                                     style = MaterialTheme.typography.labelSmall,
-                                                                    color = androidx.compose.ui.graphics.Color.White,
+                                                                    color = StatusColors.textPrimary,
                                                                     fontWeight = FontWeight.SemiBold,
                                                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                                                 )
                                                             }
                                                             androidx.compose.material3.Surface(
-                                                                color = androidx.compose.ui.graphics.Color(0xFF141D2E),
+                                                                color = androidx.compose.ui.graphics.StatusColors.pillBg,
                                                                 shape = androidx.compose.foundation.shape.CircleShape,
                                                                 border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
                                                                 modifier = Modifier
@@ -1005,7 +1005,7 @@ internal fun LazyListScope.overviewTabItems(
                                                             cycleLabel to kpiMonth
                                                         ).forEach { (lbl, v) ->
                                                             androidx.compose.material3.Surface(
-                                                                color = androidx.compose.ui.graphics.Color(0xFF121A2B),
+                                                                color = androidx.compose.ui.graphics.StatusColors.cardBg,
                                                                 shape = RoundedCornerShape(14.dp),
                                                                 border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
                                                                 modifier = Modifier.weight(1f)
@@ -1026,7 +1026,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                     Text(
                                                                         v,
                                                                         style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                                                                        color = androidx.compose.ui.graphics.Color.White,
+                                                                        color = StatusColors.textPrimary,
                                                                         fontWeight = FontWeight.Bold,
                                                                         maxLines = 1
                                                                     )
@@ -1037,7 +1037,7 @@ internal fun LazyListScope.overviewTabItems(
                                                     // Full-width unified segmented pill switcher
                                                     if (lanStats.configured) {
                                                         androidx.compose.material3.Surface(
-                                                            color = androidx.compose.ui.graphics.Color(0xFF0D1320),
+                                                            color = androidx.compose.ui.graphics.StatusColors.sheetBg,
                                                             shape = RoundedCornerShape(50),
                                                             border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
                                                             modifier = Modifier.fillMaxWidth()
@@ -1050,7 +1050,7 @@ internal fun LazyListScope.overviewTabItems(
                                                             ) {
                                                                 val svcSel = usageTab == "services"
                                                                 androidx.compose.material3.Surface(
-                                                                    color = if (svcSel) androidx.compose.ui.graphics.Color(0xFF1A2438) else androidx.compose.ui.graphics.Color.Transparent,
+                                                                    color = if (svcSel) androidx.compose.ui.graphics.StatusColors.pillBg else androidx.compose.ui.graphics.Color.Transparent,
                                                                     shape = RoundedCornerShape(50),
                                                                     modifier = Modifier
                                                                         .weight(1f)
@@ -1070,7 +1070,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                 }
                                                                 val lanSel = usageTab == "lan"
                                                                 androidx.compose.material3.Surface(
-                                                                    color = if (lanSel) androidx.compose.ui.graphics.Color(0xFF1A2438) else androidx.compose.ui.graphics.Color.Transparent,
+                                                                    color = if (lanSel) androidx.compose.ui.graphics.StatusColors.pillBg else androidx.compose.ui.graphics.Color.Transparent,
                                                                     shape = RoundedCornerShape(50),
                                                                     modifier = Modifier
                                                                         .weight(1f)
@@ -1103,7 +1103,7 @@ internal fun LazyListScope.overviewTabItems(
                                                     }
                                                     // 14-Day Usage chart card
                                                     androidx.compose.material3.Surface(
-                                                        color = androidx.compose.ui.graphics.Color(0xFF101624),
+                                                        color = androidx.compose.ui.graphics.StatusColors.cardBg,
                                                         shape = RoundedCornerShape(16.dp),
                                                         border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
                                                         modifier = Modifier.fillMaxWidth()
@@ -1120,7 +1120,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                 Text(
                                                                     "14-Day Usage",
                                                                     style = MaterialTheme.typography.labelLarge,
-                                                                    color = androidx.compose.ui.graphics.Color.White,
+                                                                    color = StatusColors.textPrimary,
                                                                     fontWeight = FontWeight.SemiBold
                                                                 )
                                                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1183,7 +1183,7 @@ internal fun LazyListScope.overviewTabItems(
                                                     }
                                                     // Sleek list card (Services or Devices)
                                                     androidx.compose.material3.Surface(
-                                                        color = androidx.compose.ui.graphics.Color(0xFF101624),
+                                                        color = androidx.compose.ui.graphics.StatusColors.cardBg,
                                                         shape = RoundedCornerShape(16.dp),
                                                         border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
                                                         modifier = Modifier.fillMaxWidth()
@@ -1216,7 +1216,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                                                                             ) {
                                                                                 androidx.compose.material3.Surface(
-                                                                                    color = androidx.compose.ui.graphics.Color(0xFF161E30),
+                                                                                    color = androidx.compose.ui.graphics.StatusColors.innerCardBg,
                                                                                     shape = RoundedCornerShape(10.dp),
                                                                                     modifier = Modifier.size(32.dp)
                                                                                 ) {
@@ -1229,7 +1229,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                                         s.id,
                                                                                         style = MaterialTheme.typography.bodyMedium,
                                                                                         fontWeight = FontWeight.SemiBold,
-                                                                                        color = androidx.compose.ui.graphics.Color.White,
+                                                                                        color = StatusColors.textPrimary,
                                                                                         maxLines = 1,
                                                                                         overflow = TextOverflow.Ellipsis
                                                                                     )
@@ -1246,7 +1246,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                                     "${"%.2f".format(s.monthTotalGb)} GB",
                                                                                     style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                                                                                     fontWeight = FontWeight.Bold,
-                                                                                    color = androidx.compose.ui.graphics.Color.White
+                                                                                    color = StatusColors.textPrimary
                                                                                 )
                                                                             }
                                                                             Row(
@@ -1310,7 +1310,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                                                                             ) {
                                                                                 androidx.compose.material3.Surface(
-                                                                                    color = androidx.compose.ui.graphics.Color(0xFF161E30),
+                                                                                    color = androidx.compose.ui.graphics.StatusColors.innerCardBg,
                                                                                     shape = RoundedCornerShape(10.dp),
                                                                                     modifier = Modifier.size(32.dp)
                                                                                 ) {
@@ -1355,7 +1355,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                                         formatLanBytes(d.totalBytes),
                                                                                         style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                                                                                         fontWeight = FontWeight.Bold,
-                                                                                        color = androidx.compose.ui.graphics.Color.White
+                                                                                        color = StatusColors.textPrimary
                                                                                     )
                                                                                     Text(
                                                                                         subRight,
@@ -1442,7 +1442,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                 val dotCol = if (isUp) androidx.compose.ui.graphics.Color(0xFF34D399) else io.github.mgs1994.nodevigil.ui.theme.StatusColors.stopped
                                                                 val stat = if (m.pingMs != null) "${m.pingMs}ms" else if (m.uptime24h != null) "${"%.1f".format(m.uptime24h)}%" else m.status.uppercase()
                                                                 androidx.compose.material3.Surface(
-                                                                    color = androidx.compose.ui.graphics.Color(0xFF161E30),
+                                                                    color = androidx.compose.ui.graphics.StatusColors.innerCardBg,
                                                                     shape = RoundedCornerShape(14.dp),
                                                                     border = androidx.compose.foundation.BorderStroke(1.dp, io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedBorder),
                                                                     modifier = Modifier.weight(1f)
@@ -1556,7 +1556,7 @@ internal fun LazyListScope.overviewTabItems(
                                     val lanEmerald = androidx.compose.ui.graphics.Color(0xFF34D399)
                                     val lanMuted = androidx.compose.ui.graphics.Color(0xFF94A3B8)
                                     val lanBorder = androidx.compose.ui.graphics.Color(0x1F94A3B8)
-                                    val lanTrack = androidx.compose.ui.graphics.Color(0xFF1D2638)
+                                    val lanTrack = androidx.compose.ui.graphics.StatusColors.trackBg
                                     val lanLiveCount = lan.devices.count { it.active }
                                     androidx.compose.material3.Surface(
                                         color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedCardBg,
@@ -1588,7 +1588,7 @@ internal fun LazyListScope.overviewTabItems(
                                                 ) {
                                                     if (lanLiveCount > 0) {
                                                         androidx.compose.material3.Surface(
-                                                            color = androidx.compose.ui.graphics.Color(0xFF141D2E),
+                                                            color = androidx.compose.ui.graphics.StatusColors.pillBg,
                                                             shape = RoundedCornerShape(50),
                                                             border = androidx.compose.foundation.BorderStroke(1.dp, lanBorder)
                                                         ) {
@@ -1606,14 +1606,14 @@ internal fun LazyListScope.overviewTabItems(
                                                                 Text(
                                                                     "$lanLiveCount live",
                                                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                                                    color = androidx.compose.ui.graphics.Color.White,
+                                                                    color = StatusColors.textPrimary,
                                                                     fontWeight = FontWeight.Medium
                                                                 )
                                                             }
                                                         }
                                                     }
                                                     androidx.compose.material3.Surface(
-                                                        color = androidx.compose.ui.graphics.Color(0xFF141D2E),
+                                                        color = androidx.compose.ui.graphics.StatusColors.pillBg,
                                                         shape = RoundedCornerShape(50),
                                                         border = androidx.compose.foundation.BorderStroke(1.dp, lanBorder),
                                                         modifier = Modifier
@@ -1623,7 +1623,7 @@ internal fun LazyListScope.overviewTabItems(
                                                         Text(
                                                             "Manage",
                                                             style = MaterialTheme.typography.labelSmall,
-                                                            color = androidx.compose.ui.graphics.Color.White,
+                                                            color = StatusColors.textPrimary,
                                                             fontWeight = FontWeight.SemiBold,
                                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                                         )
@@ -1688,7 +1688,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                             text = d.alias.ifBlank { d.hostname.ifBlank { d.ip } },
                                                                             style = MaterialTheme.typography.bodyMedium,
                                                                             fontWeight = FontWeight.Medium,
-                                                                            color = androidx.compose.ui.graphics.Color.White,
+                                                                            color = StatusColors.textPrimary,
                                                                             maxLines = 1,
                                                                             overflow = TextOverflow.Ellipsis
                                                                         )
@@ -1701,7 +1701,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                             text = formatLanBytes(d.totalBytes),
                                                                             style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                                                                             fontWeight = FontWeight.SemiBold,
-                                                                            color = androidx.compose.ui.graphics.Color.White
+                                                                            color = StatusColors.textPrimary
                                                                         )
                                                                         if (liveMbps >= 0.1f) {
                                                                             Text(
@@ -1747,7 +1747,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                             fontFeatureSettings = "tnum",
                                                                             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
                                                                         ),
-                                                                        color = androidx.compose.ui.graphics.Color(0xFF64748B)
+                                                                        color = StatusColors.textMuted
                                                                     )
                                                                 }
                                                             }
@@ -1790,112 +1790,298 @@ internal fun LazyListScope.overviewTabItems(
                                         )
                                     }
                                     if (showNtopCfg) {
-                                        androidx.compose.material3.AlertDialog(
+                                        val c = io.github.mgs1994.nodevigil.ui.theme.StatusColors
+                                        androidx.compose.ui.window.Dialog(
                                             onDismissRequest = { showNtopCfg = false },
-                                            title = { Text("LAN Monitor") },
-                                            text = {
-                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+                                        ) {
+                                            Surface(
+                                                color = c.sheetBg,
+                                                shape = RoundedCornerShape(24.dp),
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, c.border),
+                                                modifier = Modifier.fillMaxWidth(0.92f)
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .padding(18.dp)
+                                                        .verticalScroll(rememberScrollState()),
+                                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                                ) {
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
                                                     ) {
-                                                        listOf("ntopng" to "ntopng", "kernel" to "Kernel", "off" to "Off").forEach { (k, lbl) ->
-                                                            FilterChip(
-                                                                selected = lanModeIn == k,
-                                                                onClick = { lanModeIn = k },
-                                                                label = { Text(lbl) },
-                                                                modifier = Modifier.weight(1f)
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                text = "LAN Monitor",
+                                                                style = MaterialTheme.typography.titleMedium,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = c.textPrimary
+                                                            )
+                                                            Text(
+                                                                text = "Per-device traffic accounting",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = c.textMuted
                                                             )
                                                         }
+                                                        Surface(
+                                                            color = c.pillBg,
+                                                            shape = CircleShape,
+                                                            border = androidx.compose.foundation.BorderStroke(1.dp, c.border),
+                                                            modifier = Modifier
+                                                                .size(32.dp)
+                                                                .clip(CircleShape)
+                                                                .clickable { showNtopCfg = false }
+                                                        ) {
+                                                            Box(contentAlignment = Alignment.Center) {
+                                                                Icon(
+                                                                    Icons.Default.Close,
+                                                                    contentDescription = "Close",
+                                                                    tint = c.textSecondary,
+                                                                    modifier = Modifier.size(16.dp)
+                                                                )
+                                                            }
+                                                        }
                                                     }
+
+                                                    // Full-width segmented mode bar
+                                                    Surface(
+                                                        color = c.cardBg,
+                                                        shape = RoundedCornerShape(14.dp),
+                                                        border = androidx.compose.foundation.BorderStroke(1.dp, c.border),
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.padding(4.dp),
+                                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                        ) {
+                                                            listOf("ntopng" to "ntopng", "kernel" to "Kernel", "off" to "Off").forEach { (k, lbl) ->
+                                                                val active = lanModeIn == k
+                                                                Surface(
+                                                                    color = if (active) c.accent.copy(alpha = 0.16f) else Color.Transparent,
+                                                                    shape = RoundedCornerShape(10.dp),
+                                                                    border = if (active) androidx.compose.foundation.BorderStroke(1.dp, c.accent.copy(alpha = 0.45f)) else null,
+                                                                    modifier = Modifier
+                                                                        .weight(1f)
+                                                                        .clip(RoundedCornerShape(10.dp))
+                                                                        .clickable { lanModeIn = k }
+                                                                ) {
+                                                                    Box(
+                                                                        modifier = Modifier.padding(vertical = 8.dp),
+                                                                        contentAlignment = Alignment.Center
+                                                                    ) {
+                                                                        Text(
+                                                                            text = lbl,
+                                                                            style = MaterialTheme.typography.labelMedium,
+                                                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                                            color = if (active) c.accent else c.textMuted
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+
                                                     when (lanModeIn) {
                                                         "ntopng" -> {
-                                                            androidx.compose.material3.OutlinedTextField(
-                                                                value = ntopUrlIn,
-                                                                onValueChange = { ntopUrlIn = it },
-                                                                label = { Text("ntopng URL") },
-                                                                placeholder = { Text("http://127.0.0.1:3000") },
-                                                                singleLine = true,
-                                                                modifier = Modifier.fillMaxWidth()
-                                                            )
-                                                            androidx.compose.material3.OutlinedTextField(
-                                                                value = ntopIfidIn,
-                                                                onValueChange = { ntopIfidIn = it },
-                                                                label = { Text("Interface ID (ifid)") },
-                                                                singleLine = true,
-                                                                modifier = Modifier.fillMaxWidth()
-                                                            )
-                                                            androidx.compose.material3.OutlinedTextField(
-                                                                value = ntopTokIn,
-                                                                onValueChange = { ntopTokIn = it },
-                                                                label = { Text(if (lan.hasToken) "API Token (saved — blank keeps)" else "API Token (recommended)") },
-                                                                singleLine = true,
-                                                                modifier = Modifier.fillMaxWidth()
-                                                            )
-                                                            androidx.compose.material3.OutlinedTextField(
-                                                                value = ntopUserIn,
-                                                                onValueChange = { ntopUserIn = it },
-                                                                label = { Text("Username (optional)") },
-                                                                singleLine = true,
-                                                                modifier = Modifier.fillMaxWidth()
-                                                            )
-                                                            androidx.compose.material3.OutlinedTextField(
-                                                                value = ntopPassIn,
-                                                                onValueChange = { ntopPassIn = it },
-                                                                label = { Text(if (lan.hasPassword) "Password (saved — blank keeps)" else "Password (optional)") },
-                                                                singleLine = true,
-                                                                modifier = Modifier.fillMaxWidth()
-                                                            )
+                                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                                androidx.compose.material3.OutlinedTextField(
+                                                                    value = ntopUrlIn,
+                                                                    onValueChange = { ntopUrlIn = it },
+                                                                    label = { Text("ntopng URL") },
+                                                                    placeholder = { Text("http://127.0.0.1:3000") },
+                                                                    singleLine = true,
+                                                                    shape = RoundedCornerShape(12.dp),
+                                                                    modifier = Modifier.fillMaxWidth()
+                                                                )
+                                                                androidx.compose.material3.OutlinedTextField(
+                                                                    value = ntopIfidIn,
+                                                                    onValueChange = { ntopIfidIn = it },
+                                                                    label = { Text("Interface ID (ifid)") },
+                                                                    singleLine = true,
+                                                                    shape = RoundedCornerShape(12.dp),
+                                                                    modifier = Modifier.fillMaxWidth()
+                                                                )
+                                                                androidx.compose.material3.OutlinedTextField(
+                                                                    value = ntopTokIn,
+                                                                    onValueChange = { ntopTokIn = it },
+                                                                    label = { Text(if (lan.hasToken) "API Token (saved — blank keeps)" else "API Token (recommended)") },
+                                                                    singleLine = true,
+                                                                    shape = RoundedCornerShape(12.dp),
+                                                                    modifier = Modifier.fillMaxWidth()
+                                                                )
+                                                                androidx.compose.material3.OutlinedTextField(
+                                                                    value = ntopUserIn,
+                                                                    onValueChange = { ntopUserIn = it },
+                                                                    label = { Text("Username (optional)") },
+                                                                    singleLine = true,
+                                                                    shape = RoundedCornerShape(12.dp),
+                                                                    modifier = Modifier.fillMaxWidth()
+                                                                )
+                                                                androidx.compose.material3.OutlinedTextField(
+                                                                    value = ntopPassIn,
+                                                                    onValueChange = { ntopPassIn = it },
+                                                                    label = { Text(if (lan.hasPassword) "Password (saved — blank keeps)" else "Password (optional)") },
+                                                                    singleLine = true,
+                                                                    shape = RoundedCornerShape(12.dp),
+                                                                    modifier = Modifier.fillMaxWidth()
+                                                                )
+                                                            }
                                                         }
                                                         "kernel" -> {
-                                                            Text(
-                                                                "Lightweight Linux iptables counters + Pi-hole DHCP names.",
-                                                                style = MaterialTheme.typography.bodySmall,
-                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                            )
-                                                            androidx.compose.material3.OutlinedTextField(
-                                                                value = kIfaceIn,
-                                                                onValueChange = { kIfaceIn = it },
-                                                                label = { Text("Interface (auto if blank)") },
-                                                                placeholder = { Text(lan.defaultIface.ifBlank { "eno1" }) },
-                                                                singleLine = true,
+                                                            Surface(
+                                                                color = c.cardBg,
+                                                                shape = RoundedCornerShape(12.dp),
+                                                                border = androidx.compose.foundation.BorderStroke(1.dp, c.border),
                                                                 modifier = Modifier.fillMaxWidth()
-                                                            )
+                                                            ) {
+                                                                Row(
+                                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically,
+                                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                                ) {
+                                                                    Box(
+                                                                        modifier = Modifier
+                                                                            .size(7.dp)
+                                                                            .clip(CircleShape)
+                                                                            .background(c.running)
+                                                                    )
+                                                                    Text(
+                                                                        text = "iptables counters • Pi-hole DHCP names",
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = c.textSecondary
+                                                                    )
+                                                                }
+                                                            }
+                                                            Surface(
+                                                                color = c.cardBg,
+                                                                shape = RoundedCornerShape(16.dp),
+                                                                border = androidx.compose.foundation.BorderStroke(1.dp, c.border),
+                                                                modifier = Modifier.fillMaxWidth()
+                                                            ) {
+                                                                Column(
+                                                                    modifier = Modifier.padding(12.dp),
+                                                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                                ) {
+                                                                    Text(
+                                                                        text = "Network Interface",
+                                                                        style = MaterialTheme.typography.labelMedium,
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                        color = c.textPrimary
+                                                                    )
+                                                                    androidx.compose.material3.OutlinedTextField(
+                                                                        value = kIfaceIn,
+                                                                        onValueChange = { kIfaceIn = it },
+                                                                        placeholder = {
+                                                                            Text(
+                                                                                lan.defaultIface.ifBlank { "eno1" },
+                                                                                fontFamily = FontFamily.Monospace
+                                                                            )
+                                                                        },
+                                                                        supportingText = {
+                                                                            Text(
+                                                                                "Leave blank for auto-detection",
+                                                                                style = MaterialTheme.typography.labelSmall,
+                                                                                color = c.textMuted
+                                                                            )
+                                                                        },
+                                                                        singleLine = true,
+                                                                        shape = RoundedCornerShape(12.dp),
+                                                                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                                                                        modifier = Modifier.fillMaxWidth()
+                                                                    )
+                                                                }
+                                                            }
                                                         }
                                                         else -> {
-                                                            Text(
-                                                                "LAN device tracking disabled.",
-                                                                style = MaterialTheme.typography.bodySmall,
-                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                            )
+                                                            Surface(
+                                                                color = c.cardBg,
+                                                                shape = RoundedCornerShape(14.dp),
+                                                                border = androidx.compose.foundation.BorderStroke(1.dp, c.border),
+                                                                modifier = Modifier.fillMaxWidth()
+                                                            ) {
+                                                                Text(
+                                                                    text = "LAN device tracking is disabled. Existing historical totals stay preserved.",
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = c.textMuted,
+                                                                    modifier = Modifier.padding(12.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(top = 4.dp),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = "Turn Off",
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = c.stopped,
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(8.dp))
+                                                                .clickable {
+                                                                    viewModel.saveNtopngConfig("", 0, "", "", "", "off", "")
+                                                                    showNtopCfg = false
+                                                                }
+                                                                .padding(horizontal = 8.dp, vertical = 8.dp)
+                                                        )
+                                                        Row(
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Surface(
+                                                                color = c.cardBg,
+                                                                shape = RoundedCornerShape(12.dp),
+                                                                border = androidx.compose.foundation.BorderStroke(1.dp, c.border),
+                                                                modifier = Modifier
+                                                                    .clip(RoundedCornerShape(12.dp))
+                                                                    .clickable { showNtopCfg = false }
+                                                            ) {
+                                                                Text(
+                                                                    text = "Cancel",
+                                                                    style = MaterialTheme.typography.labelMedium,
+                                                                    fontWeight = FontWeight.SemiBold,
+                                                                    color = c.textSecondary,
+                                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                                                                )
+                                                            }
+                                                            Surface(
+                                                                color = c.accent,
+                                                                shape = RoundedCornerShape(12.dp),
+                                                                modifier = Modifier
+                                                                    .clip(RoundedCornerShape(12.dp))
+                                                                    .clickable {
+                                                                        viewModel.saveNtopngConfig(
+                                                                            url = ntopUrlIn.trim(),
+                                                                            ifid = ntopIfidIn.toIntOrNull() ?: 0,
+                                                                            token = ntopTokIn.trim().ifBlank { null },
+                                                                            user = ntopUserIn.trim(),
+                                                                            password = ntopPassIn.trim().ifBlank { null },
+                                                                            lanSource = lanModeIn,
+                                                                            kernelIface = kIfaceIn.trim()
+                                                                        )
+                                                                        showNtopCfg = false
+                                                                    }
+                                                            ) {
+                                                                Text(
+                                                                    text = "Save",
+                                                                    style = MaterialTheme.typography.labelMedium,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = Color(0xFF002438),
+                                                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
+                                                                )
+                                                            }
                                                         }
                                                     }
                                                 }
-                                            },
-                                            confirmButton = {
-                                                Button(onClick = {
-                                                    viewModel.saveNtopngConfig(
-                                                        url = ntopUrlIn.trim(),
-                                                        ifid = ntopIfidIn.toIntOrNull() ?: 0,
-                                                        token = ntopTokIn.trim().ifBlank { null },
-                                                        user = ntopUserIn.trim(),
-                                                        password = ntopPassIn.trim().ifBlank { null },
-                                                        lanSource = lanModeIn,
-                                                        kernelIface = kIfaceIn.trim()
-                                                    )
-                                                    showNtopCfg = false
-                                                }) { Text("Save") }
-                                            },
-                                            dismissButton = {
-                                                Row {
-                                                    TextButton(onClick = {
-                                                        viewModel.saveNtopngConfig("", 0, "", "", "", "off", "")
-                                                        showNtopCfg = false
-                                                    }) { Text("Turn Off") }
-                                                    TextButton(onClick = { showNtopCfg = false }) { Text("Cancel") }
-                                                }
                                             }
-                                        )
+                                        }
                                     }
                                 }
                                 "gpu" -> {
@@ -1939,7 +2125,7 @@ internal fun LazyListScope.overviewTabItems(
                                                     ) {
                                                         if (g.services.isNotEmpty()) {
                                                             androidx.compose.material3.Surface(
-                                                                color = androidx.compose.ui.graphics.Color(0xFF161E30),
+                                                                color = androidx.compose.ui.graphics.StatusColors.innerCardBg,
                                                                 shape = RoundedCornerShape(50),
                                                                 border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1F94A3B8))
                                                             ) {
@@ -1973,7 +2159,7 @@ internal fun LazyListScope.overviewTabItems(
                                                             if (i % 2 == 0) androidx.compose.ui.graphics.Color(0xFF38BDF8)
                                                             else androidx.compose.ui.graphics.Color(0xFF2DD4BF)
                                                         } else {
-                                                            androidx.compose.ui.graphics.Color(0xFF1D2638)
+                                                            androidx.compose.ui.graphics.StatusColors.trackBg
                                                         }
                                                         androidx.compose.foundation.layout.Box(
                                                             modifier = Modifier
@@ -2058,7 +2244,7 @@ internal fun LazyListScope.overviewTabItems(
                 val incRed = androidx.compose.ui.graphics.Color(0xFFEF4444)
                 val incSky = androidx.compose.ui.graphics.Color(0xFF38BDF8)
                 val incMuted = androidx.compose.ui.graphics.Color(0xFF94A3B8)
-                val incChipBg = androidx.compose.ui.graphics.Color(0xFF172033)
+                val incChipBg = StatusColors.pillBg
                 val incRail = androidx.compose.ui.graphics.Color(0x3394A3B8)
                 val incBorder = androidx.compose.ui.graphics.Color(0x1F94A3B8)
                 androidx.compose.material3.Surface(
@@ -2109,7 +2295,7 @@ internal fun LazyListScope.overviewTabItems(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 androidx.compose.material3.Surface(
-                                    color = androidx.compose.ui.graphics.Color(0xFF141D2E),
+                                    color = androidx.compose.ui.graphics.StatusColors.pillBg,
                                     shape = RoundedCornerShape(50),
                                     border = androidx.compose.foundation.BorderStroke(1.dp, incBorder),
                                     modifier = Modifier
@@ -2119,7 +2305,7 @@ internal fun LazyListScope.overviewTabItems(
                                     Text(
                                         text = "Clear",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = androidx.compose.ui.graphics.Color.White,
+                                        color = StatusColors.textPrimary,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
@@ -2208,7 +2394,7 @@ internal fun LazyListScope.overviewTabItems(
                                                     text = cleanTitle,
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     fontWeight = FontWeight.SemiBold,
-                                                    color = androidx.compose.ui.graphics.Color.White,
+                                                    color = StatusColors.textPrimary,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -2334,7 +2520,7 @@ private fun LanDeviceDetailDialog(
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
     ) {
         androidx.compose.material3.Surface(
-            color = androidx.compose.ui.graphics.Color(0xFF0A0F1B),
+            color = StatusColors.sheetBg,
             shape = RoundedCornerShape(24.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1F94A3B8)),
             modifier = Modifier
@@ -2355,7 +2541,7 @@ private fun LanDeviceDetailDialog(
                             device.alias.ifBlank { device.hostname.ifBlank { device.ip } },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = androidx.compose.ui.graphics.Color.White,
+                            color = StatusColors.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -2381,7 +2567,7 @@ private fun LanDeviceDetailDialog(
                         "Last Seen" to lastSeenText
                     ).forEach { (lbl, valTxt) ->
                         androidx.compose.material3.Surface(
-                            color = androidx.compose.ui.graphics.Color(0xFF121A2B),
+                            color = androidx.compose.ui.graphics.StatusColors.cardBg,
                             shape = RoundedCornerShape(12.dp),
                             border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1A94A3B8)),
                             modifier = Modifier.weight(1f)
@@ -2396,7 +2582,7 @@ private fun LanDeviceDetailDialog(
 
                 // Nickname editor
                 androidx.compose.material3.Surface(
-                    color = androidx.compose.ui.graphics.Color(0xFF101624),
+                    color = androidx.compose.ui.graphics.StatusColors.cardBg,
                     shape = RoundedCornerShape(14.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1A94A3B8)),
                     modifier = Modifier.fillMaxWidth()
@@ -2446,7 +2632,7 @@ private fun LanDeviceDetailDialog(
 
                 // 14-day Download/Upload bar chart
                 androidx.compose.material3.Surface(
-                    color = androidx.compose.ui.graphics.Color(0xFF101624),
+                    color = androidx.compose.ui.graphics.StatusColors.cardBg,
                     shape = RoundedCornerShape(14.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1A94A3B8)),
                     modifier = Modifier.fillMaxWidth()
@@ -2493,7 +2679,7 @@ private fun LanDeviceDetailDialog(
                                             .weight(1f)
                                             .fillMaxHeight()
                                             .clip(RoundedCornerShape(4.dp))
-                                            .background(androidx.compose.ui.graphics.Color(0xFF1D2638)),
+                                            .background(androidx.compose.ui.graphics.StatusColors.trackBg),
                                         contentAlignment = Alignment.BottomCenter
                                     ) {
                                         if (totFrac > 0f) {

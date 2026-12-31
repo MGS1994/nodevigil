@@ -52,8 +52,8 @@ fun BookmarksCard(
     var title by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var tag by remember { mutableStateOf("") }
-    val muted = androidx.compose.ui.graphics.Color(0xFF94A3B8)
-    val borderSubtle = androidx.compose.ui.graphics.Color(0x1F94A3B8)
+    val muted = StatusColors.textMuted
+    val borderSubtle = StatusColors.border
 
     Surface(
         color = StatusColors.frostedCardBg,
@@ -86,22 +86,22 @@ fun BookmarksCard(
                     ) {
                         if (bookmarks.isNotEmpty()) {
                             Surface(
-                                color = if (editMode) androidx.compose.ui.graphics.Color(0xFF1A2438) else androidx.compose.ui.graphics.Color(0xFF141D2E),
+                                color = if (editMode) StatusColors.accent.copy(alpha = 0.14f) else StatusColors.pillBg,
                                 shape = RoundedCornerShape(50),
-                                border = BorderStroke(1.dp, borderSubtle),
+                                border = BorderStroke(1.dp, if (editMode) StatusColors.accent.copy(alpha = 0.45f) else borderSubtle),
                                 modifier = Modifier.clickable { editMode = !editMode }
                             ) {
                                 Text(
                                     text = if (editMode) "Done" else "Edit",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (editMode) androidx.compose.ui.graphics.Color(0xFF38BDF8) else androidx.compose.ui.graphics.Color.White,
+                                    color = if (editMode) StatusColors.accent else StatusColors.textPrimary,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
                         }
                         Surface(
-                            color = androidx.compose.ui.graphics.Color(0xFF141D2E),
+                            color = StatusColors.pillBg,
                             shape = RoundedCornerShape(50),
                             border = BorderStroke(1.dp, borderSubtle),
                             modifier = Modifier.clickable { showAdd = true }
@@ -114,13 +114,13 @@ fun BookmarksCard(
                                 Icon(
                                     Icons.Default.Add,
                                     contentDescription = null,
-                                    tint = androidx.compose.ui.graphics.Color.White,
+                                    tint = StatusColors.textPrimary,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
                                     text = "Add",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = androidx.compose.ui.graphics.Color.White,
+                                    color = StatusColors.textPrimary,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -144,9 +144,9 @@ fun BookmarksCard(
                         pair.forEach { bm ->
                             val probe = probesById[bm.id]
                             Surface(
-                                color = androidx.compose.ui.graphics.Color(0xFF141C2B),
+                                color = StatusColors.innerCardBg,
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, if (editMode) androidx.compose.ui.graphics.Color(0x33F87171) else borderSubtle),
+                                border = BorderStroke(1.dp, if (editMode) StatusColors.stopped.copy(alpha = 0.35f) else borderSubtle),
                                 modifier = Modifier
                                     .weight(1f)
                                     .clickable {
@@ -176,7 +176,7 @@ fun BookmarksCard(
                                                     when (probe?.ok) {
                                                         true -> StatusColors.running
                                                         false -> StatusColors.stopped
-                                                        null -> androidx.compose.ui.graphics.Color(0xFF64748B)
+                                                        null -> StatusColors.textMuted
                                                     },
                                                     CircleShape
                                                 )
@@ -185,7 +185,7 @@ fun BookmarksCard(
                                             text = bm.title,
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = androidx.compose.ui.graphics.Color.White,
+                                            color = StatusColors.textPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
