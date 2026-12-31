@@ -247,7 +247,7 @@ internal fun LazyListScope.overviewTabItems(
             val hidden = uiState.serverConfig.hiddenOverviewTiles
             val tileLabels = mapOf(
                 "data_usage" to "Data Usage",
-                "lan_devices" to "Network Devices",
+                "lan_devices" to "Devices",
                 "kuma" to "Uptime Kuma",
                 "bookmarks" to "Bookmarks"
             )
@@ -270,94 +270,317 @@ internal fun LazyListScope.overviewTabItems(
                 }
 
                 if (showCustomizeDialog) {
-                    androidx.compose.material3.AlertDialog(
-                        onDismissRequest = { showCustomizeDialog = false },
-                        title = { Text("Customize Overview") },
-                        text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(
-                                    "Presets",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    FilterChip(
-                                        selected = false,
-                                        onClick = {
-                                            viewModel.updateOverviewLayout(
-                                                knownKeys,
-                                                setOf("bookmarks", "kuma", "lan_devices", "gpu")
-                                            )
-                                        },
-                                        label = { Text("Minimal") }
-                                    )
-                                    FilterChip(
-                                        selected = false,
-                                        onClick = {
-                                            viewModel.updateOverviewLayout(
-                                                listOf("data_usage", "gpu", "kuma", "bookmarks", "lan_devices"),
-                                                setOf("lan_devices")
-                                            )
-                                        },
-                                        label = { Text("Homelab") }
-                                    )
-                                    FilterChip(
-                                        selected = false,
-                                        onClick = { viewModel.updateOverviewLayout(knownKeys, emptySet()) },
-                                        label = { Text("Full") }
-                                    )
-                                }
-                                HorizontalDivider()
-                                orderedKeys.forEachIndexed { rIdx, key ->
-                                    val isVisible = key !in hidden
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
+                    val dlgBg = androidx.compose.ui.graphics.Color(0xFF0D1320)
+                    val dlgCard = androidx.compose.ui.graphics.Color(0xFF121A2B)
+                    val dlgBorder = androidx.compose.ui.graphics.Color(0x1F94A3B8)
+                    val dlgSky = androidx.compose.ui.graphics.Color(0xFF38BDF8)
+                    val dlgMuted = androidx.compose.ui.graphics.Color(0xFF94A3B8)
+                    val dlgDim = androidx.compose.ui.graphics.Color(0xFF64748B)
+                    val minimalHidden = setOf("bookmarks", "kuma", "lan_devices", "gpu")
+                    val homelabHidden = setOf("lan_devices")
+                    val activePreset = when {
+                        hidden == minimalHidden -> 0
+                        hidden == homelabHidden -> 1
+                        hidden.isEmpty() -> 2
+                        else -> -1
+                    }
+                    androidx.compose.ui.window.Dialog(onDismissRequest = { showCustomizeDialog = false }) {
+                        androidx.compose.material3.Surface(
+                            color = dlgBg,
+                            contentColor = androidx.compose.ui.graphics.Color.White,
+                            shape = RoundedCornerShape(22.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, dlgBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                // Header
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = tileLabels[key] ?: key,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            modifier = Modifier.weight(1f)
+                                            text = "Customize Overview",
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = androidx.compose.ui.graphics.Color.White
                                         )
-                                        TextButton(
-                                            enabled = rIdx > 0,
-                                            onClick = {
-                                                val next = orderedKeys.toMutableList()
-                                                val tmp = next[rIdx]
-                                                next[rIdx] = next[rIdx - 1]
-                                                next[rIdx - 1] = tmp
-                                                viewModel.updateOverviewLayout(next, hidden)
-                                            }
-                                        ) { Text("↑") }
-                                        TextButton(
-                                            enabled = rIdx < orderedKeys.lastIndex,
-                                            onClick = {
-                                                val next = orderedKeys.toMutableList()
-                                                val tmp = next[rIdx]
-                                                next[rIdx] = next[rIdx + 1]
-                                                next[rIdx + 1] = tmp
-                                                viewModel.updateOverviewLayout(next, hidden)
-                                            }
-                                        ) { Text("↓") }
-                                        androidx.compose.material3.Switch(
-                                            checked = isVisible,
-                                            onCheckedChange = { show ->
-                                                val nextHidden = if (show) hidden - key else hidden + key
-                                                viewModel.updateOverviewLayout(orderedKeys, nextHidden)
-                                            }
+                                        Text(
+                                            text = "Choose visible modules & order",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = dlgMuted
                                         )
+                                    }
+                                    androidx.compose.material3.Surface(
+                                        color = androidx.compose.ui.graphics.Color(0xFF141D2E),
+                                        shape = CircleShape,
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, dlgBorder),
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .clickable { showCustomizeDialog = false }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = "×",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = dlgMuted
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // Presets segmented bar
+                                Text(
+                                    text = "PRESETS",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                        letterSpacing = androidx.compose.ui.unit.TextUnit(0.9f, androidx.compose.ui.unit.TextUnitType.Sp)
+                                    ),
+                                    color = dlgDim,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                androidx.compose.material3.Surface(
+                                    color = androidx.compose.ui.graphics.Color(0xFF080C15),
+                                    shape = RoundedCornerShape(50),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, dlgBorder),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(3.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        listOf("Minimal", "Homelab", "Full").forEachIndexed { pIdx, pLabel ->
+                                            val sel = activePreset == pIdx
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(
+                                                        if (sel) dlgSky.copy(alpha = 0.18f)
+                                                        else androidx.compose.ui.graphics.Color.Transparent
+                                                    )
+                                                    .clickable {
+                                                        when (pIdx) {
+                                                            0 -> viewModel.updateOverviewLayout(knownKeys, minimalHidden)
+                                                            1 -> viewModel.updateOverviewLayout(
+                                                                listOf("data_usage", "gpu", "kuma", "bookmarks", "lan_devices"),
+                                                                homelabHidden
+                                                            )
+                                                            else -> viewModel.updateOverviewLayout(knownKeys, emptySet())
+                                                        }
+                                                    }
+                                                    .padding(vertical = 8.dp)
+                                            ) {
+                                                Text(
+                                                    text = pLabel,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
+                                                    color = if (sel) dlgSky else dlgMuted,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Modules grouped card
+                                Text(
+                                    text = "MODULES",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                        letterSpacing = androidx.compose.ui.unit.TextUnit(0.9f, androidx.compose.ui.unit.TextUnitType.Sp)
+                                    ),
+                                    color = dlgDim,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                androidx.compose.material3.Surface(
+                                    color = dlgCard,
+                                    contentColor = androidx.compose.ui.graphics.Color.White,
+                                    shape = RoundedCornerShape(16.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, dlgBorder),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column {
+                                        orderedKeys.forEachIndexed { rIdx, key ->
+                                            val isVisible = key !in hidden
+                                            val (iconText, iconColor) = when (key) {
+                                                "data_usage" -> "◔" to dlgSky
+                                                "lan_devices" -> "◉" to androidx.compose.ui.graphics.Color(0xFF34D399)
+                                                "bookmarks" -> "★" to androidx.compose.ui.graphics.Color(0xFFA78BFA)
+                                                else -> "♥" to dlgMuted
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                ) {
+                                                    Box(
+                                                        contentAlignment = Alignment.Center,
+                                                        modifier = Modifier
+                                                            .size(30.dp)
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .background(iconColor.copy(alpha = if (isVisible) 0.16f else 0.08f))
+                                                    ) {
+                                                        Text(
+                                                            text = iconText,
+                                                            color = if (isVisible) iconColor else dlgDim,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = tileLabels[key] ?: key,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = if (isVisible) androidx.compose.ui.graphics.Color.White else dlgMuted,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                ) {
+                                                    androidx.compose.material3.Surface(
+                                                        color = androidx.compose.ui.graphics.Color(0xFF1A2438),
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        border = androidx.compose.foundation.BorderStroke(1.dp, dlgBorder),
+                                                        modifier = Modifier
+                                                            .size(28.dp)
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .clickable(enabled = rIdx > 0) {
+                                                                val next = orderedKeys.toMutableList()
+                                                                val tmp = next[rIdx]
+                                                                next[rIdx] = next[rIdx - 1]
+                                                                next[rIdx - 1] = tmp
+                                                                viewModel.updateOverviewLayout(next, hidden)
+                                                            }
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Text(
+                                                                "↑",
+                                                                style = MaterialTheme.typography.labelMedium,
+                                                                color = if (rIdx > 0) androidx.compose.ui.graphics.Color.White else dlgDim.copy(alpha = 0.4f)
+                                                            )
+                                                        }
+                                                    }
+                                                    androidx.compose.material3.Surface(
+                                                        color = androidx.compose.ui.graphics.Color(0xFF1A2438),
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        border = androidx.compose.foundation.BorderStroke(1.dp, dlgBorder),
+                                                        modifier = Modifier
+                                                            .size(28.dp)
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .clickable(enabled = rIdx < orderedKeys.lastIndex) {
+                                                                val next = orderedKeys.toMutableList()
+                                                                val tmp = next[rIdx]
+                                                                next[rIdx] = next[rIdx + 1]
+                                                                next[rIdx + 1] = tmp
+                                                                viewModel.updateOverviewLayout(next, hidden)
+                                                            }
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Text(
+                                                                "↓",
+                                                                style = MaterialTheme.typography.labelMedium,
+                                                                color = if (rIdx < orderedKeys.lastIndex) androidx.compose.ui.graphics.Color.White else dlgDim.copy(alpha = 0.4f)
+                                                            )
+                                                        }
+                                                    }
+                                                    Spacer(modifier = Modifier.width(2.dp))
+                                                    androidx.compose.material3.Switch(
+                                                        checked = isVisible,
+                                                        onCheckedChange = { show ->
+                                                            val nextHidden = if (show) hidden - key else hidden + key
+                                                            viewModel.updateOverviewLayout(orderedKeys, nextHidden)
+                                                        },
+                                                        colors = androidx.compose.material3.SwitchDefaults.colors(
+                                                            checkedThumbColor = androidx.compose.ui.graphics.Color.White,
+                                                            checkedTrackColor = dlgSky,
+                                                            uncheckedThumbColor = dlgMuted,
+                                                            uncheckedTrackColor = androidx.compose.ui.graphics.Color(0xFF1E293B),
+                                                            uncheckedBorderColor = dlgBorder
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                            if (rIdx < orderedKeys.lastIndex) {
+                                                HorizontalDivider(
+                                                    color = dlgBorder,
+                                                    thickness = 0.75.dp,
+                                                    modifier = Modifier.padding(horizontal = 12.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Footer
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    androidx.compose.material3.Surface(
+                                        color = androidx.compose.ui.graphics.Color(0xFF141D2E),
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, dlgBorder),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { viewModel.resetOverviewLayout() }
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(vertical = 11.dp)
+                                        ) {
+                                            Text(
+                                                "Reset",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = androidx.compose.ui.graphics.Color.White
+                                            )
+                                        }
+                                    }
+                                    androidx.compose.material3.Surface(
+                                        color = dlgSky,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { showCustomizeDialog = false }
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(vertical = 11.dp)
+                                        ) {
+                                            Text(
+                                                "Done",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = androidx.compose.ui.graphics.Color(0xFF04101C)
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        },
-                        confirmButton = {
-                            Button(onClick = { showCustomizeDialog = false }) { Text("Done") }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { viewModel.resetOverviewLayout() }) { Text("Reset") }
                         }
-                    )
+                    }
                 }
 
                 orderedKeys.forEachIndexed { idx, tileKey ->

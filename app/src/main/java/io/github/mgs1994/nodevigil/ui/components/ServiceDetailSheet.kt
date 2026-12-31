@@ -42,6 +42,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -134,8 +136,10 @@ fun ServiceDetailSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = sheetBg
+        containerColor = sheetBg,
+        contentColor = Color.White
     ) {
+        CompositionLocalProvider(LocalContentColor provides Color.White) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -166,13 +170,14 @@ fun ServiceDetailSheet(
                             text = formatServiceDisplayName(service.name),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
+                            color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = service.image.ifBlank { service.description },
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Color(0xFF94A3B8),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -196,6 +201,7 @@ fun ServiceDetailSheet(
                             Icon(
                                 painterResource(R.drawable.ic_pause),
                                 contentDescription = null,
+                                tint = Color.White,
                                 modifier = Modifier.size(15.dp)
                             )
                         },
@@ -242,6 +248,7 @@ fun ServiceDetailSheet(
                         Icon(
                             Icons.Default.Refresh,
                             contentDescription = null,
+                            tint = Color.White,
                             modifier = Modifier.size(15.dp)
                         )
                     },
@@ -263,6 +270,7 @@ fun ServiceDetailSheet(
                         Icon(
                             painterResource(R.drawable.ic_system_update),
                             contentDescription = null,
+                            tint = if (service.hasUpdate) StatusColors.running else Color(0xFF94A3B8),
                             modifier = Modifier.size(15.dp)
                         )
                     },
@@ -318,7 +326,7 @@ fun ServiceDetailSheet(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("CPU", style = kpiLabelStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("CPU", style = kpiLabelStyle(), color = Color(0xFF94A3B8))
                         Text(
                             text = String.format(Locale.US, "%.1f%%", service.cpuPercent),
                             style = MaterialTheme.typography.titleMedium,
@@ -351,7 +359,7 @@ fun ServiceDetailSheet(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("MEMORY", style = kpiLabelStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("MEMORY", style = kpiLabelStyle(), color = Color(0xFF94A3B8))
                         Text(
                             text = if (service.memoryLimitMb > 0) "${service.memoryMb} / ${service.memoryLimitMb} MB" else "${service.memoryMb} MB",
                             style = MaterialTheme.typography.titleMedium,
@@ -386,7 +394,7 @@ fun ServiceDetailSheet(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text("NETWORK I/O", style = kpiLabelStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("NETWORK I/O", style = kpiLabelStyle(), color = Color(0xFF94A3B8))
                         val netVal = when {
                             service.netSummary.isNotBlank() -> service.netSummary
                             service.netInMbps > 0f || service.netOutMbps > 0f ->
@@ -397,6 +405,7 @@ fun ServiceDetailSheet(
                             text = netVal,
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFE2E8F0),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -412,11 +421,12 @@ fun ServiceDetailSheet(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text("STORAGE", style = kpiLabelStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("STORAGE", style = kpiLabelStyle(), color = Color(0xFF94A3B8))
                         Text(
-                            text = inspectInfo?.storageSummary ?: "—",
+                            text = inspectInfo?.storageSummary?.replace(" image", "")?.replace(" data", "") ?: "—",
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFE2E8F0),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -439,7 +449,7 @@ fun ServiceDetailSheet(
                         if (service.availableUpdateVersion != null) {
                             add("Update" to formatVersionLabel(service.availableUpdateVersion))
                         }
-                        if (service.portsSummary.isNotBlank()) add("Ports" to service.portsSummary)
+                        if (service.port != null) add("Port" to "${service.port}/tcp") else if (service.portsSummary.isNotBlank()) add("Ports" to service.portsSummary)
                         else if (service.port != null) add("Port" to service.port.toString())
                         add("Uptime" to service.uptime)
                         if (service.pid != null) add("PID" to service.pid.toString())
@@ -454,6 +464,7 @@ fun ServiceDetailSheet(
                     }
                     Surface(
                         color = cardBg,
+                        contentColor = Color.White,
                         shape = RoundedCornerShape(16.dp),
                         border = BorderStroke(1.dp, border),
                         modifier = Modifier.fillMaxWidth()
@@ -483,7 +494,7 @@ fun ServiceDetailSheet(
                     Text(
                         text = "QUICK ACTIONS",
                         style = kpiLabelStyle(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Color(0xFF94A3B8),
                         modifier = Modifier.padding(top = 2.dp)
                     )
                     val appLabel = if (customAppPackage.isNullOrBlank()) {
@@ -590,7 +601,7 @@ fun ServiceDetailSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("RECENT LOGS", style = kpiLabelStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("RECENT LOGS", style = kpiLabelStyle(), color = Color(0xFF94A3B8))
                         TextButton(onClick = onViewFullLogs) {
                             Text("View Full Logs ›", color = sky)
                         }
@@ -607,7 +618,7 @@ fun ServiceDetailSheet(
                                     text = "No recent logs available.",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontFamily = FontFamily.Monospace,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = Color(0xFF94A3B8)
                                 )
                             } else {
                                 service.recentLogs.forEach { line ->
@@ -628,6 +639,7 @@ fun ServiceDetailSheet(
                 else -> {
                     Surface(
                         color = cardBg,
+                        contentColor = Color.White,
                         shape = RoundedCornerShape(16.dp),
                         border = BorderStroke(1.dp, border),
                         modifier = Modifier.fillMaxWidth()
@@ -648,39 +660,42 @@ fun ServiceDetailSheet(
                                 Text(
                                     text = "Inspect details unavailable.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = Color(0xFF94A3B8)
                                 )
                             } else {
                                 if (inspectInfo.networks.isNotEmpty()) {
-                                    Text("NETWORKS", style = kpiLabelStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("NETWORKS", style = kpiLabelStyle(), color = Color(0xFF94A3B8))
                                     inspectInfo.networks.forEach { net ->
                                         Text(
                                             text = "${net.name}${if (net.ip.isNotBlank()) " • ${net.ip}" else ""}",
                                             style = MaterialTheme.typography.bodySmall,
-                                            fontFamily = FontFamily.Monospace
+                                            fontFamily = FontFamily.Monospace,
+                                            color = Color(0xFFE2E8F0)
                                         )
                                     }
                                 }
                                 if (inspectInfo.mounts.isNotEmpty()) {
                                     HorizontalDivider(color = border, thickness = 0.75.dp)
-                                    Text("MOUNTS", style = kpiLabelStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("MOUNTS", style = kpiLabelStyle(), color = Color(0xFF94A3B8))
                                     inspectInfo.mounts.forEach { m ->
                                         val mode = if (m.rw) "rw" else "ro"
                                         Text(
                                             text = "${m.source} → ${m.destination} ($mode)",
                                             style = MaterialTheme.typography.bodySmall,
-                                            fontFamily = FontFamily.Monospace
+                                            fontFamily = FontFamily.Monospace,
+                                            color = Color(0xFFE2E8F0)
                                         )
                                     }
                                 }
                                 if (inspectInfo.env.isNotEmpty()) {
                                     HorizontalDivider(color = border, thickness = 0.75.dp)
-                                    Text("ENVIRONMENT", style = kpiLabelStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("ENVIRONMENT", style = kpiLabelStyle(), color = Color(0xFF94A3B8))
                                     inspectInfo.env.forEach { e ->
                                         Text(
                                             text = "${e.key}=${e.value}",
                                             style = MaterialTheme.typography.bodySmall,
-                                            fontFamily = FontFamily.Monospace
+                                            fontFamily = FontFamily.Monospace,
+                                            color = Color(0xFFE2E8F0)
                                         )
                                     }
                                 }
@@ -695,7 +710,7 @@ fun ServiceDetailSheet(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("CONTAINER SHELL", style = kpiLabelStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("CONTAINER SHELL", style = kpiLabelStyle(), color = Color(0xFF94A3B8))
                             if (execOutput != null) {
                                 TextButton(onClick = { clipboard.setText(AnnotatedString(execOutput)) }) {
                                     Text("Copy")
@@ -706,7 +721,7 @@ fun ServiceDetailSheet(
                             Text(
                                 text = "Container shell is disabled by default (set ALLOW_EXEC=true on the agent to enable).",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = Color(0xFF94A3B8)
                             )
                         } else {
                             val chips = remember(cmdHistory.size) {
@@ -796,6 +811,7 @@ fun ServiceDetailSheet(
                 }
             }
         }
+        }
     }
 
     if (showRestoreConfirm) {
@@ -830,7 +846,7 @@ fun ServiceDetailSheet(
                                     Text(
                                         text = "${entry.sizeMb} MB • ${entry.fileCount} files",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = Color(0xFF94A3B8)
                                     )
                                 }
                             }
@@ -878,7 +894,7 @@ fun ServiceDetailSheet(
                             Text(
                                 text = "Only removes stack/config inside agent STACKS_DIR; shared media folders are untouched.",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = Color(0xFF94A3B8)
                             )
                         }
                     }
@@ -928,7 +944,7 @@ fun ServiceDetailSheet(
                     Text(
                         text = "Override the default http://<server>:<port> link for ${formatServiceDisplayName(service.name)} (leave blank to reset).",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = Color(0xFF94A3B8)
                     )
                     OutlinedTextField(
                         value = customUrlInput,
@@ -978,10 +994,12 @@ fun ServiceDetailSheet(
         Dialog(onDismissRequest = { showAppPickerDialog = false }) {
             Surface(
                 color = sheetBg,
+                contentColor = Color.White,
                 shape = RoundedCornerShape(22.dp),
                 border = BorderStroke(1.dp, border),
                 modifier = Modifier.fillMaxWidth()
             ) {
+                CompositionLocalProvider(LocalContentColor provides Color.White) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1005,7 +1023,7 @@ fun ServiceDetailSheet(
                             Text(
                                 text = "${formatServiceDisplayName(service.name)} • Default launcher",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = Color(0xFF94A3B8)
                             )
                         }
                         Surface(
@@ -1031,6 +1049,7 @@ fun ServiceDetailSheet(
                     // Browser default card
                     Surface(
                         color = cardBg,
+                        contentColor = Color.White,
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(
                             1.dp,
@@ -1067,7 +1086,7 @@ fun ServiceDetailSheet(
                                 }
                                 Column {
                                     Text("Browser", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                    Text("Default web URL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Default web URL", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                             }
                             if (customAppPackage.isNullOrBlank()) {
@@ -1092,7 +1111,7 @@ fun ServiceDetailSheet(
                         Text(
                             text = "DETECTED CLIENTS",
                             style = kpiLabelStyle(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = Color(0xFF94A3B8)
                         )
                         Surface(
                             color = cardBg,
@@ -1141,7 +1160,7 @@ fun ServiceDetailSheet(
                                             }
                                             Column {
                                                 Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text("Homelab client", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text("Homelab client", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                             }
                                         }
                                         Text(
@@ -1214,6 +1233,7 @@ fun ServiceDetailSheet(
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -1331,6 +1351,7 @@ private fun QuickActionTile(
 ) {
     Surface(
         color = Color(0xFF121A2B),
+        contentColor = Color.White,
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, StatusColors.frostedBorder),
         modifier = modifier
@@ -1352,7 +1373,7 @@ private fun QuickActionTile(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Color(0xFF94A3B8),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1372,7 +1393,7 @@ private fun DetailRow(label: String, value: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = Color(0xFF94A3B8)
         )
         Text(
             text = value,
