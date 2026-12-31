@@ -124,7 +124,7 @@ fun ServiceDetailSheet(
         ServiceStatus.RUNNING -> StatusColors.running
         ServiceStatus.PAUSED -> StatusColors.paused
         ServiceStatus.UPDATING -> StatusColors.updating
-        ServiceStatus.STOPPED -> StatusColors.stopped
+        ServiceStatus.STOPPED, ServiceStatus.ERROR -> StatusColors.stopped
     }
     val sky = MaterialTheme.colorScheme.primary
     val purple = StatusColors.memoryPurple
