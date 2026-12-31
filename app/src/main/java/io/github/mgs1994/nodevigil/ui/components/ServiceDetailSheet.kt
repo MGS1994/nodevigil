@@ -626,7 +626,7 @@ fun ServiceDetailSheet(
                                         text = stripAnsiCodes(line),
                                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
                                         fontFamily = FontFamily.Monospace,
-                                        color = StatusColors.textPrimary,
+                                        color = Color(0xFFE2E8F0),
                                         modifier = Modifier.padding(vertical = 2.dp)
                                     )
                                 }

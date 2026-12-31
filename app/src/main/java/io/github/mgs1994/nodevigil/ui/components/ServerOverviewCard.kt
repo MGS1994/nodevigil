@@ -210,7 +210,7 @@ fun ServerOverviewCard(
                                     Text(
                                         text = range.label,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (sel) Color.White else Color(0xFF94A3B8),
+                                        color = if (sel) StatusColors.accent else StatusColors.textMuted,
                                         fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
                                     )
                                 }

@@ -286,6 +286,7 @@ fun ServerConfigSheet(
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                         contentDescription = "Back",
+                                        tint = StatusColors.textSecondary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -305,7 +306,7 @@ fun ServerConfigSheet(
                         modifier = Modifier.size(36.dp)
                     ) {
                         IconButton(onClick = onDismiss) {
-                            Icon(imageVector = Icons.Default.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
+                            Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = StatusColors.textSecondary, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -702,7 +703,7 @@ fun ServerConfigSheet(
                                         BentoToggleRow("Demo Mode", "Use built-in sample server data", useDemoMode) { useDemoMode = it }
                                         HorizontalDivider(color = BentoBorder, modifier = Modifier.padding(start = 16.dp))
                                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text("Refresh Interval", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            Text("Refresh Interval", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = StatusColors.textPrimary)
                                             BentoSegmentedPills(
                                                 options = listOf(2 to "2s", 5 to "5s", 10 to "10s", 30 to "30s", 60 to "1m"),
                                                 selected = refreshIntervalSec,
@@ -940,7 +941,7 @@ fun ServerConfigSheet(
                                         ) { en -> onSetBackgroundAlerts?.invoke(en, backgroundIntervalMinutes) }
                                         HorizontalDivider(color = BentoBorder, modifier = Modifier.padding(start = 16.dp))
                                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text("Check Interval", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            Text("Check Interval", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = StatusColors.textPrimary)
                                             BentoSegmentedPills(
                                                 options = listOf(15L to "15m", 30L to "30m"),
                                                 selected = backgroundIntervalMinutes,
@@ -951,7 +952,7 @@ fun ServerConfigSheet(
                                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             val isMuted = alertsMutedUntilMs > System.currentTimeMillis()
                                             Text(
-                                                if (isMuted) "Mute Alerts (Active)" else "Mute Alerts",
+                                                if (isMuted) "Mute Alerts (Active)" else "Mute Alerts", color = StatusColors.textPrimary,
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 fontWeight = FontWeight.Medium
                                             )
@@ -1076,7 +1077,7 @@ fun ServerConfigSheet(
                                             }
                                             HorizontalDivider(color = BentoBorder, modifier = Modifier.padding(start = 16.dp))
                                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                Text("Frequency", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text("Frequency", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = StatusColors.textPrimary)
                                                 BentoSegmentedPills(
                                                     options = listOf(12 to "12h", 24 to "24h", 72 to "3d"),
                                                     selected = schedInterval,

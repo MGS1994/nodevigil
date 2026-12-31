@@ -1066,7 +1066,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                         Text(
                                                                             "Services",
                                                                             style = MaterialTheme.typography.labelMedium,
-                                                                            color = if (svcSel) androidx.compose.ui.graphics.Color.White else muted,
+                                                                            color = if (svcSel) StatusColors.accent else muted,
                                                                             fontWeight = if (svcSel) FontWeight.Bold else FontWeight.Medium
                                                                         )
                                                                     }
@@ -1087,7 +1087,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                         Text(
                                                                             if (liveDeviceCount > 0) "Devices • $liveDeviceCount live" else "Devices (${lanStats.devices.size})",
                                                                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                                                            color = if (lanSel) androidx.compose.ui.graphics.Color.White else muted,
+                                                                            color = if (lanSel) StatusColors.accent else muted,
                                                                             fontWeight = if (lanSel) FontWeight.Bold else FontWeight.Medium
                                                                         )
                                                                         if (liveDeviceCount > 0) {
@@ -1330,7 +1330,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                                             displayName,
                                                                                             style = MaterialTheme.typography.bodyMedium,
                                                                                             fontWeight = FontWeight.SemiBold,
-                                                                                            color = if (d.active) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0xFFCBD5E1),
+                                                                                            color = if (d.active) StatusColors.textPrimary else StatusColors.textSecondary,
                                                                                             maxLines = 1,
                                                                                             overflow = TextOverflow.Ellipsis
                                                                                         )

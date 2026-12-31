@@ -1,7 +1,10 @@
 package io.github.mgs1994.nodevigil.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,16 +12,21 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,13 +38,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import io.github.mgs1994.nodevigil.ui.theme.StatusColors
 
 data class StackPreset(
     val id: String,
@@ -248,6 +261,65 @@ internal fun isPresetInstalled(
 }
 
 @Composable
+private fun BentoFieldRow(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    helperText: String? = null,
+    singleLine: Boolean = true,
+    monospace: Boolean = true
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = StatusColors.textMuted
+        )
+        Surface(
+            color = StatusColors.innerCardBg,
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, StatusColors.border),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default,
+                        color = StatusColors.textMuted.copy(alpha = 0.7f),
+                        maxLines = if (singleLine) 1 else 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = singleLine,
+                    textStyle = TextStyle(
+                        color = StatusColors.textPrimary,
+                        fontSize = 13.sp,
+                        fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default
+                    ),
+                    cursorBrush = SolidColor(StatusColors.accent),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        if (helperText != null) {
+            Text(
+                text = helperText,
+                style = MaterialTheme.typography.labelSmall,
+                color = StatusColors.textMuted,
+                fontSize = 10.5.sp
+            )
+        }
+    }
+}
+
+@Composable
 fun DeployStackDialog(
     isDeploying: Boolean,
     usedHostPorts: Set<Int> = emptySet(),
@@ -304,10 +376,15 @@ fun DeployStackDialog(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .fillMaxHeight(0.88f),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface
+            shape = RoundedCornerShape(24.dp),
+            color = StatusColors.sheetBg,
+            border = BorderStroke(1.dp, StatusColors.border)
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -316,94 +393,123 @@ fun DeployStackDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Deploy New Stack",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = StatusColors.textPrimary
                         )
                         Text(
                             text = "Validated with docker compose config -q",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontFamily = FontFamily.Monospace,
+                            color = StatusColors.textMuted
                         )
                     }
-                    TextButton(enabled = !isDeploying, onClick = onDismiss) {
-                        Text("Close")
+                    Surface(
+                        color = StatusColors.pillBg,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, StatusColors.border),
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = !isDeploying, onClick = onDismiss)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = StatusColors.textSecondary,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-
                 if (!stackDeployEnabled) {
                     Surface(
-                        color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.paused.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(12.dp),
+                        color = StatusColors.paused.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, StatusColors.paused.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(10.dp),
+                            modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
                                 text = "⚠ Stack deployment is disabled on this agent",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.paused
+                                color = StatusColors.paused
                             )
                             Text(
-                                text = "Add ALLOW_STACK_DEPLOY=true to /etc/nodevigil/agent.env (or /etc/server-monitor/agent.env) and restart the agent.",
+                                text = "Add ALLOW_STACK_DEPLOY=true to your agent.env and restart the agent.",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = StatusColors.textMuted
                             )
-                            TextButton(
-                                onClick = {
-                                    clipboard.setText(
-                                        androidx.compose.ui.text.AnnotatedString(
-                                            "ENV_F=/etc/nodevigil/agent.env; SVC=nodevigil-agent; [ -f /etc/server-monitor/agent.env ] && ENV_F=/etc/server-monitor/agent.env && SVC=server-monitor-agent; printf '\\nALLOW_STACK_DEPLOY=true\\n' | sudo tee -a \"\$ENV_F\" && sudo systemctl restart \"\$SVC\""
+                            Text(
+                                text = if (copiedEnableCmd) "✓ Copied Enable Command" else "Copy Enable Command",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = StatusColors.accent,
+                                modifier = Modifier
+                                    .clickable {
+                                        clipboard.setText(
+                                            androidx.compose.ui.text.AnnotatedString(
+                                                "ENV_F=/etc/nodevigil/agent.env; SVC=nodevigil-agent; [ -f /etc/server-monitor/agent.env ] && ENV_F=/etc/server-monitor/agent.env && SVC=server-monitor-agent; printf '\\nALLOW_STACK_DEPLOY=true\\n' | sudo tee -a \"\$ENV_F\" && sudo systemctl restart \"\$SVC\""
+                                            )
                                         )
-                                    )
-                                    copiedEnableCmd = true
-                                }
+                                        copiedEnableCmd = true
+                                    }
+                                    .padding(top = 2.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Full-width segmented tab bar
+                Surface(
+                    color = StatusColors.cardBg,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, StatusColors.border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        listOf("Quick Form", "Presets", "YAML").forEachIndexed { idx, label ->
+                            val active = selectedTab == idx
+                            Surface(
+                                color = if (active) StatusColors.accent.copy(alpha = 0.16f) else Color.Transparent,
+                                shape = RoundedCornerShape(9.dp),
+                                border = if (active) BorderStroke(1.dp, StatusColors.accent.copy(alpha = 0.45f)) else null,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .clickable {
+                                        if (idx == 2 && selectedTab == 0 && imageName.isNotBlank()) {
+                                            yamlContent = buildComposeYamlFromForm(
+                                                stackName, imageName, portMapping, volumeMapping, envVars, restartPolicy
+                                            )
+                                        }
+                                        selectedTab = idx
+                                    }
                             ) {
-                                Text(if (copiedEnableCmd) "✓ Copied Enable Command" else "Copy Enable Command")
+                                Box(
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (active) StatusColors.accent else StatusColors.textMuted
+                                    )
+                                }
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf("Quick Form", "Presets", "YAML").forEachIndexed { idx, label ->
-                        FilterChip(
-                            selected = selectedTab == idx,
-                            onClick = {
-                                if (idx == 2 && selectedTab == 0 && imageName.isNotBlank()) {
-                                    yamlContent = buildComposeYamlFromForm(
-                                        stackName, imageName, portMapping, volumeMapping, envVars, restartPolicy
-                                    )
-                                }
-                                selectedTab = idx
-                            },
-                            label = { Text(label) }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = stackName,
-                    onValueChange = { stackName = it },
-                    label = { Text("Stack Name (e.g. uptime-kuma)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
 
                 when (selectedTab) {
                     0 -> {
@@ -411,148 +517,202 @@ fun DeployStackDialog(
                             modifier = Modifier
                                 .weight(1f)
                                 .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            OutlinedTextField(
-                                value = imageName,
-                                onValueChange = { imageName = it },
-                                label = { Text("Docker Image (e.g. louislam/uptime-kuma:2)") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
+                            // Grouped Bento form card
+                            Surface(
+                                color = StatusColors.cardBg,
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, StatusColors.border),
                                 modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = portMapping,
-                                onValueChange = { portMapping = it },
-                                label = { Text("Ports (ServerPort:AppPort, e.g. 3001:3001)") },
-                                supportingText = {
-                                    Text("Left number is the port on your server; right number is the app's internal port.")
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            val enteredPorts = remember(portMapping) { extractHostPortsFromMappings(portMapping) }
-                            val conflictingPorts = remember(enteredPorts, usedHostPorts) {
-                                enteredPorts.filter { it in usedHostPorts }
-                            }
-                            if (enteredPorts.isNotEmpty() && usedHostPorts.isNotEmpty()) {
-                                if (conflictingPorts.isNotEmpty()) {
-                                    val firstConflict = conflictingPorts.first()
-                                    val suggested = findNextFreePort(firstConflict + 1, usedHostPorts)
-                                    Surface(
-                                        color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.paused.copy(alpha = 0.14f),
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "⚠ Port $firstConflict is already in use",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.paused,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            TextButton(
-                                                onClick = {
-                                                    portMapping = portMapping.replaceFirst(
-                                                        "$firstConflict:",
-                                                        "$suggested:"
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    BentoFieldRow(
+                                        label = "Stack Name",
+                                        value = stackName,
+                                        onValueChange = { stackName = it },
+                                        placeholder = "uptime-kuma"
+                                    )
+                                    BentoFieldRow(
+                                        label = "Docker Image",
+                                        value = imageName,
+                                        onValueChange = { imageName = it },
+                                        placeholder = "louislam/uptime-kuma:2"
+                                    )
+                                    BentoFieldRow(
+                                        label = "Ports",
+                                        value = portMapping,
+                                        onValueChange = { portMapping = it },
+                                        placeholder = "3001:3001",
+                                        helperText = "ServerPort:AppPort",
+                                        singleLine = false
+                                    )
+                                    val enteredPorts = remember(portMapping) { extractHostPortsFromMappings(portMapping) }
+                                    val conflictingPorts = remember(enteredPorts, usedHostPorts) {
+                                        enteredPorts.filter { it in usedHostPorts }
+                                    }
+                                    if (enteredPorts.isNotEmpty() && usedHostPorts.isNotEmpty()) {
+                                        if (conflictingPorts.isNotEmpty()) {
+                                            val firstConflict = conflictingPorts.first()
+                                            val suggested = findNextFreePort(firstConflict + 1, usedHostPorts)
+                                            Surface(
+                                                color = StatusColors.paused.copy(alpha = 0.14f),
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = "⚠ Port $firstConflict already in use",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = StatusColors.paused,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    Text(
+                                                        text = "Use $suggested",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = StatusColors.accent,
+                                                        modifier = Modifier
+                                                            .clickable {
+                                                                portMapping = portMapping.replaceFirst("$firstConflict:", "$suggested:")
+                                                            }
+                                                            .padding(start = 8.dp)
                                                     )
                                                 }
+                                            }
+                                        } else {
+                                            Text(
+                                                text = "✓ Port ${enteredPorts.joinToString(", ")} available",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = StatusColors.running
+                                            )
+                                        }
+                                    }
+                                    BentoFieldRow(
+                                        label = "Volumes",
+                                        value = volumeMapping,
+                                        onValueChange = { volumeMapping = it },
+                                        placeholder = "./data:/app/data",
+                                        singleLine = false
+                                    )
+                                    BentoFieldRow(
+                                        label = "Environment",
+                                        value = envVars,
+                                        onValueChange = { envVars = it },
+                                        placeholder = "KEY=VALUE per line",
+                                        singleLine = false
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        listOf(
+                                            "+ TZ=UTC" to {
+                                                if (!envVars.contains("TZ=")) {
+                                                    envVars = if (envVars.isBlank()) "TZ=UTC" else "$envVars\nTZ=UTC"
+                                                }
+                                            },
+                                            "+ PUID/PGID" to {
+                                                if (!envVars.contains("PUID=")) {
+                                                    envVars = if (envVars.isBlank()) "PUID=1000\nPGID=1000" else "$envVars\nPUID=1000\nPGID=1000"
+                                                }
+                                            },
+                                            (if (showYamlPreview) "Hide YAML" else "Preview YAML") to {
+                                                showYamlPreview = !showYamlPreview
+                                            }
+                                        ).forEach { (chipLabel, action) ->
+                                            Surface(
+                                                color = StatusColors.pillBg,
+                                                shape = RoundedCornerShape(50),
+                                                border = BorderStroke(1.dp, StatusColors.border),
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(50))
+                                                    .clickable(onClick = action)
                                             ) {
-                                                Text("Use $suggested")
+                                                Text(
+                                                    text = chipLabel,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = StatusColors.textSecondary,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                )
                                             }
                                         }
                                     }
-                                } else {
-                                    Text(
-                                        text = "✓ Port ${enteredPorts.joinToString(", ")} available",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.running
-                                    )
+                                    if (showYamlPreview) {
+                                        Surface(
+                                            color = StatusColors.terminalBg,
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, StatusColors.border),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = effectiveYaml,
+                                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                                                fontFamily = FontFamily.Monospace,
+                                                color = Color(0xFFE2E8F0),
+                                                modifier = Modifier.padding(10.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                            OutlinedTextField(
-                                value = volumeMapping,
-                                onValueChange = { volumeMapping = it },
-                                label = { Text("Volumes (./server_folder:/app_folder)") },
-                                supportingText = {
-                                    Text("Keeps app settings & database safe across updates (e.g. ./data:/app/data).")
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = envVars,
-                                onValueChange = { envVars = it },
-                                label = { Text("Environment (KEY=VALUE per line)") },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                SuggestionChip(
-                                    onClick = {
-                                        if (!envVars.contains("TZ=")) {
-                                            envVars = if (envVars.isBlank()) "TZ=UTC" else "$envVars\nTZ=UTC"
-                                        }
-                                    },
-                                    label = { Text("+ TZ=UTC") }
+
+                            // Restart policy segmented row
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(
+                                    text = "Restart Policy",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = StatusColors.textMuted
                                 )
-                                SuggestionChip(
-                                    onClick = {
-                                        if (!envVars.contains("PUID=")) {
-                                            envVars = if (envVars.isBlank()) "PUID=1000\nPGID=1000" else "$envVars\nPUID=1000\nPGID=1000"
-                                        }
-                                    },
-                                    label = { Text("+ PUID/PGID=1000") }
-                                )
-                                SuggestionChip(
-                                    onClick = { showYamlPreview = !showYamlPreview },
-                                    label = { Text(if (showYamlPreview) "Hide YAML" else "Preview YAML") }
-                                )
-                            }
-                            if (showYamlPreview) {
                                 Surface(
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    color = StatusColors.cardBg,
                                     shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, StatusColors.border),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(
-                                        text = effectiveYaml,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontFamily = FontFamily.Monospace,
-                                        modifier = Modifier.padding(10.dp)
-                                    )
-                                }
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Restart:",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                listOf("unless-stopped", "always", "on-failure", "no").forEach { policy ->
-                                    FilterChip(
-                                        selected = restartPolicy == policy,
-                                        onClick = { restartPolicy = policy },
-                                        label = { Text(policy) }
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(3.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        listOf("unless-stopped", "always", "on-failure").forEach { policy ->
+                                            val active = restartPolicy == policy
+                                            Surface(
+                                                color = if (active) StatusColors.pillBg else Color.Transparent,
+                                                shape = RoundedCornerShape(9.dp),
+                                                border = if (active) BorderStroke(1.dp, StatusColors.border) else null,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(9.dp))
+                                                    .clickable { restartPolicy = policy }
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier.padding(vertical = 7.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = policy,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (active) StatusColors.textPrimary else StatusColors.textMuted,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -565,14 +725,44 @@ fun DeployStackDialog(
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OutlinedTextField(
-                                value = presetSearch,
-                                onValueChange = { presetSearch = it },
-                                label = { Text("Search ${HOMELAB_PRESETS.size} presets...") },
-                                singleLine = true,
+                            Surface(
+                                color = StatusColors.cardBg,
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                                border = BorderStroke(1.dp, StatusColors.border),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(42.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Search,
+                                        contentDescription = null,
+                                        tint = StatusColors.textMuted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        if (presetSearch.isEmpty()) {
+                                            Text(
+                                                "Search ${HOMELAB_PRESETS.size} presets...",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = StatusColors.textMuted
+                                            )
+                                        }
+                                        BasicTextField(
+                                            value = presetSearch,
+                                            onValueChange = { presetSearch = it },
+                                            singleLine = true,
+                                            textStyle = TextStyle(color = StatusColors.textPrimary, fontSize = 13.sp),
+                                            cursorBrush = SolidColor(StatusColors.accent),
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                }
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -580,11 +770,23 @@ fun DeployStackDialog(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 listOf("All", "Monitoring", "Network", "Media", "Productivity").forEach { cat ->
-                                    FilterChip(
-                                        selected = presetCategory == cat,
-                                        onClick = { presetCategory = cat },
-                                        label = { Text(cat) }
-                                    )
+                                    val active = presetCategory == cat
+                                    Surface(
+                                        color = if (active) StatusColors.accent.copy(alpha = 0.16f) else StatusColors.cardBg,
+                                        shape = RoundedCornerShape(50),
+                                        border = BorderStroke(1.dp, if (active) StatusColors.accent.copy(alpha = 0.45f) else StatusColors.border),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable { presetCategory = cat }
+                                    ) {
+                                        Text(
+                                            text = cat,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (active) StatusColors.accent else StatusColors.textMuted,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
                                 }
                             }
                             val installedCount = remember(installedServices) {
@@ -599,12 +801,14 @@ fun DeployStackDialog(
                                     Text(
                                         text = "$installedCount preset(s) already running",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = StatusColors.textMuted
                                     )
-                                    FilterChip(
-                                        selected = hideInstalledPresets,
-                                        onClick = { hideInstalledPresets = !hideInstalledPresets },
-                                        label = { Text(if (hideInstalledPresets) "Show installed" else "Hide installed") }
+                                    Text(
+                                        text = if (hideInstalledPresets) "Show installed" else "Hide installed",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = StatusColors.accent,
+                                        modifier = Modifier.clickable { hideInstalledPresets = !hideInstalledPresets }
                                     )
                                 }
                             }
@@ -618,68 +822,97 @@ fun DeployStackDialog(
                                 Text(
                                     text = "All built-in presets are already installed! Tap \"Show installed\" or use Quick Form / YAML.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = StatusColors.textMuted
                                 )
-                            }
-                            visiblePresets.forEach { preset ->
-                                val alreadyInstalled = isPresetInstalled(preset, installedServices)
+                            } else {
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    tonalElevation = 2.dp,
+                                    color = StatusColors.cardBg,
+                                    shape = RoundedCornerShape(16.dp),
+                                    border = BorderStroke(1.dp, StatusColors.border),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
+                                    Column {
+                                        visiblePresets.forEachIndexed { idx, preset ->
+                                            if (idx > 0) HorizontalDivider(color = StatusColors.hairline)
+                                            val alreadyInstalled = isPresetInstalled(preset, installedServices)
                                             Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(12.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Text(preset.title, fontWeight = FontWeight.SemiBold)
-                                                if (alreadyInstalled) {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .padding(end = 8.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        Text(
+                                                            preset.title,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = StatusColors.textPrimary
+                                                        )
+                                                        if (alreadyInstalled) {
+                                                            Text(
+                                                                text = "✓ Installed",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = StatusColors.running
+                                                            )
+                                                        }
+                                                    }
                                                     Text(
-                                                        text = "✓ Installed",
+                                                        preset.subtitle,
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.running
+                                                        color = StatusColors.textMuted
+                                                    )
+                                                    Text(
+                                                        "${preset.image} • ${preset.port}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        color = StatusColors.accent,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                Surface(
+                                                    color = StatusColors.pillBg,
+                                                    shape = RoundedCornerShape(50),
+                                                    border = BorderStroke(1.dp, StatusColors.border),
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(50))
+                                                        .clickable {
+                                                            stackName = preset.id
+                                                            imageName = preset.image
+                                                            portMapping = preset.port
+                                                            volumeMapping = preset.volume
+                                                            envVars = preset.env
+                                                            restartPolicy = "unless-stopped"
+                                                            yamlContent = buildComposeYamlFromForm(
+                                                                preset.id,
+                                                                preset.image,
+                                                                preset.port,
+                                                                preset.volume,
+                                                                preset.env,
+                                                                "unless-stopped"
+                                                            )
+                                                            selectedTab = 0
+                                                        }
+                                                ) {
+                                                    Text(
+                                                        text = "Use",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = StatusColors.accent,
+                                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                                                     )
                                                 }
                                             }
-                                            Text(
-                                                preset.subtitle,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            Text(
-                                                "${preset.image} • ${preset.port}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        OutlinedButton(
-                                            onClick = {
-                                                stackName = preset.id
-                                                imageName = preset.image
-                                                portMapping = preset.port
-                                                volumeMapping = preset.volume
-                                                envVars = preset.env
-                                                restartPolicy = "unless-stopped"
-                                                yamlContent = buildComposeYamlFromForm(
-                                                    preset.id,
-                                                    preset.image,
-                                                    preset.port,
-                                                    preset.volume,
-                                                    preset.env,
-                                                    "unless-stopped"
-                                                )
-                                                selectedTab = 0
-                                            }
-                                        ) {
-                                            Text("Use")
                                         }
                                     }
                                 }
@@ -694,6 +927,12 @@ fun DeployStackDialog(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            BentoFieldRow(
+                                label = "Stack Name",
+                                value = stackName,
+                                onValueChange = { stackName = it },
+                                placeholder = "uptime-kuma"
+                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -701,21 +940,25 @@ fun DeployStackDialog(
                             ) {
                                 Text(
                                     text = "compose.yaml",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = StatusColors.textMuted
                                 )
-                                TextButton(onClick = { showDockerRunBox = !showDockerRunBox }) {
-                                    Text(if (showDockerRunBox) "Hide Converter" else "From docker run")
-                                }
+                                Text(
+                                    text = if (showDockerRunBox) "Hide Converter" else "From docker run",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = StatusColors.accent,
+                                    modifier = Modifier.clickable { showDockerRunBox = !showDockerRunBox }
+                                )
                             }
                             if (showDockerRunBox) {
-                                OutlinedTextField(
+                                BentoFieldRow(
+                                    label = "docker run command",
                                     value = dockerRunInput,
                                     onValueChange = { dockerRunInput = it },
-                                    label = { Text("Paste docker run command...") },
-                                    placeholder = { Text("docker run -d --name app -p 8088:80 nginx:alpine") },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth()
+                                    placeholder = "docker run -d --name app -p 8088:80 nginx:alpine",
+                                    singleLine = false
                                 )
                                 OutlinedButton(
                                     onClick = {
@@ -730,30 +973,54 @@ fun DeployStackDialog(
                                     Text("Convert to compose.yaml")
                                 }
                             }
-                            OutlinedTextField(
-                                value = yamlContent,
-                                onValueChange = { yamlContent = it },
-                                textStyle = TextStyle(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 12.sp
-                                ),
-                                shape = RoundedCornerShape(12.dp),
+                            Surface(
+                                color = StatusColors.terminalBg,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, StatusColors.border),
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
-                            )
+                            ) {
+                                BasicTextField(
+                                    value = yamlContent,
+                                    onValueChange = { yamlContent = it },
+                                    textStyle = TextStyle(
+                                        color = Color(0xFFE2E8F0),
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        lineHeight = 17.sp
+                                    ),
+                                    cursorBrush = SolidColor(StatusColors.accent),
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth()
+                                        .padding(12.dp)
+                                )
+                            }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Button(
-                    onClick = { showConfirm = true },
-                    enabled = canDeploy,
-                    modifier = Modifier.fillMaxWidth()
+                // Primary CTA button
+                Surface(
+                    color = if (canDeploy) StatusColors.accent else StatusColors.pillBg,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(enabled = canDeploy) { showConfirm = true }
                 ) {
-                    Text(if (isDeploying) "Deploying..." else "Validate & Deploy Stack")
+                    Box(
+                        modifier = Modifier.padding(vertical = 13.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isDeploying) "Deploying..." else "Validate & Deploy Stack",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (canDeploy) Color(0xFF002438) else StatusColors.textMuted
+                        )
+                    }
                 }
             }
         }
