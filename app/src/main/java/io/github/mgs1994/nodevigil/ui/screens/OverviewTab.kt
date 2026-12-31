@@ -86,61 +86,115 @@ internal fun LazyListScope.overviewTabItems(
     onNavigateTab: (Int) -> Unit,
     onNavigateHostSubTab: (Int) -> Unit
 ) {
-        val minRequiredAgentVer = "4.5.0"
+        val isBetaBuild = io.github.mgs1994.nodevigil.BuildConfig.IS_BETA
+        val agentBranch = if (isBetaBuild) "beta" else "main"
+        val targetAgentVer = if (isBetaBuild) "5.1.11" else "5.1.3"
         val agentVer = uiState.server?.agentVersion
+        val agentBaseVer = agentVer?.substringBefore(".beta")?.trim()
         val isAgentMode = !uiState.serverConfig.useDemoMode &&
             uiState.serverConfig.connectionMode == ConnectionMode.AGENT
         val agentOutdated = isAgentMode &&
             uiState.server != null &&
-            (agentVer == null || AppUpdater.isVersionNewer(minRequiredAgentVer, agentVer))
+            (agentBaseVer.isNullOrBlank() || AppUpdater.isVersionNewer(targetAgentVer, agentBaseVer))
         if (agentOutdated) {
             item(key = "agent_outdated_banner") {
                 Surface(
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    shape = RoundedCornerShape(14.dp),
+                    color = StatusColors.cardBg,
+                    shape = RoundedCornerShape(18.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, StatusColors.accent.copy(alpha = 0.40f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(StatusColors.accent)
+                            )
+                            Text(
+                                text = if (agentVer == null) {
+                                    "Server Agent Update Required"
+                                } else {
+                                    "Agent Update Available: v$agentVer → v$targetAgentVer"
+                                },
+                                color = StatusColors.textPrimary,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                color = StatusColors.accent.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = if (isBetaBuild) "BETA" else "STABLE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = StatusColors.accent,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
                         Text(
-                            text = if (agentVer == null) {
-                                "Server agent is older than required v$minRequiredAgentVer — update server_agent.py for all features."
-                            } else {
-                                "Server agent v$agentVer is older than required v$minRequiredAgentVer — update server_agent.py."
-                            },
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            style = MaterialTheme.typography.labelMedium
+                            text = "Pull the latest signed server_agent.py from the $agentBranch channel to keep metrics & security rules in sync.",
+                            color = StatusColors.textMuted,
+                            style = MaterialTheme.typography.labelSmall
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (!readOnly && agentVer != null) {
-                                Button(
-                                    enabled = !uiState.isUpdatingAgent,
-                                    onClick = viewModel::updateServerAgent
+                                Surface(
+                                    color = StatusColors.accent,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable(enabled = !uiState.isUpdatingAgent, onClick = viewModel::updateServerAgent)
                                 ) {
-                                    if (uiState.isUpdatingAgent) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(14.dp),
-                                            strokeWidth = 2.dp
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Updating...")
-                                    } else {
-                                        Text("Update Agent")
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (uiState.isUpdatingAgent) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(13.dp),
+                                                strokeWidth = 2.dp,
+                                                color = Color(0xFF002438)
+                                            )
+                                            Text("Updating…", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFF002438))
+                                        } else {
+                                            Text("Update Agent", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFF002438))
+                                        }
                                     }
                                 }
                             }
-                            OutlinedButton(
-                                onClick = {
-                                    clipboard.setText(
-                                        AnnotatedString(
-                                            "curl -fsSL https://raw.githubusercontent.com/MGS1994/nodevigil/main/server-agent/install.sh | bash"
+                            Surface(
+                                color = StatusColors.pillBg,
+                                shape = RoundedCornerShape(50),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, StatusColors.border),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        clipboard.setText(
+                                            AnnotatedString(
+                                                "curl -fsSL https://raw.githubusercontent.com/MGS1994/nodevigil/$agentBranch/server-agent/install.sh | bash"
+                                            )
                                         )
-                                    )
-                                }
+                                    }
                             ) {
-                                Text("Copy Command")
+                                Text(
+                                    text = "Copy Command",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = StatusColors.textSecondary,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                )
                             }
                         }
                     }

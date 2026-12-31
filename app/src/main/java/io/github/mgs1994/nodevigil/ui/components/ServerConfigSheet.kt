@@ -262,6 +262,7 @@ fun ServerConfigSheet(
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .imePadding()
+                    .padding(bottom = 6.dp)
             ) {
                 // Top Bar
                 Row(
@@ -345,15 +346,37 @@ fun ServerConfigSheet(
                                         Text("▤", color = SkyAccent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                                     }
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = serverStatus?.name?.ifBlank { "NodeVigil" } ?: "NodeVigil",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = StatusColors.textPrimary
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                text = serverStatus?.name?.ifBlank { "NodeVigil" } ?: "NodeVigil",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = StatusColors.textPrimary
+                                            )
+                                            val isBetaApp = io.github.mgs1994.nodevigil.BuildConfig.IS_BETA
+                                            val chColor = if (isBetaApp) SkyAccent else EmeraldAccent
+                                            Surface(
+                                                color = chColor.copy(alpha = 0.14f),
+                                                shape = RoundedCornerShape(50),
+                                                border = BorderStroke(1.dp, chColor.copy(alpha = 0.35f))
+                                            ) {
+                                                Text(
+                                                    text = if (isBetaApp) "BETA" else "STABLE",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = chColor,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        }
                                         Text(
                                             text = if (useDemoMode) "Demo Mode" else normalizedUrl.ifBlank { sshHost.ifBlank { "Not configured" } },
                                             style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = FontFamily.Monospace,
                                             color = SlateMuted,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -475,7 +498,7 @@ fun ServerConfigSheet(
                         BentoGroup("ALERTS & BACKUPS") {
                             val whSet = !webhookConfig?.webhookUrl.isNullOrBlank()
                             BentoHubRow(
-                                "🔔", IndigoAccent, "Alerts & Webhooks",
+                                "!", IndigoAccent, "Alerts & Webhooks",
                                 if (whSet) "● Active" else "${backgroundIntervalMinutes}m BG",
                                 pillColor = if (whSet) EmeraldAccent else SkyAccent
                             ) { activeSection = "alerts" }
@@ -504,7 +527,7 @@ fun ServerConfigSheet(
                             .weight(1f)
                             .verticalScroll(rememberScrollState())
                             .padding(horizontal = 16.dp, vertical = 8.dp)
-                            .padding(bottom = 24.dp),
+                            .padding(bottom = 44.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         when (activeSection) {
@@ -615,17 +638,53 @@ fun ServerConfigSheet(
 
                             "connection" -> {
                                 if (serverStatus != null && !useDemoMode && connectionMode == ConnectionMode.AGENT) {
-                                    BentoGroup("AGENT CAPABILITIES (V${serverStatus.agentVersion ?: "?"})") {
-                                        val stackLbl = if (serverStatus.stackDeployEnabled) "Enabled" else "Disabled"
-                                        val execLbl = if (serverStatus.execEnabled) "Enabled" else "Disabled"
-                                        val roLbl = if (serverStatus.readOnly) "On" else "Off"
-                                        val tlsLbl = if (serverStatus.tlsEnabled) "HTTPS" else "HTTP"
-                                        Text(
-                                            text = "Stack Deploy: $stackLbl • Shell Exec: $execLbl\nRead-Only: $roLbl • Transport: $tlsLbl",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = SlateMuted,
-                                            modifier = Modifier.padding(14.dp)
+                                    BentoGroup("NODE STATUS (V${serverStatus.agentVersion ?: "?"})") {
+                                        val chips = listOf(
+                                            Triple("Stack Deploy", if (serverStatus.stackDeployEnabled) "On" else "Off", if (serverStatus.stackDeployEnabled) EmeraldAccent else SlateMuted),
+                                            Triple("Shell Exec", if (serverStatus.execEnabled) "On" else "Off", if (serverStatus.execEnabled) EmeraldAccent else SlateMuted),
+                                            Triple("Read-Only", if (serverStatus.readOnly) "On" else "Off", if (serverStatus.readOnly) AmberAccent else EmeraldAccent),
+                                            Triple("Transport", if (serverStatus.tlsEnabled) "HTTPS" else "HTTP LAN", if (serverStatus.tlsEnabled) EmeraldAccent else AmberAccent)
                                         )
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            chips.chunked(2).forEach { row ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    row.forEach { (label, state, dotColor) ->
+                                                        Surface(
+                                                            color = BentoInputBg,
+                                                            shape = RoundedCornerShape(10.dp),
+                                                            border = BorderStroke(1.dp, BentoBorder),
+                                                            modifier = Modifier.weight(1f)
+                                                        ) {
+                                                            Row(
+                                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                            ) {
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .size(7.dp)
+                                                                        .background(dotColor, CircleShape)
+                                                                )
+                                                                Text(
+                                                                    text = "$label: $state",
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    fontWeight = FontWeight.SemiBold,
+                                                                    color = StatusColors.textPrimary,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                                 BentoGroup("MODE") {
@@ -1159,8 +1218,29 @@ fun ServerConfigSheet(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Column {
-                                                Text("NodeVigil Android", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                                Text("Installed v$currentAppVersion", style = MaterialTheme.typography.labelSmall, color = SlateMuted)
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Text("NodeVigil Android", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = StatusColors.textPrimary)
+                                                    val isBetaApp = io.github.mgs1994.nodevigil.BuildConfig.IS_BETA
+                                                    val chCol = if (isBetaApp) SkyAccent else EmeraldAccent
+                                                    Surface(
+                                                        color = chCol.copy(alpha = 0.14f),
+                                                        shape = RoundedCornerShape(50),
+                                                        border = BorderStroke(1.dp, chCol.copy(alpha = 0.35f))
+                                                    ) {
+                                                        Text(
+                                                            text = if (isBetaApp) "BETA" else "STABLE",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontSize = 9.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = chCol,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Text("Installed v$currentAppVersion", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = SlateMuted)
                                             }
                                             BentoPillButton(if (isCheckingUpdate) "Checking…" else "Check Update") {
                                                 if (!isCheckingUpdate && !isDownloadingUpdate) {
@@ -1230,7 +1310,7 @@ fun ServerConfigSheet(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Column {
-                                                Text("Copy Redacted Diagnostics Log", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                                Text("Copy Redacted Diagnostics Log", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = StatusColors.textPrimary)
                                                 Text(if (diagCopied) "Copied to clipboard (tokens masked)" else "Tokens & passwords automatically masked", style = MaterialTheme.typography.labelSmall, color = if (diagCopied) EmeraldAccent else SlateMuted)
                                             }
                                             Text("↗", style = MaterialTheme.typography.titleMedium, color = SkyAccent)

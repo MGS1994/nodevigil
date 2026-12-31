@@ -483,7 +483,7 @@ fun HostToolsContent(
                     }
                 }
 
-                // Command input bar
+                // Command input bar (Bento styled)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -492,34 +492,87 @@ fun HostToolsContent(
                     OutlinedTextField(
                         value = customCmd,
                         onValueChange = { customCmd = it },
-                        placeholder = { Text("Custom host command (e.g. df -hT)") },
+                        placeholder = {
+                            Text(
+                                "Custom host command (e.g. df -hT)",
+                                color = StatusColors.textMuted
+                            )
+                        },
                         singleLine = true,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            color = StatusColors.textPrimary
+                        ),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f)
                     )
-                    Button(
-                        enabled = customCmd.isNotBlank() && !isRunningQuickCmd && !readOnly,
-                        onClick = { onRunQuickCommand(customCmd) },
+                    Surface(
+                        color = if (customCmd.isNotBlank() && !isRunningQuickCmd && !readOnly) StatusColors.accent else StatusColors.pillBg,
                         shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
+                        modifier = Modifier
+                            .height(52.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(enabled = customCmd.isNotBlank() && !isRunningQuickCmd && !readOnly) {
+                                onRunQuickCommand(customCmd)
+                            }
                     ) {
-                        Text(if (isRunningQuickCmd) "…" else "Run", fontWeight = FontWeight.SemiBold)
+                        Box(
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (isRunningQuickCmd) "…" else "Run",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (customCmd.isNotBlank() && !isRunningQuickCmd && !readOnly) Color(0xFF002438) else StatusColors.textMuted
+                            )
+                        }
                     }
                 }
 
                 quickOutput?.let { out ->
+                    val hostClip = androidx.compose.ui.platform.LocalClipboardManager.current
                     Surface(
-                        color = Color(0xFF06090F),
+                        color = StatusColors.terminalBg,
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, StatusColors.frostedBorder),
+                        border = BorderStroke(1.dp, StatusColors.border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = out,
-                            color = Color(0xFFE2E8F0),
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            modifier = Modifier.padding(12.dp)
-                        )
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "OUTPUT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF64748B)
+                                )
+                                Text(
+                                    text = "Copy",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF38BDF8),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable {
+                                            hostClip.setText(androidx.compose.ui.text.AnnotatedString(out))
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
+                            Text(
+                                text = out,
+                                color = Color(0xFFE2E8F0),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
                     }
                 }
 
