@@ -1,5 +1,6 @@
 package io.github.mgs1994.nodevigil.ui.screens
 
+import io.github.mgs1994.nodevigil.ui.theme.StatusColors
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll

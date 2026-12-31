@@ -521,14 +521,14 @@ fun ServerOverviewCard(
                                 )
                             }
                             Surface(
-                                color = if (useLanNetworkView) androidx.compose.ui.graphics.StatusColors.accent.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                color = if (useLanNetworkView) StatusColors.accent.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier.clickable { onSetUseLanNetworkView(true) }
                             ) {
                                 Text(
                                     "LAN",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (useLanNetworkView) androidx.compose.ui.graphics.StatusColors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (useLanNetworkView) StatusColors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
@@ -565,13 +565,13 @@ fun ServerOverviewCard(
                                 Text(
                                     text = rxHeadline,
                                     style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = androidx.compose.ui.graphics.StatusColors.accent,
+                                    color = StatusColors.accent,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                             SparklineChart(
                                 values = rxSeries,
-                                lineColor = androidx.compose.ui.graphics.StatusColors.accent,
+                                lineColor = StatusColors.accent,
                                 maxValue = ((rxSeries.maxOrNull() ?: 0f) * 1.2f).coerceAtLeast(1f),
                                 showGrid = true
                             )
@@ -811,7 +811,7 @@ fun ServerOverviewCard(
                         Text(
                             text = "$diskPct% used",
                             style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                            color = androidx.compose.ui.graphics.StatusColors.accent,
+                            color = StatusColors.accent,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -829,7 +829,7 @@ fun ServerOverviewCard(
                                 dPct >= 88 -> StatusColors.stopped
                                 dPct >= 75 -> StatusColors.paused
                                 !disk.isLocal -> androidx.compose.ui.graphics.Color(0xFF2DD4BF)
-                                else -> androidx.compose.ui.graphics.StatusColors.accent
+                                else -> StatusColors.accent
                             }
                             val shortMount = when {
                                 disk.mountPoint == "/" -> "/"
@@ -848,7 +848,7 @@ fun ServerOverviewCard(
                                 if (gb >= 1000f) String.format(Locale.US, "%.0fT", gb / 1024f) else String.format(Locale.US, "%.0fG", gb)
                             }
                             Surface(
-                                color = androidx.compose.ui.graphics.StatusColors.innerCardBg,
+                                color = StatusColors.innerCardBg,
                                 shape = RoundedCornerShape(14.dp),
                                 border = BorderStroke(1.dp, StatusColors.frostedBorder),
                                 modifier = Modifier.weight(1f)
@@ -913,7 +913,7 @@ fun ServerOverviewCard(
                         Text(
                             text = if (disksExpanded) "Show fewer drives ▴" else "Show all ${server.disks.size} drives ▾",
                             style = MaterialTheme.typography.labelSmall,
-                            color = androidx.compose.ui.graphics.StatusColors.accent,
+                            color = StatusColors.accent,
                             modifier = Modifier.clickable { disksExpanded = !disksExpanded }
                         )
                     }

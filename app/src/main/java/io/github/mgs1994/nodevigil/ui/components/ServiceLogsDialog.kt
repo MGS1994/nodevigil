@@ -24,7 +24,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -157,18 +156,21 @@ fun ServiceLogsDialog(
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.dp, StatusColors.border),
                             modifier = Modifier
-                                .size(34.dp)
+                                .height(34.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable(enabled = filteredLogs.isNotEmpty()) {
                                     clipboard.setText(AnnotatedString(filteredLogs.joinToString("\n")))
                                 }
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Default.ContentCopy,
-                                    contentDescription = "Copy logs",
-                                    tint = if (filteredLogs.isNotEmpty()) StatusColors.textSecondary else StatusColors.textMuted.copy(alpha = 0.45f),
-                                    modifier = Modifier.size(16.dp)
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 10.dp)
+                            ) {
+                                Text(
+                                    text = "Copy",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (filteredLogs.isNotEmpty()) StatusColors.textSecondary else StatusColors.textMuted.copy(alpha = 0.45f)
                                 )
                             }
                         }

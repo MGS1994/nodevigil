@@ -1,5 +1,8 @@
 package io.github.mgs1994.nodevigil.ui.screens
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import io.github.mgs1994.nodevigil.ui.theme.StatusColors
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -270,8 +273,8 @@ internal fun LazyListScope.overviewTabItems(
                 }
 
                 if (showCustomizeDialog) {
-                    val dlgBg = androidx.compose.ui.graphics.StatusColors.sheetBg
-                    val dlgCard = androidx.compose.ui.graphics.StatusColors.cardBg
+                    val dlgBg = StatusColors.sheetBg
+                    val dlgCard = StatusColors.cardBg
                     val dlgBorder = androidx.compose.ui.graphics.Color(0x1F94A3B8)
                     val dlgSky = androidx.compose.ui.graphics.Color(0xFF38BDF8)
                     val dlgMuted = androidx.compose.ui.graphics.Color(0xFF94A3B8)
@@ -318,7 +321,7 @@ internal fun LazyListScope.overviewTabItems(
                                         )
                                     }
                                     androidx.compose.material3.Surface(
-                                        color = androidx.compose.ui.graphics.StatusColors.pillBg,
+                                        color = StatusColors.pillBg,
                                         shape = CircleShape,
                                         border = androidx.compose.foundation.BorderStroke(1.dp, dlgBorder),
                                         modifier = Modifier
@@ -458,7 +461,7 @@ internal fun LazyListScope.overviewTabItems(
                                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                                 ) {
                                                     androidx.compose.material3.Surface(
-                                                        color = androidx.compose.ui.graphics.StatusColors.pillBg,
+                                                        color = StatusColors.pillBg,
                                                         shape = RoundedCornerShape(8.dp),
                                                         border = androidx.compose.foundation.BorderStroke(1.dp, dlgBorder),
                                                         modifier = Modifier
@@ -481,7 +484,7 @@ internal fun LazyListScope.overviewTabItems(
                                                         }
                                                     }
                                                     androidx.compose.material3.Surface(
-                                                        color = androidx.compose.ui.graphics.StatusColors.pillBg,
+                                                        color = StatusColors.pillBg,
                                                         shape = RoundedCornerShape(8.dp),
                                                         border = androidx.compose.foundation.BorderStroke(1.dp, dlgBorder),
                                                         modifier = Modifier
@@ -514,7 +517,7 @@ internal fun LazyListScope.overviewTabItems(
                                                             checkedThumbColor = androidx.compose.ui.graphics.Color.White,
                                                             checkedTrackColor = dlgSky,
                                                             uncheckedThumbColor = dlgMuted,
-                                                            uncheckedTrackColor = androidx.compose.ui.graphics.StatusColors.border,
+                                                            uncheckedTrackColor = StatusColors.border,
                                                             uncheckedBorderColor = dlgBorder
                                                         )
                                                     )
@@ -537,7 +540,7 @@ internal fun LazyListScope.overviewTabItems(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     androidx.compose.material3.Surface(
-                                        color = androidx.compose.ui.graphics.StatusColors.pillBg,
+                                        color = StatusColors.pillBg,
                                         shape = RoundedCornerShape(12.dp),
                                         border = androidx.compose.foundation.BorderStroke(1.dp, dlgBorder),
                                         modifier = Modifier
@@ -765,7 +768,7 @@ internal fun LazyListScope.overviewTabItems(
                                                             modifier = Modifier
                                                                 .weight(1f)
                                                                 .fillMaxHeight()
-                                                                .background(androidx.compose.ui.graphics.StatusColors.trackBg, RoundedCornerShape(4.dp)),
+                                                                .background(StatusColors.trackBg, RoundedCornerShape(4.dp)),
                                                             contentAlignment = Alignment.BottomCenter
                                                         ) {
                                                             if (rxF > 0f || txF > 0f) {
@@ -843,7 +846,7 @@ internal fun LazyListScope.overviewTabItems(
                                         val emerald = androidx.compose.ui.graphics.Color(0xFF34D399)
                                         val muted = androidx.compose.ui.graphics.Color(0xFF94A3B8)
                                         val borderSubtle = androidx.compose.ui.graphics.Color(0x1F94A3B8)
-                                        val trackColor = androidx.compose.ui.graphics.StatusColors.trackBg
+                                        val trackColor = StatusColors.trackBg
                                         val lanStats = uiState.lanDevicesStatus
                                         val showLanTotals = usageTab == "lan" && lanStats.configured
                                         val liveDeviceCount = lanStats.devices.count { it.active }
@@ -934,7 +937,7 @@ internal fun LazyListScope.overviewTabItems(
                                                             verticalAlignment = Alignment.CenterVertically
                                                         ) {
                                                             androidx.compose.material3.Surface(
-                                                                color = androidx.compose.ui.graphics.StatusColors.pillBg,
+                                                                color = StatusColors.pillBg,
                                                                 shape = RoundedCornerShape(50),
                                                                 border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
                                                                 modifier = Modifier.clickable {
@@ -951,7 +954,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                 )
                                                             }
                                                             androidx.compose.material3.Surface(
-                                                                color = androidx.compose.ui.graphics.StatusColors.pillBg,
+                                                                color = StatusColors.pillBg,
                                                                 shape = androidx.compose.foundation.shape.CircleShape,
                                                                 border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
                                                                 modifier = Modifier
@@ -1005,7 +1008,7 @@ internal fun LazyListScope.overviewTabItems(
                                                             cycleLabel to kpiMonth
                                                         ).forEach { (lbl, v) ->
                                                             androidx.compose.material3.Surface(
-                                                                color = androidx.compose.ui.graphics.StatusColors.cardBg,
+                                                                color = StatusColors.cardBg,
                                                                 shape = RoundedCornerShape(14.dp),
                                                                 border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
                                                                 modifier = Modifier.weight(1f)
@@ -1037,7 +1040,7 @@ internal fun LazyListScope.overviewTabItems(
                                                     // Full-width unified segmented pill switcher
                                                     if (lanStats.configured) {
                                                         androidx.compose.material3.Surface(
-                                                            color = androidx.compose.ui.graphics.StatusColors.sheetBg,
+                                                            color = StatusColors.sheetBg,
                                                             shape = RoundedCornerShape(50),
                                                             border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
                                                             modifier = Modifier.fillMaxWidth()
@@ -1050,7 +1053,7 @@ internal fun LazyListScope.overviewTabItems(
                                                             ) {
                                                                 val svcSel = usageTab == "services"
                                                                 androidx.compose.material3.Surface(
-                                                                    color = if (svcSel) androidx.compose.ui.graphics.StatusColors.pillBg else androidx.compose.ui.graphics.Color.Transparent,
+                                                                    color = if (svcSel) StatusColors.pillBg else androidx.compose.ui.graphics.Color.Transparent,
                                                                     shape = RoundedCornerShape(50),
                                                                     modifier = Modifier
                                                                         .weight(1f)
@@ -1070,7 +1073,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                 }
                                                                 val lanSel = usageTab == "lan"
                                                                 androidx.compose.material3.Surface(
-                                                                    color = if (lanSel) androidx.compose.ui.graphics.StatusColors.pillBg else androidx.compose.ui.graphics.Color.Transparent,
+                                                                    color = if (lanSel) StatusColors.pillBg else androidx.compose.ui.graphics.Color.Transparent,
                                                                     shape = RoundedCornerShape(50),
                                                                     modifier = Modifier
                                                                         .weight(1f)
@@ -1103,7 +1106,7 @@ internal fun LazyListScope.overviewTabItems(
                                                     }
                                                     // 14-Day Usage chart card
                                                     androidx.compose.material3.Surface(
-                                                        color = androidx.compose.ui.graphics.StatusColors.cardBg,
+                                                        color = StatusColors.cardBg,
                                                         shape = RoundedCornerShape(16.dp),
                                                         border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
                                                         modifier = Modifier.fillMaxWidth()
@@ -1183,7 +1186,7 @@ internal fun LazyListScope.overviewTabItems(
                                                     }
                                                     // Sleek list card (Services or Devices)
                                                     androidx.compose.material3.Surface(
-                                                        color = androidx.compose.ui.graphics.StatusColors.cardBg,
+                                                        color = StatusColors.cardBg,
                                                         shape = RoundedCornerShape(16.dp),
                                                         border = androidx.compose.foundation.BorderStroke(1.dp, borderSubtle),
                                                         modifier = Modifier.fillMaxWidth()
@@ -1216,7 +1219,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                                                                             ) {
                                                                                 androidx.compose.material3.Surface(
-                                                                                    color = androidx.compose.ui.graphics.StatusColors.innerCardBg,
+                                                                                    color = StatusColors.innerCardBg,
                                                                                     shape = RoundedCornerShape(10.dp),
                                                                                     modifier = Modifier.size(32.dp)
                                                                                 ) {
@@ -1310,7 +1313,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                                                                             ) {
                                                                                 androidx.compose.material3.Surface(
-                                                                                    color = androidx.compose.ui.graphics.StatusColors.innerCardBg,
+                                                                                    color = StatusColors.innerCardBg,
                                                                                     shape = RoundedCornerShape(10.dp),
                                                                                     modifier = Modifier.size(32.dp)
                                                                                 ) {
@@ -1442,7 +1445,7 @@ internal fun LazyListScope.overviewTabItems(
                                                                 val dotCol = if (isUp) androidx.compose.ui.graphics.Color(0xFF34D399) else io.github.mgs1994.nodevigil.ui.theme.StatusColors.stopped
                                                                 val stat = if (m.pingMs != null) "${m.pingMs}ms" else if (m.uptime24h != null) "${"%.1f".format(m.uptime24h)}%" else m.status.uppercase()
                                                                 androidx.compose.material3.Surface(
-                                                                    color = androidx.compose.ui.graphics.StatusColors.innerCardBg,
+                                                                    color = StatusColors.innerCardBg,
                                                                     shape = RoundedCornerShape(14.dp),
                                                                     border = androidx.compose.foundation.BorderStroke(1.dp, io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedBorder),
                                                                     modifier = Modifier.weight(1f)
@@ -1556,7 +1559,7 @@ internal fun LazyListScope.overviewTabItems(
                                     val lanEmerald = androidx.compose.ui.graphics.Color(0xFF34D399)
                                     val lanMuted = androidx.compose.ui.graphics.Color(0xFF94A3B8)
                                     val lanBorder = androidx.compose.ui.graphics.Color(0x1F94A3B8)
-                                    val lanTrack = androidx.compose.ui.graphics.StatusColors.trackBg
+                                    val lanTrack = StatusColors.trackBg
                                     val lanLiveCount = lan.devices.count { it.active }
                                     androidx.compose.material3.Surface(
                                         color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedCardBg,
@@ -1588,7 +1591,7 @@ internal fun LazyListScope.overviewTabItems(
                                                 ) {
                                                     if (lanLiveCount > 0) {
                                                         androidx.compose.material3.Surface(
-                                                            color = androidx.compose.ui.graphics.StatusColors.pillBg,
+                                                            color = StatusColors.pillBg,
                                                             shape = RoundedCornerShape(50),
                                                             border = androidx.compose.foundation.BorderStroke(1.dp, lanBorder)
                                                         ) {
@@ -1613,7 +1616,7 @@ internal fun LazyListScope.overviewTabItems(
                                                         }
                                                     }
                                                     androidx.compose.material3.Surface(
-                                                        color = androidx.compose.ui.graphics.StatusColors.pillBg,
+                                                        color = StatusColors.pillBg,
                                                         shape = RoundedCornerShape(50),
                                                         border = androidx.compose.foundation.BorderStroke(1.dp, lanBorder),
                                                         modifier = Modifier
@@ -1836,7 +1839,7 @@ internal fun LazyListScope.overviewTabItems(
                                                         ) {
                                                             Box(contentAlignment = Alignment.Center) {
                                                                 Icon(
-                                                                    Icons.Default.Close,
+                                                                    Icons.Default.Clear,
                                                                     contentDescription = "Close",
                                                                     tint = c.textSecondary,
                                                                     modifier = Modifier.size(16.dp)
@@ -2125,7 +2128,7 @@ internal fun LazyListScope.overviewTabItems(
                                                     ) {
                                                         if (g.services.isNotEmpty()) {
                                                             androidx.compose.material3.Surface(
-                                                                color = androidx.compose.ui.graphics.StatusColors.innerCardBg,
+                                                                color = StatusColors.innerCardBg,
                                                                 shape = RoundedCornerShape(50),
                                                                 border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1F94A3B8))
                                                             ) {
@@ -2159,7 +2162,7 @@ internal fun LazyListScope.overviewTabItems(
                                                             if (i % 2 == 0) androidx.compose.ui.graphics.Color(0xFF38BDF8)
                                                             else androidx.compose.ui.graphics.Color(0xFF2DD4BF)
                                                         } else {
-                                                            androidx.compose.ui.graphics.StatusColors.trackBg
+                                                            StatusColors.trackBg
                                                         }
                                                         androidx.compose.foundation.layout.Box(
                                                             modifier = Modifier
@@ -2295,7 +2298,7 @@ internal fun LazyListScope.overviewTabItems(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 androidx.compose.material3.Surface(
-                                    color = androidx.compose.ui.graphics.StatusColors.pillBg,
+                                    color = StatusColors.pillBg,
                                     shape = RoundedCornerShape(50),
                                     border = androidx.compose.foundation.BorderStroke(1.dp, incBorder),
                                     modifier = Modifier
@@ -2567,7 +2570,7 @@ private fun LanDeviceDetailDialog(
                         "Last Seen" to lastSeenText
                     ).forEach { (lbl, valTxt) ->
                         androidx.compose.material3.Surface(
-                            color = androidx.compose.ui.graphics.StatusColors.cardBg,
+                            color = StatusColors.cardBg,
                             shape = RoundedCornerShape(12.dp),
                             border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1A94A3B8)),
                             modifier = Modifier.weight(1f)
@@ -2582,7 +2585,7 @@ private fun LanDeviceDetailDialog(
 
                 // Nickname editor
                 androidx.compose.material3.Surface(
-                    color = androidx.compose.ui.graphics.StatusColors.cardBg,
+                    color = StatusColors.cardBg,
                     shape = RoundedCornerShape(14.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1A94A3B8)),
                     modifier = Modifier.fillMaxWidth()
@@ -2632,7 +2635,7 @@ private fun LanDeviceDetailDialog(
 
                 // 14-day Download/Upload bar chart
                 androidx.compose.material3.Surface(
-                    color = androidx.compose.ui.graphics.StatusColors.cardBg,
+                    color = StatusColors.cardBg,
                     shape = RoundedCornerShape(14.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x1A94A3B8)),
                     modifier = Modifier.fillMaxWidth()
@@ -2679,7 +2682,7 @@ private fun LanDeviceDetailDialog(
                                             .weight(1f)
                                             .fillMaxHeight()
                                             .clip(RoundedCornerShape(4.dp))
-                                            .background(androidx.compose.ui.graphics.StatusColors.trackBg),
+                                            .background(StatusColors.trackBg),
                                         contentAlignment = Alignment.BottomCenter
                                     ) {
                                         if (totFrac > 0f) {
