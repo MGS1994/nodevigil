@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-AGENT_VERSION = "5.1.11.beta"
+AGENT_VERSION = "5.1.16.beta"
 HOST = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.environ.get("PORT", "8085"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
@@ -4121,7 +4121,7 @@ def _record_lan_device_usage(devices, force=False, now=None):
     _load_lan_prev_counters_if_needed()
     day_str = time.strftime("%Y-%m-%d", time.localtime(ts))
     now_ms = int(ts * 1000)
-    rows = []
+    agg = {}
     prev_rows = []
     tot_rx_d = 0
     tot_tx_d = 0
@@ -4129,11 +4129,17 @@ def _record_lan_device_usage(devices, force=False, now=None):
         key = _lan_device_key(d)
         if not key:
             continue
+        ip = str(d.get("ip") or "").strip()
+        mac = str(d.get("mac") or "").lower().strip()
+        hostname = str(d.get("hostname") or ip or key)
         rx_b = max(0, int(d.get("rxBytes") or 0))
         tx_b = max(0, int(d.get("txBytes") or 0))
-        prev = _LAN_DEV_PREV.get(key)
-        _LAN_DEV_PREV[key] = (rx_b, tx_b)
-        prev_rows.append((key, int(rx_b), int(tx_b), now_ms))
+        # Key baseline counters per-IP (mac|ip) so two DHCP IPs sharing one MAC
+        # (e.g. old lease + new lease in iptables) never ping-pong each other's delta.
+        counter_key = f"{key}|{ip}" if ip else key
+        prev = _LAN_DEV_PREV.get(counter_key)
+        _LAN_DEV_PREV[counter_key] = (rx_b, tx_b)
+        prev_rows.append((counter_key, int(rx_b), int(tx_b), now_ms))
         if prev is None:
             rx_d = 0
             tx_d = 0
@@ -4142,16 +4148,23 @@ def _record_lan_device_usage(devices, force=False, now=None):
             tx_d = (tx_b - prev[1]) if tx_b >= prev[1] else tx_b
         tot_rx_d += rx_d
         tot_tx_d += tx_d
-        rows.append((
-            day_str,
-            key,
-            str(d.get("ip") or ""),
-            str(d.get("mac") or "").lower(),
-            str(d.get("hostname") or d.get("ip") or key),
-            int(rx_d),
-            int(tx_d),
-            now_ms,
-        ))
+        cur = agg.get(key)
+        if cur is None:
+            agg[key] = [ip, mac, hostname, int(rx_d), int(tx_d), bool(d.get("active"))]
+        else:
+            cur[3] += int(rx_d)
+            cur[4] += int(tx_d)
+            # Prefer the active / non-empty IP & hostname
+            if (bool(d.get("active")) and not cur[5]) or (ip and not cur[0]):
+                cur[0] = ip or cur[0]
+                cur[2] = hostname or cur[2]
+                cur[5] = bool(d.get("active")) or cur[5]
+            if mac and not cur[1]:
+                cur[1] = mac
+    rows = [
+        (day_str, key, val[0], val[1], val[2], val[3], val[4], now_ms)
+        for key, val in agg.items()
+    ]
     if not rows:
         return
     try:
@@ -4299,7 +4312,7 @@ def _get_lan_usage_summary(live_devices=None, now=None, infra_ips=None):
             item["txMbps"] = float(d.get("txMbps") or 0.0)
             item["active"] = bool(d.get("active"))
             item["lastSeenMs"] = max(item["lastSeenMs"], int(ts * 1000))
-            prev = _LAN_DEV_PREV.get(dk)
+            prev = _LAN_DEV_PREV.get(f"{dk}|{str(d.get('ip') or '').strip()}" if str(d.get('ip') or '').strip() else dk)
             if prev is not None:
                 pend_rx = (live_rx - prev[0]) if live_rx >= prev[0] else live_rx
                 pend_tx = (live_tx - prev[1]) if live_tx >= prev[1] else live_tx
@@ -4321,7 +4334,7 @@ def _get_lan_usage_summary(live_devices=None, now=None, infra_ips=None):
                     mon_rx += pend_rx
                     mon_tx += pend_tx
         else:
-            prev = _LAN_DEV_PREV.get(dk)
+            prev = _LAN_DEV_PREV.get(f"{dk}|{str(d.get('ip') or '').strip()}" if str(d.get('ip') or '').strip() else dk)
             pend_rx = ((live_rx - prev[0]) if live_rx >= prev[0] else live_rx) if prev is not None else 0
             pend_tx = ((live_tx - prev[1]) if live_tx >= prev[1] else live_tx) if prev is not None else 0
             merged[dk] = {
