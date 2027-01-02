@@ -22,8 +22,8 @@ android {
         applicationId = "io.github.mgs1994.nodevigil"
         minSdk = 26
         targetSdk = 35
-        versionCode = 67
-        versionName = "5.1.15"
+        versionCode = 68
+        versionName = "5.1.17"
         buildConfigField("boolean", "IS_BETA", "false")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

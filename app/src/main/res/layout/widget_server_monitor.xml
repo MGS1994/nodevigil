@@ -5,55 +5,73 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:paddingHorizontal="14dp"
+    android:paddingVertical="12dp">
 
-    <!-- Top Row: Server Name, Online Badge, Uptime, Refresh Button -->
+    <!-- Header Row: Status Dot + Server Name / Uptime + Circular Refresh Button -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/widget_server_name"
+        <ImageView
+            android:id="@+id/widget_status_dot"
+            android:layout_width="10dp"
+            android:layout_height="10dp"
+            android:layout_marginEnd="7dp"
+            android:contentDescription="Server health status" />
+
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="NodeVigil"
-            android:textColor="#FFF1F5F9"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/widget_uptime"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
-            android:text="—"
-            android:textColor="#FF94A3B8"
-            android:textSize="10sp" />
+            <TextView
+                android:id="@+id/widget_server_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="NodeVigil"
+                android:textColor="@color/widget_text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_uptime"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="—"
+                android:textColor="@color/widget_text_muted"
+                android:textSize="10sp" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/widget_health"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/widget_pill_bg"
+            android:paddingHorizontal="7dp"
+            android:paddingVertical="2dp"
             android:text="ONLINE"
-            android:textColor="#FF22C55E"
-            android:textSize="10sp"
+            android:textColor="@color/widget_running"
+            android:textSize="9sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_refresh_btn"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:background="@drawable/widget_tile_bg"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:background="@drawable/widget_pill_bg"
             android:gravity="center"
             android:text="↻"
-            android:textColor="#FF38BDF8"
-            android:textSize="13sp"
+            android:textColor="@color/widget_text_primary"
+            android:textSize="14sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -66,11 +84,11 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:text="CPU — • RAM — • Disk —"
-        android:textColor="#FFCBD5E1"
+        android:textColor="@color/widget_text_primary"
         android:textSize="11sp"
         android:visibility="gone" />
 
-    <!-- 4x2 / 4x3 Middle Row: 3 Mini Bento Tiles -->
+    <!-- 4x2 / 4x3 Centerpiece: 3 Circular Arc Ring Gauges -->
     <LinearLayout
         android:id="@+id/widget_bento_row"
         android:layout_width="match_parent"
@@ -78,189 +96,218 @@
         android:layout_marginTop="8dp"
         android:layout_weight="1"
         android:baselineAligned="false"
+        android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <!-- CPU Tile -->
+        <!-- CPU Ring -->
         <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_marginEnd="4dp"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:background="@drawable/widget_tile_bg"
-            android:gravity="center_vertical"
-            android:orientation="vertical"
-            android:padding="7dp">
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/widget_cpu_ring"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:contentDescription="CPU usage ring" />
 
             <TextView
-                android:layout_width="match_parent"
+                android:id="@+id/widget_cpu_sub"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="CPU"
-                android:textColor="#FF94A3B8"
-                android:textSize="9sp"
+                android:textColor="@color/widget_text_muted"
+                android:textSize="10sp"
                 android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/widget_cpu_val"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="—"
-                android:textColor="#FFF1F5F9"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <ProgressBar
-                android:id="@+id/widget_cpu_bar"
-                style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="match_parent"
-                android:layout_height="4dp"
-                android:layout_marginTop="4dp"
-                android:max="100"
-                android:progress="0"
-                android:progressDrawable="@drawable/widget_progress_drawable" />
         </LinearLayout>
 
-        <!-- RAM Tile -->
+        <!-- RAM Ring -->
         <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_marginHorizontal="2dp"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:background="@drawable/widget_tile_bg"
-            android:gravity="center_vertical"
-            android:orientation="vertical"
-            android:padding="7dp">
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/widget_ram_ring"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:contentDescription="Memory usage ring" />
 
             <TextView
-                android:layout_width="match_parent"
+                android:id="@+id/widget_ram_sub"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="RAM"
-                android:textColor="#FF94A3B8"
-                android:textSize="9sp"
+                android:textColor="@color/widget_text_muted"
+                android:textSize="10sp"
                 android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/widget_ram_val"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="—"
-                android:textColor="#FFF1F5F9"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <ProgressBar
-                android:id="@+id/widget_ram_bar"
-                style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="match_parent"
-                android:layout_height="4dp"
-                android:layout_marginTop="4dp"
-                android:max="100"
-                android:progress="0"
-                android:progressDrawable="@drawable/widget_progress_drawable" />
         </LinearLayout>
 
-        <!-- Disk Tile -->
+        <!-- Disk Ring -->
         <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_marginStart="4dp"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:background="@drawable/widget_tile_bg"
-            android:gravity="center_vertical"
-            android:orientation="vertical"
-            android:padding="7dp">
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/widget_disk_ring"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:contentDescription="Disk usage ring" />
 
             <TextView
-                android:layout_width="match_parent"
+                android:id="@+id/widget_disk_sub"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="DISK"
-                android:textColor="#FF94A3B8"
-                android:textSize="9sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/widget_disk_val"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="—"
-                android:textColor="#FFF1F5F9"
-                android:textSize="11sp"
+                android:text="DISK"
+                android:textColor="@color/widget_text_muted"
+                android:textSize="10sp"
                 android:textStyle="bold" />
-
-            <ProgressBar
-                android:id="@+id/widget_disk_bar"
-                style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="match_parent"
-                android:layout_height="4dp"
-                android:layout_marginTop="4dp"
-                android:max="100"
-                android:progress="0"
-                android:progressDrawable="@drawable/widget_progress_drawable" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Bottom Row: Network, Running Count, Updates Pill -->
+    <!-- Bottom Frosted Split Pills Row: Network Throughput + Containers/Updates -->
     <LinearLayout
         android:id="@+id/widget_bottom_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="8dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/widget_net"
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
             android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="↓0.0 ↑0.0 Mbps"
-            android:textColor="#FF38BDF8"
-            android:textSize="10sp" />
+            android:background="@drawable/widget_pill_bg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="5dp">
 
-        <TextView
-            android:id="@+id/widget_services"
+            <TextView
+                android:id="@+id/widget_net"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:text="↓0.0 ↑0.0 Mbps"
+                android:textColor="@color/widget_accent"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="0/0 running"
-            android:textColor="#FF94A3B8"
-            android:textSize="10sp" />
+            android:background="@drawable/widget_pill_bg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="5dp">
 
-        <TextView
-            android:id="@+id/widget_updates_pill"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:background="@drawable/widget_tile_bg"
-            android:paddingHorizontal="6dp"
-            android:paddingVertical="2dp"
-            android:text="0 updates"
-            android:textColor="#FF38BDF8"
-            android:textSize="10sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
+            <TextView
+                android:id="@+id/widget_services"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0/0 up"
+                android:textColor="@color/widget_running"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_updates_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/widget_update_pill_bg"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="1dp"
+                android:text="1 update"
+                android:textColor="@color/widget_accent"
+                android:textSize="9sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </LinearLayout>
     </LinearLayout>
 
-    <!-- 4x3 Expanded Row: Pinned Services Strip -->
-    <TextView
-        android:id="@+id/widget_pinned_strip"
+    <!-- 4x3 Expanded Row: 3 Tappable Shortcut Glass Chips -->
+    <LinearLayout
+        android:id="@+id/widget_shortcuts_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
-        android:background="@drawable/widget_tile_bg"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:paddingHorizontal="8dp"
-        android:paddingVertical="5dp"
-        android:text="Pinned: —"
-        android:textColor="#FFE2E8F0"
-        android:textSize="11sp"
-        android:visibility="gone" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/widget_pinned_chip"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="5dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_pill_bg"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="5dp"
+            android:text="● Services"
+            android:textColor="@color/widget_text_primary"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_docker_chip"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="2dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_pill_bg"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="5dp"
+            android:text="Docker"
+            android:textColor="@color/widget_text_primary"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_host_chip"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="5dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_pill_bg"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="5dp"
+            android:text="Host"
+            android:textColor="@color/widget_text_primary"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
 </LinearLayout>
