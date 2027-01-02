@@ -1,0 +1,4 @@
+• Beta channel (NodeVigil Beta): side-by-side install (io.github.mgs1994.nodevigil.beta) with prerelease tags and optional channel="beta" agent self-update.
+• Fixed Copy Setup Command button in LAN Monitor to copy the working CAP_NET_ADMIN + CAP_NET_RAW systemd drop-in command.
+• Deduplicated NODEVIGIL_LAN iptables rules across agent restarts by checking existing rules via iptables -n -S.
+• Added embedded Web UI JS syntax check (node --check) to CI.

@@ -1,0 +1,5 @@
+NodeVigil Beta v5.1.11.beta
+
+- Redesigned Service Detail Sheet in Obsidian Bento style: brand icon hero header, compact Pause/Stop/Restart strip, "Open UI ↗" button, 2x2 Bento KPI grid (CPU, Memory, Network I/O, Storage), Details/Logs/Inspect segmented tabs, grouped hairline Details card, and compact 2x2 Quick Actions grid.
+- Redesigned "Open In App" dialog in Obsidian Bento style: circular close button, Browser default card with "✓ Default" badge, grouped Detected Clients hairline card with colored icon badges and chevrons, and sleek "Choose Any Installed App…" pill button.
+- Fixed Web UI Device Detail modal 14-day chart overflow (usage-bars → bar-chart), unified IP/MAC/Seen monospace pill sizing & baseline, added TODAY/7 DAYS/14 DAYS KPI strip, Down/Up legend, day labels, and auto-close on Save (AGENT_VERSION 5.1.11.beta).

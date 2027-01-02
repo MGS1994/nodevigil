@@ -79,6 +79,45 @@ object StatusColors {
         } else {
             Color.White.copy(alpha = 0.94f)
         }
+
+    val sheetBg: Color
+        @Composable get() = if (isSystemInDarkTheme()) Color(0xFF0B111E) else Color(0xFFF8FAFC)
+
+    val cardBg: Color
+        @Composable get() = if (isSystemInDarkTheme()) Color(0xFF111827) else Color.White
+
+    val innerCardBg: Color
+        @Composable get() = if (isSystemInDarkTheme()) Color(0xFF0F1624) else Color(0xFFF1F5F9)
+
+    val raisedBg: Color
+        @Composable get() = if (isSystemInDarkTheme()) Color(0xFF162033) else Color(0xFFE2E8F0)
+
+    val pillBg: Color
+        @Composable get() = if (isSystemInDarkTheme()) Color(0xFF1A2336) else Color(0xFFEEF2F6)
+
+    val trackBg: Color
+        @Composable get() = if (isSystemInDarkTheme()) Color(0xFF1E293B) else Color(0xFFE2E8F0)
+
+    val hairline: Color
+        @Composable get() = if (isSystemInDarkTheme()) Color.White.copy(alpha = 0.06f) else Color(0xFF0F172A).copy(alpha = 0.08f)
+
+    val border: Color
+        @Composable get() = if (isSystemInDarkTheme()) Color(0xFF1E293B) else Color(0xFFCBD5E1)
+
+    val textPrimary: Color
+        @Composable get() = if (isSystemInDarkTheme()) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+
+    val textSecondary: Color
+        @Composable get() = if (isSystemInDarkTheme()) Color(0xFFCBD5E1) else Color(0xFF334155)
+
+    val textMuted: Color
+        @Composable get() = if (isSystemInDarkTheme()) Color(0xFF94A3B8) else Color(0xFF64748B)
+
+    val accent: Color
+        @Composable get() = if (isSystemInDarkTheme()) Color(0xFF38BDF8) else Color(0xFF0284C7)
+
+    val terminalBg: Color
+        @Composable get() = Color(0xFF070B12)
 }
 
 @Composable

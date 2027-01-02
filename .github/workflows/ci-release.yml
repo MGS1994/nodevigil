@@ -2,10 +2,10 @@ name: CI & Release
 
 on:
   push:
-    branches: [main]
+    branches: [main, beta]
     tags: ["v*"]
   pull_request:
-    branches: [main]
+    branches: [main, beta]
   workflow_dispatch:
     inputs:
       publish_release:
@@ -22,6 +22,7 @@ jobs:
     outputs:
       version_name: ${{ steps.meta.outputs.version_name }}
       version_code: ${{ steps.meta.outputs.version_code }}
+      is_beta: ${{ steps.meta.outputs.is_beta }}
 
     steps:
       - name: Checkout repository
@@ -52,10 +53,28 @@ jobs:
         if: always() && github.event_name != 'pull_request'
         run: rm -f /tmp/agent-signing.pem
 
-      - name: Run server-agent syntax & security regression tests
+      - name: Run server-agent syntax, JS & security regression tests
         run: |
           python3 -m py_compile server-agent/server_agent.py
           bash -n server-agent/install.sh
+          python3 -c "
+          import os, re, subprocess, sys, tempfile
+          sys.path.insert(0, 'server-agent')
+          import server_agent
+          scripts = re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>', server_agent._WEB_DASHBOARD_HTML, re.S | re.I)
+          assert scripts, 'No embedded <script> block found in _WEB_DASHBOARD_HTML'
+          for i, s in enumerate(scripts):
+              with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False) as tf:
+                  tf.write(s)
+                  path = tf.name
+              try:
+                  r = subprocess.run(['node', '--check', path], capture_output=True, text=True)
+                  if r.returncode != 0:
+                      raise SystemExit(f'Embedded JS syntax error in block {i}:\n{r.stderr}')
+              finally:
+                  os.unlink(path)
+          print(f'Embedded Web UI JS syntax check OK ({len(scripts)} block(s))')
+          "
           python3 -m unittest discover -s server-agent/tests -v
           python3 -c "
           import os, sys
@@ -70,20 +89,20 @@ jobs:
               print('server_agent.py.sig verified OK')
           except Exception as e:
               if os.environ.get('GITHUB_EVENT_NAME') == 'pull_request':
-                  print(f'::warning::server_agent.py.sig will be re-signed automatically on merge to main ({e}).')
+                  print(f'::warning::server_agent.py.sig will be re-signed automatically on merge ({e}).')
               else:
                   raise
           "
 
-      - name: Commit refreshed server_agent.py.sig back to main
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Commit refreshed server_agent.py.sig back to branch
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/beta')
         run: |
           if ! git diff --quiet -- server-agent/server_agent.py.sig; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add server-agent/server_agent.py.sig
             git commit -m "chore: update server_agent.py.sig"
-            git push origin HEAD:main
+            git push origin "HEAD:${GITHUB_REF_NAME}"
           else
             echo "server_agent.py.sig unchanged"
           fi
@@ -100,8 +119,14 @@ jobs:
         run: |
           VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
           VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          IS_BETA="false"
+          if [[ "$GITHUB_REF" == "refs/heads/beta" || "$GITHUB_REF_NAME" == *"beta"* ]]; then
+            IS_BETA="true"
+          fi
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "is_beta=${IS_BETA}" >> "$GITHUB_OUTPUT"
+          echo "Detected version=${VERSION_NAME} (${VERSION_CODE}), is_beta=${IS_BETA}"
 
       - name: Run Android unit tests
         run: ./gradlew --no-daemon testGithubDebugUnitTest
@@ -126,16 +151,25 @@ jobs:
           keyPassword=${KEY_PASSWORD}
           EOF
 
-      - name: Build R8-minified signed release APK
+      - name: Build R8-minified signed APK (stable or beta)
         if: github.event_name != 'pull_request'
-        run: ./gradlew --no-daemon assembleGithubRelease
+        run: |
+          if [ "${{ steps.meta.outputs.is_beta }}" = "true" ]; then
+            ./gradlew --no-daemon assembleGithubBeta
+          else
+            ./gradlew --no-daemon assembleGithubRelease
+          fi
 
       - name: Prepare release artifacts & SHA256SUMS.txt
         if: github.event_name != 'pull_request'
         run: |
           mkdir -p release-dist
-          cp app/build/outputs/apk/github/release/nodevigil-v*.apk release-dist/
-          (cd release-dist && sha256sum nodevigil-v*.apk > SHA256SUMS.txt)
+          if [ "${{ steps.meta.outputs.is_beta }}" = "true" ]; then
+            cp app/build/outputs/apk/github/beta/nodevigil-beta-v*.apk release-dist/
+          else
+            cp app/build/outputs/apk/github/release/nodevigil-v*.apk release-dist/
+          fi
+          (cd release-dist && sha256sum *.apk > SHA256SUMS.txt)
           cp server-agent/server_agent.py release-dist/
           if [ -f server-agent/server_agent.py.sig ]; then
             cp server-agent/server_agent.py.sig release-dist/
@@ -176,11 +210,18 @@ jobs:
         run: |
           VERSION_NAME="${{ needs.test-and-build.outputs.version_name }}"
           VERSION_CODE="${{ needs.test-and-build.outputs.version_code }}"
+          IS_BETA="${{ needs.test-and-build.outputs.is_beta }}"
           TAG_NAME="${GITHUB_REF_NAME}"
           if [[ "$TAG_NAME" != v* ]]; then
             TAG_NAME="v${VERSION_NAME}"
           fi
           echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          if [ "$IS_BETA" = "true" ]; then
+            REL_NAME="NodeVigil Beta ${TAG_NAME}"
+          else
+            REL_NAME="NodeVigil ${TAG_NAME}"
+          fi
+          echo "release_name=${REL_NAME}" >> "$GITHUB_OUTPUT"
           CHANGELOG_FILE="fastlane/metadata/android/en-US/changelogs/${VERSION_CODE}.txt"
           {
             echo "## What's New in ${TAG_NAME}"
@@ -199,12 +240,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.notes.outputs.tag_name }}
-          name: NodeVigil ${{ steps.notes.outputs.tag_name }}
+          name: ${{ steps.notes.outputs.release_name }}
           body_path: /tmp/release_body.md
           generate_release_notes: true
           draft: false
+          prerelease: ${{ needs.test-and-build.outputs.is_beta == 'true' }}
           files: |
-            release-dist/nodevigil-v*.apk
+            release-dist/*.apk
             release-dist/SHA256SUMS.txt
             release-dist/server_agent.py
             release-dist/server_agent.py.sig

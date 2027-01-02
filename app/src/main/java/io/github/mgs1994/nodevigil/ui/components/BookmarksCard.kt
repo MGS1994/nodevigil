@@ -48,9 +48,12 @@ fun BookmarksCard(
     probesById: Map<String, BookmarkProbe> = emptyMap()
 ) {
     var showAdd by remember { mutableStateOf(false) }
+    var editMode by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var tag by remember { mutableStateOf("") }
+    val muted = StatusColors.textMuted
+    val borderSubtle = StatusColors.border
 
     Surface(
         color = StatusColors.frostedCardBg,
@@ -59,30 +62,69 @@ fun BookmarksCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Homelab Bookmarks",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "Router, Proxmox, NAS & non-Docker links",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = "BOOKMARKS",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp),
+                        letterSpacing = androidx.compose.ui.unit.TextUnit(0.9f, androidx.compose.ui.unit.TextUnitType.Sp)
+                    ),
+                    color = muted,
+                    fontWeight = FontWeight.SemiBold
+                )
                 if (!readOnly) {
-                    TextButton(onClick = { showAdd = true }) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text(" Add")
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (bookmarks.isNotEmpty()) {
+                            Surface(
+                                color = if (editMode) StatusColors.accent.copy(alpha = 0.14f) else StatusColors.pillBg,
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, if (editMode) StatusColors.accent.copy(alpha = 0.45f) else borderSubtle),
+                                modifier = Modifier.clickable { editMode = !editMode }
+                            ) {
+                                Text(
+                                    text = if (editMode) "Done" else "Edit",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (editMode) StatusColors.accent else StatusColors.textPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        Surface(
+                            color = StatusColors.pillBg,
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, borderSubtle),
+                            modifier = Modifier.clickable { showAdd = true }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Add,
+                                    contentDescription = null,
+                                    tint = StatusColors.textPrimary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "Add",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = StatusColors.textPrimary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -91,7 +133,7 @@ fun BookmarksCard(
                 Text(
                     text = "No bookmarks yet. Tap + Add to pin your router, Proxmox, or NAS.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = muted
                 )
             } else {
                 bookmarks.chunked(2).forEach { pair ->
@@ -102,78 +144,76 @@ fun BookmarksCard(
                         pair.forEach { bm ->
                             val probe = probesById[bm.id]
                             Surface(
-                                color = androidx.compose.ui.graphics.Color(0xFF161E30),
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, StatusColors.frostedBorder),
+                                color = StatusColors.innerCardBg,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, if (editMode) StatusColors.stopped.copy(alpha = 0.35f) else borderSubtle),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clickable { onOpenUrl(bm.url) }
+                                    .clickable {
+                                        if (editMode && !readOnly) {
+                                            onDeleteBookmark(bm.id)
+                                        } else {
+                                            onOpenUrl(bm.url)
+                                        }
+                                    }
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.weight(1f),
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(
-                                            modifier = Modifier.weight(1f),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(7.dp)
-                                                    .background(
-                                                        when (probe?.ok) {
-                                                            true -> StatusColors.running
-                                                            false -> StatusColors.stopped
-                                                            null -> androidx.compose.ui.graphics.Color(0xFF64748B)
-                                                        },
-                                                        CircleShape
-                                                    )
-                                            )
-                                            Text(
-                                                text = bm.title,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        if (!readOnly) {
-                                            IconButton(
-                                                onClick = { onDeleteBookmark(bm.id) },
-                                                modifier = Modifier.size(20.dp)
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.Close,
-                                                    contentDescription = "Remove bookmark",
-                                                    modifier = Modifier.size(13.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .background(
+                                                    when (probe?.ok) {
+                                                        true -> StatusColors.running
+                                                        false -> StatusColors.stopped
+                                                        null -> StatusColors.textMuted
+                                                    },
+                                                    CircleShape
                                                 )
-                                            }
-                                        }
+                                        )
+                                        Text(
+                                            text = bm.title,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = StatusColors.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
-                                    val sub = if (probe?.ok == true) {
-                                        "${probe.latencyMs}ms • ↗"
-                                    } else if (probe?.ok == false) {
-                                        "Down • ↗"
+                                    if (editMode && !readOnly) {
+                                        Icon(
+                                            Icons.Default.Close,
+                                            contentDescription = "Remove bookmark",
+                                            tint = StatusColors.stopped,
+                                            modifier = Modifier.size(15.dp)
+                                        )
                                     } else {
-                                        bm.url.removePrefix("http://").removePrefix("https://").take(18) + " ↗"
+                                        val rightTxt = when (probe?.ok) {
+                                            true -> "${probe.latencyMs}ms"
+                                            false -> "Down"
+                                            null -> "↗"
+                                        }
+                                        Text(
+                                            text = rightTxt,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            color = when (probe?.ok) {
+                                                true -> muted
+                                                false -> StatusColors.stopped
+                                                null -> muted
+                                            },
+                                            maxLines = 1
+                                        )
                                     }
-                                    Text(
-                                        text = sub,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                        color = when (probe?.ok) {
-                                            true -> StatusColors.running
-                                            false -> StatusColors.stopped
-                                            null -> MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
                                 }
                             }
                         }

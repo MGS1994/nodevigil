@@ -1105,6 +1105,148 @@ class SecurityRegressionTests(unittest.TestCase):
                 self.assertEqual(hist["daily"][0]["rxBytes"], 5000)
                 self.assertEqual(hist["daily"][0]["txBytes"], 2000)
 
+    def test_v514_kernel_rule_dedup_across_restarts(self):
+        sample_rules = "\n".join([
+            "-N NODEVIGIL_LAN",
+            "-A NODEVIGIL_LAN -d 192.168.1.35/32",
+            "-A NODEVIGIL_LAN -s 192.168.1.35/32",
+            "-A NODEVIGIL_LAN -d 192.168.1.50/32",
+        ])
+        dst, src = server_agent._parse_iptables_existing_rules(sample_rules)
+        self.assertEqual(dst, {"192.168.1.35", "192.168.1.50"})
+        self.assertEqual(src, {"192.168.1.35"})
+
+        cmds = []
+        def _fake_run(cmd, timeout=3):
+            cmds.append(cmd)
+            if cmd[:4] == ["iptables", "-n", "-S", "NODEVIGIL_LAN"]:
+                return 0, sample_rules, ""
+            if cmd[:3] == ["iptables", "-C", "NODEVIGIL_LAN"]:
+                # Simulate missing rule
+                return 1, "", ""
+            return 0, "", ""
+
+        with mock.patch.object(server_agent, "_KERNEL_SYNCED_IPS", set()), \
+             mock.patch.object(server_agent, "_ensure_kernel_lan_chain", return_value=True), \
+             mock.patch.object(server_agent, "run_cmd", side_effect=_fake_run):
+            ok = server_agent._sync_kernel_lan_rules(["192.168.1.35", "192.168.1.50"])
+            self.assertTrue(ok)
+            appended = [c for c in cmds if c[:3] == ["iptables", "-A", "NODEVIGIL_LAN"]]
+            # 192.168.1.35 already has both -d and -s; 192.168.1.50 only lacks -s
+            self.assertEqual(appended, [["iptables", "-A", "NODEVIGIL_LAN", "-s", "192.168.1.50"]])
+
+    def test_v515_iptables_8col_parser_live_delta_and_persist_prev(self):
+        # 1. Real 8-column target-less output from user's server
+        real_out = "\n".join([
+            "Chain NODEVIGIL_LAN (1 references)",
+            "    pkts      bytes target     prot opt in     out     source               destination",
+            "      43    15499            0    --  *      *       0.0.0.0/0            192.168.1.227",
+            "      39    16604            0    --  *      *       192.168.1.227        0.0.0.0/0",
+            " 5121637 6639234198            0    --  *      *       0.0.0.0/0            192.168.1.35",
+            "  729210 76784715            0    --  *      *       192.168.1.35         0.0.0.0/0",
+        ])
+        parsed = server_agent._parse_iptables_lan_counters(real_out)
+        self.assertEqual(parsed["192.168.1.35"], (6_639_234_198, 76_784_715))
+        self.assertEqual(parsed["192.168.1.227"], (15_499, 16_604))
+
+        # 2. Live pending delta before 60s flush + restart-safe kernel_last_counters reload
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = os.path.join(tmpdir, "history.db")
+            with mock.patch.object(server_agent, "_HISTORY_DB_PATH", db_path), \
+                 mock.patch.object(server_agent, "_LAN_DEV_PREV", {}), \
+                 mock.patch.object(server_agent, "_LAN_DEV_PREV_LOADED", False), \
+                 mock.patch.object(server_agent, "_LAN_DEV_LAST_TS", 0.0), \
+                 mock.patch.object(server_agent, "_LAN_FWD_DELTA_PENDING", [0, 0]):
+                server_agent._init_history_db()
+                import time as _t
+                t0 = _t.time()
+                # First flush seeds prev = (1000, 200)
+                server_agent._record_lan_device_usage([
+                    {"ip": "192.168.1.35", "mac": "aa:bb:cc:dd:ee:35", "hostname": "iQOO Neo 10", "rxBytes": 1000, "txBytes": 200}
+                ], force=True, now=t0)
+                # Second flush records (+4000, +800) and saves prev = (5000, 1000) in SQLite
+                server_agent._record_lan_device_usage([
+                    {"ip": "192.168.1.35", "mac": "aa:bb:cc:dd:ee:35", "hostname": "iQOO Neo 10", "rxBytes": 5000, "txBytes": 1000}
+                ], force=True, now=t0 + 60)
+
+                # Before next 60s flush, live summary immediately includes pending delta (+3000, +500)
+                summary = server_agent._get_lan_usage_summary([
+                    {"ip": "192.168.1.35", "mac": "aa:bb:cc:dd:ee:35", "hostname": "iQOO Neo 10", "rxBytes": 8000, "txBytes": 1500}
+                ], now=t0 + 70)
+                self.assertEqual(summary["todayRxBytes"], 7000)
+                self.assertEqual(summary["todayTxBytes"], 1300)
+                self.assertEqual(summary["devices"][0]["totalBytes"], 8300)
+
+                # Simulate agent restart: clear in-memory prev & flag, reload from SQLite
+                server_agent._LAN_DEV_PREV.clear()
+                server_agent._LAN_DEV_PREV_LOADED = False
+                server_agent._record_lan_device_usage([
+                    {"ip": "192.168.1.35", "mac": "aa:bb:cc:dd:ee:35", "hostname": "iQOO Neo 10", "rxBytes": 8000, "txBytes": 1500}
+                ], force=True, now=t0 + 120)
+                after_restart = server_agent._get_lan_usage_summary([], now=t0 + 125)
+                self.assertEqual(after_restart["todayRxBytes"], 7000)
+                self.assertEqual(after_restart["todayTxBytes"], 1300)
+
+
+    def test_v518_parse_ps_processes_with_spaces(self):
+        sample = "\n".join([
+            "    PID %CPU %MEM COMMAND",
+            "   1234  4.2  1.5 Isolated Web Co",
+            "   2345  1.0  0.3 Web Content",
+            "    bad line here",
+            "   3456  0.5  0.2 python3",
+        ])
+        procs = server_agent._parse_ps_processes(sample)
+        self.assertEqual(len(procs), 3)
+        self.assertEqual(procs[0], {
+            "pid": 1234,
+            "command": "Isolated Web Co",
+            "cpuPercent": 4.2,
+            "memoryPercent": 1.5,
+        })
+        self.assertEqual(procs[1]["command"], "Web Content")
+        self.assertEqual(procs[2]["command"], "python3")
+
+    def test_v5116_lan_dual_ip_same_mac_no_ping_pong(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = os.path.join(tmp, "hist.db")
+            with mock.patch.object(server_agent, "_HISTORY_DB_PATH", db_path), \
+                 mock.patch.object(server_agent, "_LAN_DEV_PREV", {}), \
+                 mock.patch.object(server_agent, "_LAN_DEV_PREV_LOADED", True), \
+                 mock.patch.object(server_agent, "_LAN_DEV_LAST_TS", 0.0), \
+                 mock.patch.object(server_agent, "_LAN_FWD_DELTA_PENDING", [0, 0]):
+                server_agent._init_history_db()
+                t0 = 1798761600.0  # deterministic timestamp
+                mac = "aa:bb:cc:dd:ee:35"
+                # Tick 1: baseline both old IP (.35, 19 GB) and new IP (.146, 1 GB) sharing the same MAC
+                server_agent._record_lan_device_usage([
+                    {"ip": "192.168.1.35", "mac": mac, "hostname": "Iqoo neo 10", "rxBytes": 19_000_000_000, "txBytes": 500_000_000, "active": False},
+                    {"ip": "192.168.1.146", "mac": mac, "hostname": "Iqoo neo 10", "rxBytes": 1_000_000_000, "txBytes": 100_000_000, "active": True},
+                ], force=True, now=t0)
+                s1 = server_agent._get_lan_usage_summary([], now=t0 + 1)
+                self.assertEqual(s1["todayRxBytes"], 0)
+                self.assertEqual(s1["todayTxBytes"], 0)
+
+                # Tick 2: only .146 gains +50 MB rx / +10 MB tx (no ping-pong!)
+                server_agent._record_lan_device_usage([
+                    {"ip": "192.168.1.35", "mac": mac, "hostname": "Iqoo neo 10", "rxBytes": 19_000_000_000, "txBytes": 500_000_000, "active": False},
+                    {"ip": "192.168.1.146", "mac": mac, "hostname": "Iqoo neo 10", "rxBytes": 1_050_000_000, "txBytes": 110_000_000, "active": True},
+                ], force=True, now=t0 + 60)
+                s2 = server_agent._get_lan_usage_summary([], now=t0 + 61)
+                self.assertEqual(s2["todayRxBytes"], 50_000_000)
+                self.assertEqual(s2["todayTxBytes"], 10_000_000)
+                self.assertEqual(s2["devices"][0]["ip"], "192.168.1.146")
+
+                # Tick 3: steady counters -> 0 additional bytes
+                server_agent._record_lan_device_usage([
+                    {"ip": "192.168.1.35", "mac": mac, "hostname": "Iqoo neo 10", "rxBytes": 19_000_000_000, "txBytes": 500_000_000, "active": False},
+                    {"ip": "192.168.1.146", "mac": mac, "hostname": "Iqoo neo 10", "rxBytes": 1_050_000_000, "txBytes": 110_000_000, "active": True},
+                ], force=True, now=t0 + 120)
+                s3 = server_agent._get_lan_usage_summary([], now=t0 + 121)
+                self.assertEqual(s3["todayRxBytes"], 50_000_000)
+                self.assertEqual(s3["todayTxBytes"], 10_000_000)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -22,8 +22,9 @@ android {
         applicationId = "io.github.mgs1994.nodevigil"
         minSdk = 26
         targetSdk = 35
-        versionCode = 56
-        versionName = "5.1.3"
+        versionCode = 68
+        versionName = "5.1.17"
+        buildConfigField("boolean", "IS_BETA", "false")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -61,6 +62,13 @@ android {
                 "proguard-rules.pro"
             )
         }
+        create("beta") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".beta"
+            versionNameSuffix = ".beta"
+            buildConfigField("boolean", "IS_BETA", "true")
+            matchingFallbacks += listOf("release")
+        }
     }
 
     compileOptions {
@@ -88,12 +96,13 @@ android {
 
     applicationVariants.all {
         val flavor = this.flavorName
+        val isBeta = this.buildType.name == "beta"
         outputs.all {
             val outputImpl = this as com.android.build.gradle.internal.api.BaseVariantOutputImpl
-            outputImpl.outputFileName = if (flavor == "play") {
-                "store-nodevigil-v${versionName}.apk"
-            } else {
-                "nodevigil-v${versionName}.apk"
+            outputImpl.outputFileName = when {
+                isBeta -> "nodevigil-beta-v${versionName}.apk"
+                flavor == "play" -> "store-nodevigil-v${versionName}.apk"
+                else -> "nodevigil-v${versionName}.apk"
             }
         }
     }

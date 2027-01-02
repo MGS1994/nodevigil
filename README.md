@@ -129,17 +129,26 @@ sudo iptables -t nat -C POSTROUTING -s 192.168.1.0/24 -o eno1 -j MASQUERADE 2>/d
 
 Then configure your LAN DHCP (e.g. **Pi-hole** in `host` network mode with router DHCP disabled) to hand out your server's static IP as the **Default Gateway** and **DNS Server**.
 
-#### Step 2: Grant `CAP_NET_ADMIN` to the NodeVigil agent service
-Because `server_agent.py` calls `iptables` **directly** (without `sudo`), give its `systemd` unit just the capability it needs via a drop-in override (safer than running the whole agent as `root`):
+#### Step 2: Permissions (Kernel Data Usage, S.M.A.R.T. & Processes)
+Fresh installs (or re-running [`install.sh`](server-agent/install.sh)) **automatically configure all required permissions**. For **existing installs**, run the commands below:
+
+- **Processes:** Requires **no extra permissions**.
+- **Kernel Data Usage (`CAP_NET_ADMIN CAP_NET_RAW`):** Because `server_agent.py` calls `iptables` directly (without `sudo`), give its `systemd` unit the capability it needs via a drop-in override (**do not** set `CapabilityBoundingSet=`, as that blocks `sudo` for `smartctl`):
 
 ```bash
-SVC=$(systemctl list-unit-files --type=service | awk '/^(server-monitor-agent|nodevigil-agent)\.service/{print $1; exit}') && sudo mkdir -p "/etc/systemd/system/${SVC}.d" && printf '[Service]\nAmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW\nCapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW\nNoNewPrivileges=false\nEnvironment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n' | sudo tee "/etc/systemd/system/${SVC}.d/kernel-lan.conf" && sudo systemctl daemon-reload && sudo systemctl restart "$SVC" && sudo systemctl is-active "$SVC"
+SVC=$(systemctl list-unit-files --type=service | awk '/^(server-monitor-agent|nodevigil-agent)\.service/{print $1; exit}') && sudo mkdir -p "/etc/systemd/system/${SVC}.d" && printf '[Service]\nAmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW\nNoNewPrivileges=false\nEnvironment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n' | sudo tee "/etc/systemd/system/${SVC}.d/kernel-lan.conf" && sudo systemctl daemon-reload && sudo systemctl restart "$SVC" && sudo systemctl is-active "$SVC"
 ```
 
 You should see **`active`**.
 
-> **Troubleshooting `iptables permission denied`:**
-> Ensure `NoNewPrivileges=false` is in the drop-in above and `/usr/sbin` is in `PATH` (Debian keeps `iptables` at `/usr/sbin/iptables`). Check with:
+- **HDD S.M.A.R.T. Health (`smartctl`):** If your HDD shows `NO SMART` when the agent runs as a non-root user, grant passwordless `sudo` for `smartctl` only:
+
+```bash
+echo "$USER ALL=(ALL) NOPASSWD: /usr/sbin/smartctl" | sudo tee /etc/sudoers.d/nodevigil-smartctl && sudo chmod 440 /etc/sudoers.d/nodevigil-smartctl && sudo visudo -cf /etc/sudoers.d/nodevigil-smartctl
+```
+
+> **Troubleshooting `iptables permission denied` or `NO SMART`:**
+> Ensure `NoNewPrivileges=false` is set, `CapabilityBoundingSet=` is **not** present in `kernel-lan.conf`, and `/usr/sbin` is in `PATH` (Debian keeps `iptables` and `smartctl` in `/usr/sbin`). Check with:
 > `sudo systemctl status "$SVC" --no-pager -n 10`
 
 #### Step 3: Enable Kernel Mode in NodeVigil

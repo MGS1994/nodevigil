@@ -1,0 +1,6 @@
+NodeVigil Beta v5.1.8.beta
+
+- Redesigned Docker tab in Obsidian Bento style: tappable KPI tiles (Images size, Volumes anonymous count, Networks unused count), full-width segmented toggle (no clipping), grouped hairline card, compact Unused toggle pill, and shortened anonymous volume IDs.
+- Redesigned Host tab in Obsidian Bento style: full-width 4-segment toggle (Processes | System | SMART | Actions), sortable Processes card (CPU | MEM), unified Hardware card (CPU, GPU, RAM/Swap), compact SMART & Systemd rows with right-aligned Logs & Restart pills, 2x2 Quick Actions grid, and cleaner Tailscale Mesh & Top Disk Consumers cards.
+- Fixed Host Processes HTTP 500 error when process names contain spaces (AGENT_VERSION 5.1.8.beta) + regression test.
+- Auto-configured Kernel LAN capabilities (without CapabilityBoundingSet) and passwordless smartctl sudoers in install.sh, plus updated README & Copy Setup Command.

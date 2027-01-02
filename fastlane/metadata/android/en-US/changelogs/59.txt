@@ -1,0 +1,2 @@
+• Redesigned Data Usage popup matching the Obsidian Bento mockup: cycle progress bar, crisp TODAY / 7 DAYS / CYCLE KPI bento cards, full-width segmented Services | Devices • X live switcher, 14-day stacked chart card, icon badges, refined typography, and subtle row dividers.
+• In-app Beta Updater: NodeVigil Beta now checks GitHub beta pre-releases and downloads/installs `nodevigil-beta-v*.apk` directly from inside the app (with the same update popup & Check Update flow as stable).

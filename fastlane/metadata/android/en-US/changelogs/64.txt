@@ -1,0 +1,5 @@
+NodeVigil Beta v5.1.12.beta
+
+- Fixed dark-on-dark unreadable text and icons across ServiceDetailSheet (hero title, Pause/Restart/Up to date icons, Network I/O, Storage, Inspect tab) and Open In App dialog for every service.
+- Shortened Storage KPI display ("188 MB • 83 MB") and cleaned up Ports label ("9696/tcp") to avoid truncation.
+- Redesigned Customize Overview dialog in Obsidian Bento style: circular close button, full-width Minimal/Homelab/Full presets bar, tinted module icons, single-line "Devices" label, compact ↑/↓ reorder pills, sleek switches, and balanced Reset/Done buttons.

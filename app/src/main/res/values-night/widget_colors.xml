@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_surface">#BF0B111E</color>
+    <color name="widget_surface_stroke">#2EFFFFFF</color>
+    <color name="widget_pill_bg">#4D1E293B</color>
+    <color name="widget_pill_stroke">#24FFFFFF</color>
+    <color name="widget_update_bg">#2B38BDF8</color>
+    <color name="widget_update_stroke">#6638BDF8</color>
+    <color name="widget_text_primary">#FFF8FAFC</color>
+    <color name="widget_text_muted">#FF94A3B8</color>
+    <color name="widget_accent">#FF38BDF8</color>
+    <color name="widget_ram">#FF818CF8</color>
+    <color name="widget_disk">#FF34D399</color>
+    <color name="widget_running">#FF34D399</color>
+    <color name="widget_ring_track">#30FFFFFF</color>
+</resources>

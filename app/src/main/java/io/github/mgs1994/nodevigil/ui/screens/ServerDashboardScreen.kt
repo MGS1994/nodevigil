@@ -208,11 +208,12 @@ fun ServerDashboardScreen(
 
     Scaffold(
         topBar = {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Surface(
                     color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.frostedCardBg,
@@ -235,92 +236,55 @@ fun ServerDashboardScreen(
                                 text = "NodeVigil",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
+                                color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.textPrimary,
                                 maxLines = 1
                             )
-                            Box {
-                                val dotColor = when (uiState.server?.health) {
-                                    ServerHealth.ONLINE -> io.github.mgs1994.nodevigil.ui.theme.StatusColors.running
-                                    ServerHealth.DEGRADED -> io.github.mgs1994.nodevigil.ui.theme.StatusColors.paused
-                                    ServerHealth.OFFLINE -> io.github.mgs1994.nodevigil.ui.theme.StatusColors.stopped
-                                    null -> MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable { showServerMenu = true }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(dotColor)
-                                        )
-                                        Text(
-                                            text = connectionLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Default.ArrowDropDown,
-                                            contentDescription = "Switch server",
-                                            modifier = Modifier.size(16.dp),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                            val dotColor = when (uiState.server?.health) {
+                                ServerHealth.ONLINE -> io.github.mgs1994.nodevigil.ui.theme.StatusColors.running
+                                ServerHealth.DEGRADED -> io.github.mgs1994.nodevigil.ui.theme.StatusColors.paused
+                                ServerHealth.OFFLINE -> io.github.mgs1994.nodevigil.ui.theme.StatusColors.stopped
+                                null -> io.github.mgs1994.nodevigil.ui.theme.StatusColors.textMuted
+                            }
+                            Surface(
+                                color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.pillBg,
+                                shape = RoundedCornerShape(50),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (showServerMenu) io.github.mgs1994.nodevigil.ui.theme.StatusColors.accent.copy(alpha = 0.55f)
+                                    else androidx.compose.ui.graphics.Color.Transparent
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        showServerMenu = !showServerMenu
+                                        if (showServerMenu && uiState.multiServerSummaries.isEmpty()) {
+                                            viewModel.refreshMultiServerGrid()
+                                        }
                                     }
-                                }
-
-                                DropdownMenu(
-                                    expanded = showServerMenu,
-                                    onDismissRequest = { showServerMenu = false }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    uiState.serverConfig.profiles.forEach { profile ->
-                                        DropdownMenuItem(
-                                            text = { Text(profile.name) },
-                                            onClick = {
-                                                showServerMenu = false
-                                                viewModel.saveServerConfig(
-                                                    uiState.serverConfig.copy(
-                                                        useDemoMode = false,
-                                                        connectionMode = ConnectionMode.AGENT,
-                                                        activeProfileId = profile.id,
-                                                        baseUrl = profile.baseUrl,
-                                                        fallbackUrl = profile.fallbackUrl,
-                                                        authToken = profile.authToken
-                                                    )
-                                                )
-                                            }
-                                        )
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text("Demo Mode") },
-                                        onClick = {
-                                            showServerMenu = false
-                                            viewModel.saveServerConfig(uiState.serverConfig.copy(useDemoMode = true))
-                                        }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(dotColor)
                                     )
-                                    HorizontalDivider()
-                                    DropdownMenuItem(
-                                        text = { Text("All Servers Grid...") },
-                                        onClick = {
-                                            showServerMenu = false
-                                            viewModel.openMultiServerGrid()
-                                        }
+                                    Text(
+                                        text = connectionLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
-                                    DropdownMenuItem(
-                                        text = { Text("Connection Settings...") },
-                                        onClick = {
-                                            showServerMenu = false
-                                            viewModel.openConfigSheet()
-                                        }
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowDropDown,
+                                        contentDescription = "Switch server",
+                                        modifier = Modifier.size(16.dp),
+                                        tint = io.github.mgs1994.nodevigil.ui.theme.StatusColors.textMuted
                                     )
                                 }
                             }
@@ -331,18 +295,23 @@ fun ServerDashboardScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.pillBg,
                                 shape = CircleShape
                             ) {
                                 IconButton(
                                     onClick = { viewModel.openConfigSheet() },
                                     modifier = Modifier.size(36.dp)
                                 ) {
-                                    Icon(Icons.Default.Settings, contentDescription = "Server settings", modifier = Modifier.size(18.dp))
+                                    Icon(
+                                        Icons.Default.Settings,
+                                        contentDescription = "Server settings",
+                                        tint = io.github.mgs1994.nodevigil.ui.theme.StatusColors.textSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
                             }
                             Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                color = io.github.mgs1994.nodevigil.ui.theme.StatusColors.pillBg,
                                 shape = CircleShape
                             ) {
                                 IconButton(
@@ -356,7 +325,315 @@ fun ServerDashboardScreen(
                                     enabled = !uiState.isRefreshing,
                                     modifier = Modifier.size(36.dp)
                                 ) {
-                                    Icon(Icons.Default.Refresh, contentDescription = "Refresh", modifier = Modifier.size(18.dp))
+                                    Icon(
+                                        Icons.Default.Refresh,
+                                        contentDescription = "Refresh",
+                                        tint = io.github.mgs1994.nodevigil.ui.theme.StatusColors.textSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showServerMenu,
+                    enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
+                    exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()
+                ) {
+                    val deckColors = io.github.mgs1994.nodevigil.ui.theme.StatusColors
+                    val profiles = uiState.serverConfig.profiles
+                    val onlineCount = profiles.count { p -> uiState.multiServerSummaries[p.id]?.online == true }
+                    Surface(
+                        color = deckColors.sheetBg,
+                        shape = RoundedCornerShape(22.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, deckColors.border),
+                        shadowElevation = 12.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "SWITCH NODE",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = deckColors.textMuted
+                                    )
+                                    val badgeText = when {
+                                        uiState.serverConfig.useDemoMode -> "Demo"
+                                        uiState.multiServerSummaries.isNotEmpty() -> "$onlineCount online"
+                                        else -> "${profiles.size} saved"
+                                    }
+                                    val badgeColor = if (onlineCount > 0 || uiState.serverConfig.useDemoMode) deckColors.running else deckColors.textMuted
+                                    Surface(
+                                        color = badgeColor.copy(alpha = 0.14f),
+                                        shape = RoundedCornerShape(50),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, badgeColor.copy(alpha = 0.30f))
+                                    ) {
+                                        Text(
+                                            text = badgeText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = badgeColor,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    color = deckColors.pillBg,
+                                    shape = CircleShape,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, deckColors.border),
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .clickable { showServerMenu = false }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = androidx.compose.material.icons.Icons.Default.Clear,
+                                            contentDescription = "Close switcher",
+                                            tint = deckColors.textSecondary,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (profiles.isNotEmpty()) {
+                                val rows = profiles.chunked(2)
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    rows.forEach { rowProfiles ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            rowProfiles.forEach { profile ->
+                                                val isActive = !uiState.serverConfig.useDemoMode && profile.id == uiState.serverConfig.activeProfileId
+                                                val summary = uiState.multiServerSummaries[profile.id]
+                                                val nodeDot = when {
+                                                    summary == null && isActive && uiState.server?.health == ServerHealth.ONLINE -> deckColors.running
+                                                    summary == null -> deckColors.textMuted
+                                                    summary.online -> deckColors.running
+                                                    else -> deckColors.stopped
+                                                }
+                                                val cleanHost = profile.baseUrl
+                                                    .removePrefix("https://")
+                                                    .removePrefix("http://")
+                                                    .trimEnd('/')
+                                                Surface(
+                                                    color = if (isActive) deckColors.accent.copy(alpha = 0.08f) else deckColors.cardBg,
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    border = androidx.compose.foundation.BorderStroke(
+                                                        if (isActive) 1.4.dp else 1.dp,
+                                                        if (isActive) deckColors.accent.copy(alpha = 0.72f) else deckColors.border
+                                                    ),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(16.dp))
+                                                        .clickable {
+                                                            showServerMenu = false
+                                                            viewModel.saveServerConfig(
+                                                                uiState.serverConfig.copy(
+                                                                    useDemoMode = false,
+                                                                    connectionMode = ConnectionMode.AGENT,
+                                                                    activeProfileId = profile.id,
+                                                                    baseUrl = profile.baseUrl,
+                                                                    fallbackUrl = profile.fallbackUrl,
+                                                                    authToken = profile.authToken
+                                                                )
+                                                            )
+                                                        }
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(10.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(7.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(nodeDot)
+                                                            )
+                                                            Text(
+                                                                text = profile.name,
+                                                                style = MaterialTheme.typography.labelLarge,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = deckColors.textPrimary,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.weight(1f)
+                                                            )
+                                                        }
+                                                        Text(
+                                                            text = cleanHost,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                                            color = deckColors.textMuted,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        if (summary != null && summary.online) {
+                                                            androidx.compose.material3.LinearProgressIndicator(
+                                                                progress = { (summary.cpuPercent / 100f).coerceIn(0f, 1f) },
+                                                                color = deckColors.accent,
+                                                                trackColor = deckColors.trackBg,
+                                                                strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .height(4.dp)
+                                                                    .clip(RoundedCornerShape(50))
+                                                            )
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                                verticalAlignment = Alignment.CenterVertically
+                                                            ) {
+                                                                Text(
+                                                                    text = String.format(Locale.US, "CPU %.0f%% • RAM %.0f%%", summary.cpuPercent, summary.memoryPercent),
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = deckColors.textSecondary,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis,
+                                                                    modifier = Modifier.weight(1f)
+                                                                )
+                                                            }
+                                                            Surface(
+                                                                color = deckColors.running.copy(alpha = 0.14f),
+                                                                shape = RoundedCornerShape(50)
+                                                            ) {
+                                                                Text(
+                                                                    text = "${summary.runningContainers}/${summary.totalContainers} up",
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    fontWeight = FontWeight.SemiBold,
+                                                                    color = deckColors.running,
+                                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                                                                )
+                                                            }
+                                                        } else {
+                                                            Text(
+                                                                text = when {
+                                                                    summary != null && !summary.online -> "Offline"
+                                                                    isActive -> "Active node"
+                                                                    else -> "Tap to switch"
+                                                                },
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = when {
+                                                                    summary != null && !summary.online -> deckColors.stopped
+                                                                    isActive -> deckColors.accent
+                                                                    else -> deckColors.textMuted
+                                                                }
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if (rowProfiles.size == 1 && profiles.size > 1) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(color = deckColors.hairline)
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    color = if (uiState.serverConfig.useDemoMode) deckColors.accent.copy(alpha = 0.16f) else deckColors.cardBg,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        1.dp,
+                                        if (uiState.serverConfig.useDemoMode) deckColors.accent.copy(alpha = 0.55f) else deckColors.border
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            showServerMenu = false
+                                            viewModel.saveServerConfig(uiState.serverConfig.copy(useDemoMode = true))
+                                        }
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Demo",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (uiState.serverConfig.useDemoMode) deckColors.accent else deckColors.textSecondary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    color = deckColors.cardBg,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, deckColors.border),
+                                    modifier = Modifier
+                                        .weight(1.2f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            showServerMenu = false
+                                            viewModel.openMultiServerGrid()
+                                        }
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "All Servers",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = deckColors.textSecondary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    color = deckColors.cardBg,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, deckColors.border),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            showServerMenu = false
+                                            viewModel.openConfigSheet()
+                                        }
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Settings",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = deckColors.textSecondary,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1135,37 +1412,171 @@ fun ServerDashboardScreen(
     uiState.pendingBackupServiceId?.let { svcId ->
         val info = uiState.pendingBackupInfo
         val svcName = uiState.services.find { it.id == svcId }?.name ?: svcId
-        AlertDialog(
+        val c = io.github.mgs1994.nodevigil.ui.theme.StatusColors
+        androidx.compose.ui.window.Dialog(
             onDismissRequest = viewModel::dismissUpdateBackupDialog,
-            title = { Text("Update $svcName?") },
-            text = {
-                val estText = info?.let {
-                    String.format(
-                        Locale.US,
-                        "Config: %s\nEstimated size: %.0f MB • Free disk: %.1f GB",
-                        it.configPath,
-                        it.estimatedMb,
-                        it.freeGb
-                    )
-                } ?: "Would you like to back up /config before updating?"
-                Text(estText)
-            },
-            confirmButton = {
-                Button(onClick = { viewModel.confirmUpdateWithBackup(createBackup = true) }) {
-                    Text("Backup & Update")
-                }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = viewModel::dismissUpdateBackupDialog) {
-                        Text("Cancel")
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                color = c.sheetBg,
+                shape = RoundedCornerShape(24.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, c.border),
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Update $svcName?",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = c.textPrimary
+                            )
+                            Text(
+                                text = "Snapshot /config before pulling new image",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.textMuted
+                            )
+                        }
+                        Surface(
+                            color = c.pillBg,
+                            shape = CircleShape,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, c.border),
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = viewModel::dismissUpdateBackupDialog)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Default.Clear,
+                                    contentDescription = "Close",
+                                    tint = c.textSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
-                    TextButton(onClick = { viewModel.confirmUpdateWithBackup(createBackup = false) }) {
-                        Text("Update Only")
+
+                    Surface(
+                        color = c.cardBg,
+                        shape = RoundedCornerShape(16.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, c.border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (info != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Config Path", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                                    Text(
+                                        text = info.configPath,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                        color = c.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(start = 12.dp)
+                                    )
+                                }
+                                HorizontalDivider(color = c.hairline)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Estimated Size", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                                    Text(
+                                        text = String.format(Locale.US, "%.0f MB", info.estimatedMb),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = c.textPrimary
+                                    )
+                                }
+                                HorizontalDivider(color = c.hairline)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Free Disk Space", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                                    Text(
+                                        text = String.format(Locale.US, "%.1f GB", info.freeGb),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = c.running
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = "Create a safety backup of /config before recreating this container?",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = c.textSecondary
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            color = c.cardBg,
+                            shape = RoundedCornerShape(12.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, c.border),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { viewModel.confirmUpdateWithBackup(createBackup = false) }
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Update Only",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = c.textSecondary
+                                )
+                            }
+                        }
+                        Surface(
+                            color = c.accent,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { viewModel.confirmUpdateWithBackup(createBackup = true) }
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Backup & Update",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = androidx.compose.ui.graphics.Color(0xFF002438)
+                                )
+                            }
+                        }
                     }
                 }
             }
-        )
+        }
     }
 
     pendingAppUpdate?.let { rel ->

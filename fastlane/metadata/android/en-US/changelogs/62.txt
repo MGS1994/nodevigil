@@ -1,0 +1,6 @@
+NodeVigil Beta v5.1.10.beta
+
+- Overview DEVICES card now shows active devices only (both Android & Web UI), with an "X idle hidden • View all in Data Usage" footer. All devices remain visible in Data Usage → Devices.
+- Redesigned Incident Timeline into an Obsidian Bento INCIDENTS card with a vertical severity rail (red/amber/cyan dots), severity percentage pills, monospace timestamps, and compact CPU/RAM/Disk chips.
+- Web UI Services tab switched to a single flat unified grid (no stack grouping/splitting banners) sorted by updates, running state, and name.
+- Added real homelab service logos on the Web UI via dashboard-icons CDN with automatic colored monogram fallback (AGENT_VERSION 5.1.10.beta).
