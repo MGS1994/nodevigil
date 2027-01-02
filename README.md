@@ -24,18 +24,22 @@
 
 ## Screenshots
 
-*Obsidian Bento v5 UI*
+*NodeVigil v5.2.0 — Obsidian Dark & Clean Light Bento UI*
 
-| Overview Dashboard | Services (Inline Filter & Updates) | Settings Hub (7 Categories) |
+| Overview Dashboard | Services & Updates | Data Usage & LAN Devices |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/dashboard.jpg" width="220" alt="Overview Dashboard" /> | <img src="docs/screenshots/services.jpg" width="220" alt="Services" /> | <img src="docs/screenshots/settings-hub.jpg" width="220" alt="Settings Hub" /> |
+| <img src="docs/screenshots/02-overview.jpg" width="220" alt="Overview Dashboard" /> | <img src="docs/screenshots/03-services.jpg" width="220" alt="Services" /> | <img src="docs/screenshots/10-data-usage.jpg" width="220" alt="Data Usage" /> |
+
+| LAN Devices & Bookmarks | Docker Resources | Settings Hub |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/09-devices-bookmarks.jpg" width="220" alt="LAN Devices and Bookmarks" /> | <img src="docs/screenshots/05-docker.jpg" width="220" alt="Docker Resources" /> | <img src="docs/screenshots/08-settings.jpg" width="220" alt="Settings Hub" /> |
 
 <details>
-<summary>More Settings Screenshots (Alerts &amp; Webhooks, Security &amp; Appearance)</summary>
+<summary>More Screenshots (Onboarding, Update Backup, Host Processes &amp; S.M.A.R.T.)</summary>
 
-| Alerts & Webhooks | Security & Appearance |
-| :---: | :---: |
-| <img src="docs/screenshots/settings-alerts.jpg" width="220" alt="Alerts and Webhooks" /> | <img src="docs/screenshots/settings-security.jpg" width="220" alt="Security and Appearance" /> |
+| Onboarding | Pre-Update Backup | Host Processes | S.M.A.R.T. & Systemd |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/01-onboarding.jpg" width="180" alt="Onboarding" /> | <img src="docs/screenshots/04-update-backup.jpg" width="180" alt="Pre-Update Backup" /> | <img src="docs/screenshots/06-host-processes.jpg" width="180" alt="Host Processes" /> | <img src="docs/screenshots/07-host-smart.jpg" width="180" alt="Host SMART and Systemd" /> |
 
 </details>
 
@@ -43,7 +47,7 @@
 
 ## Download & Migration
 
-Grab the latest signed APK (`nodevigil-v5.1.3.apk`), `server_agent.py`, `server_agent.py.sig`, and `SHA256SUMS.txt` from **[GitHub Releases](https://github.com/MGS1994/nodevigil/releases/latest)** (or use the built-in updater / **Obtainium**).
+Grab the latest signed APK (`nodevigil-v5.2.0.apk`), `server_agent.py`, `server_agent.py.sig`, and `SHA256SUMS.txt` from **[GitHub Releases](https://github.com/MGS1994/nodevigil/releases/latest)** (or use the built-in updater / **Obtainium**).
 
 > **Upgrading from Server Monitor (`v3.x`)?**
 > `v4.0.0+` rebrands the app to **NodeVigil** and uses the permanent package ID `io.github.mgs1994.nodevigil`, so it **installs cleanly alongside the old app**. Reconnect in seconds via `python3 ~/server-monitor/server_agent.py --qr` or **Settings → Export / Import Encrypted Backup (`NV1`)**, then uninstall the old `Server Monitor` APK.
@@ -52,14 +56,14 @@ Grab the latest signed APK (`nodevigil-v5.1.3.apk`), `server_agent.py`, `server_
 
 ## Key Features
 
-- **Obsidian Bento v5 Redesign & Customizable Overview**: Compact `74dp` CPU/Memory rings, **16-bar illuminated GPU equalizer** with active/passthrough container detection and a GPU Details sheet, **3-column Storage sub-cards** (`eMMC`/`NVMe`/`SATA`/`Cloud` + `● SMART Passed`), **side-by-side Data Usage** (14-day Sky Cyan / Soft Indigo chart + tab-specific **Services | LAN Devices** KPIs), unified Services search bar with inline `[ All ▾ ]` filter dropdown, **7 Settings sub-pages** with swipe-back navigation, and drag-and-drop **Customize Overview** presets.
-- **Zero-RAM Kernel Byte Counters & Optional `ntopng` (`v5.1.3`)**: Choose **`ntopng` | `Kernel` | `Off`** right inside **Settings → Integrations → LAN Monitor** (and Desktop `:8085`). Kernel mode counts exact per-IP bytes via Linux `iptables` (`NODEVIGIL_LAN`) + Pi-hole DHCP names with zero extra containers, persists daily rollups in SQLite (`lan_device_data_usage_daily`, 90-day retention, server local timezone), shows exact `KB` / `MB` / `GB` precision, filters out router/AP IPs automatically, and avoids single-NIC gateway double-counting.
+- **Obsidian Dark & Clean Light Bento UI (`v5.2.0`)**: Semantic Light/Dark theme tokens across every screen, sheet, and modal. Features compact CPU/Memory rings, **16-bar GPU equalizer**, **3-column Storage sub-cards** (`● SMART Passed`), **Incidents timeline**, **Expanding Bento Server Deck** switcher, drag-and-drop **Customize Overview** modal, redesigned **Docker** & **Host** tabs, and **Settings** sub-pages with safe-area padding & **2×2 capability status chips**.
+- **Frosted Glass Ring Deck Home-Screen Widget (`v5.2.0`)**: Automatic **Day/Night** translucent frosted glass widget with **3 crisp circular arc ring gauges** (`CPU`, `RAM`, `DISK`), live throughput & uptime/sync footer pills, singular/plural update badge, and **3 tappable `4×3` shortcut chips** (`● <pinned>`, `Docker`, `Host`).
+- **Redesigned Modals & Log Viewers (`v5.2.0`)**: Sleek **Service Detail** (`Open UI`, `Details | Logs | Inspect`, `Open In App`), full-height **Service Logs** (Copy / Share / `Issues` badge / `Tail | Stream`), color-coded **Multi-Container Logs** (container pills matching `[container]` log prefixes), grouped Bento **Deploy New Stack** (`Quick Form | Presets | YAML`), **LAN Monitor**, **Backups & Rollback**, and pre-update `/config` backup dialog.
+- **Zero-RAM Kernel Byte Counters & Optional `ntopng`**: Choose **`ntopng` | `Kernel` | `Off`** right inside **Settings → Integrations → LAN Monitor** (and Desktop `:8085`). Kernel mode counts exact per-IP bytes via Linux `iptables` (`NODEVIGIL_LAN`) + Pi-hole DHCP names with **per-IP (`mac|ip`) restart-safe delta tracking** (preventing dual-IP ping-pong spikes on DHCP lease changes), 90-day SQLite persistence (`lan_device_data_usage_daily`), exact `KB`/`MB`/`GB` precision, and automatic router/AP filtering.
 - **Per-Device 14-Day History & Custom Nicknames**: Tap any device in **LAN Devices** (on Android or `:8085`) to see its IP, MAC, last seen time, **14-day Download/Upload bar chart**, and set a friendly **custom nickname** (overrides both `ntopng` and Pi-hole DHCP).
 - **ISP Billing Cycle, Cap Alerts & New Device Alerts**: Set your ISP **billing cycle reset day (`1–28`)** alongside your monthly GB cap—totals follow your billing period and webhook alerts fire once per cycle at **80%** and **95%**. Plus a **New Device Joined Alert** whenever a never-seen-before MAC appears on your LAN.
-- **Obsidian Command Deck (`http://<server>:8085`)**: Installable PWA desktop dashboard with collapsible **Compose stack groups**, drag-and-drop Overview layout, synced **custom bookmarks** (Router, CasaOS, Proxmox, NAS), multi-container logs (`ALL` / `WARN+` / `ERR`), redacted diagnostic `.log` export, and opt-in **Server Reboot / Shutdown** (`ALLOW_POWER=true`).
-- **Uptime Kuma Integration & Multi-Server Grid**: Monitor services via Uptime Kuma (**Status Page slug** or **API Key `/metrics`** mode) alongside built-in bookmark probes, switch fast with the **All Servers Grid**, and check status via the **Quick Settings Tile** and **Home Screen Widget**.
-- **25 Homelab Presets, Safe Updates & Scheduled `/config` Backups**: Deploy Compose stacks with live port-conflict auto-fix and `.env` editing, automatic `tar -tzf`-verified `/config` snapshots before updates, major-version tag warnings (`⚠ Major :2`), and automated **12h / Daily / 72h** backups for pinned services.
-- **Two Connection Modes**: Real-time SSE **Server Agent** (`server_agent.py` with `1h`/`24h`/`7d` SQLite history and push webhooks) **or Agentless SSH** (TOFU host-key verification—zero server install required).
+- **Obsidian Command Deck (`http://<server>:8085`)**: Installable PWA desktop dashboard with flat unified **Services grid** + brand logos, redesigned centered modals, **Active Devices** overview card, drag-and-drop layout, synced **custom bookmarks**, multi-container logs, redacted diagnostic `.log` export, and opt-in **Server Reboot / Shutdown** (`ALLOW_POWER=true`).
+- **Channel-Aware Updates & Two Connection Modes**: Real-time SSE **Server Agent** (`server_agent.py` with `1h`/`24h`/`7d` SQLite history, push webhooks, and channel-aware **Update Agent** banner for `main` / `beta`) **or Agentless SSH** (TOFU host-key verification—zero server install required).
 
 ---
 
@@ -200,7 +204,7 @@ Use `ntopng` only if you want deeper flow/protocol inspection outside NodeVigil:
 
 ## 3. Android App Installation & Connecting
 
-1. Download **`nodevigil-v5.1.3.apk`** from **[Releases](https://github.com/MGS1994/nodevigil/releases/latest)** and install it *(tap **More details → Install anyway** if Play Protect prompts for sideloaded APKs)*.
+1. Download **`nodevigil-v5.2.0.apk`** from **[Releases](https://github.com/MGS1994/nodevigil/releases/latest)** and install it *(tap **More details → Install anyway** if Play Protect prompts for sideloaded APKs)*.
 2. Open **NodeVigil** and choose:
    - **Scan QR / URI (`server_agent.py --qr`)** or enter your LAN/Tailscale URL (`http://192.168.1.x:8085`) + Bearer Token.
    - **Agentless SSH** (host, user, port, password or Ed25519/RSA key).

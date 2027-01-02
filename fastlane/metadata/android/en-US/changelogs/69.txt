@@ -1,0 +1,7 @@
+- Major v5.2.0 UI & reliability release (merged from beta channel)
+- Semantic Light & Dark theme parity across all screens, sheets, and modals
+- Frosted Glass Ring Deck Android home-screen widget with Day/Night support & Bitmap arc gauges
+- Redesigned Service Detail, Logs, Multi-Logs, Deploy Stack, Backups, LAN Monitor, Customize Overview & Expanding Server Deck
+- Redesigned Docker & Host tabs, Settings sub-pages with safe-area padding & 2x2 capability chips
+- Fixed dual-IP kernel LAN counter ping-pong bug (per-IP baseline keys) & /api/host/processes parsing
+- Channel-aware Update Agent banner & Desktop Web UI modal/services polish

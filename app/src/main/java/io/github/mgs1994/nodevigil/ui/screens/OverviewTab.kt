@@ -88,7 +88,7 @@ internal fun LazyListScope.overviewTabItems(
 ) {
         val isBetaBuild = io.github.mgs1994.nodevigil.BuildConfig.IS_BETA
         val agentBranch = if (isBetaBuild) "beta" else "main"
-        val targetAgentVer = if (isBetaBuild) "5.1.11" else "5.1.3"
+        val targetAgentVer = "5.2.0"
         val agentVer = uiState.server?.agentVersion
         val agentBaseVer = agentVer?.substringBefore(".beta")?.trim()
         val isAgentMode = !uiState.serverConfig.useDemoMode &&
